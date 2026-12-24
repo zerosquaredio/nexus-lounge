@@ -13,20 +13,24 @@ const ViewApiVersion = Version as string;
 const ViewCallNames = Names as string[];
 const viewApi = api0 as (page: Record<string, unknown>) => Record<string, unknown>;
 
-import { HostScripts } from '../src/model_files.ts';
+import { HostScripts, ViewerScripts } from '../src/model_files.ts';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('the view API', () => {
     it('is everything the 3D view asks of its page, and nothing it doesn\'t', () => {
-        const view = read('../web/space_3d.js');
+        //  the view and its parts (space_*.js), each part's |v| being the view
+        const view = ViewerScripts.filter(n => n.startsWith('space_'))
+            .map(n => read(`../web/${n}`))
+            .filter(t => /class View3D |constructor\(v\) \{/.test(t))
+            .join('\n');
         //  as this.map (or view.map) in the view, and as map where it arrives
         //  by that name: start() and the view's constructor
         const between = (from: string, end: string) => view.slice(view.indexOf(from), view.indexOf(end, view.indexOf(from)));
         const start = between('export function start(box, map)', '\n}\n');
         const made = between('constructor(box, map) {', '\n    }\n');
         const used = new Set(
-            [...view.matchAll(/\b(?:this|view)\.map\.(\w+)/g), ...start.matchAll(/(?<![.\w$])map\.(\w+)/g), ...made.matchAll(/(?<![.\w$])map\.(\w+)/g)].map(m => m[1]!)
+            [...view.matchAll(/\b(?:this|view|this\.v)\.map\.(\w+)/g), ...start.matchAll(/(?<![.\w$])map\.(\w+)/g), ...made.matchAll(/(?<![.\w$])map\.(\w+)/g)].map(m => m[1]!)
         );
         const missing = [...used].filter(n => !ViewCallNames.includes(n));
         assert.deepEqual(missing, [], 'the 3D view asks for calls the API lacks');
