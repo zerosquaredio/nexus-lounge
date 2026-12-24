@@ -370,7 +370,14 @@ times that on the public hub.
 
 **Later:** packing the files as made too, for High (about 75 to 59 MB); at
 3 Mbit/s, showing a place before all its light copies are here in order of
-nearness; Medium copies of people's looks, if faces hold up.
+nearness; Medium copies of people's looks, if faces hold up; and Low copies
+the checker refused by a hair on the public hub (a room of 30,345 triangles
+against 30,000, an object of 33 draw calls against 32): the copier to try
+again a little tighter. An avatar of 74 face shapes (64 allowed at Low) needs
+the least used let go.
+
+**Live** since 2026-12-23 (`e79fdf17`): the public hub made 41 Medium and 19
+Low copies in 40 minutes, with never less than 707 MB of memory free.
 
 **The room as a whole** (later): per-look budgets can't stop a room from
 simply being crowded. The viewer may add up what's in view and, when a
