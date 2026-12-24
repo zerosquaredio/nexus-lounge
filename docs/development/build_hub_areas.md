@@ -143,7 +143,7 @@ yet. To be built on a local hub first.
 The rocket: the owner likes R2 (riveted steel) or R4 (the A5) best; both to be
 tried on the local hub at full size.
 
-### Built on the local hub (2026-12-23), not yet live
+### Built (2026-12-23), live the same evening
 
 "The Old Street", 64 by 72 m: a road with a gas station, two derelict houses,
 a trailer, a water tower, a motel sign, a playground and wrecked car, turning
@@ -169,10 +169,14 @@ be used again wherever a scanned model has gaps in this place.
 
 Left, for later:
 
-- Doors from the street to the Workshop, the Garden and the city; a diner.
+- Doors from the street to the Workshop and the city; a diner.
 - A real ramp and gates that stand free of a wall.
 - The 2D map names every tuft of grass; scenery could go unnamed there.
 - The cellar hatch by the road is only scenery until things can take you
   somewhere.
-- Going live: the models into the hub's library with their credits, the
-  place, and the entryway's door led to it (each asked first).
+- A lighter first visit: the street is about 70 MB of models at the higher
+  details; smaller pictures, or the far things later.
+
+**Live:** the entryway's white door leads to the street. The Garden, which
+that door used to reach, has a white door of its own in the street's east
+wall; the rocket leads to an airlock in Earth Orbit.
