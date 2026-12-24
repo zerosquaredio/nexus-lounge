@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { parseAnsi } from './ansi.ts';
 import { MaxImageSide } from './assets.ts';
 import type { HubConfig } from './config.ts';
-import { budgetForLevel, checkGlb } from './gltf.ts';
+import { budgetForLevel } from './gltf.ts';
+import { checkHere, type ModelCheck } from './model_check.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { isDid, LeafFilePath, NodePath } from './rules.ts';
@@ -96,6 +97,8 @@ export interface NodeFilesDeps {
     dir: string;
     log?: (line: string) => void;
     now?: () => Date;
+    //  the model checker (model_check.ts); on this thread, if none
+    check?: ModelCheck;
     //  a node's path, through its tunnel (tests stand one in)
     fetch?: (node: string, path: string, maxBytes: number) => Promise<Buffer>;
 }
@@ -107,8 +110,8 @@ export class NodeFiles {
     //  a reading put off to its node's ListGapMs, one at most for each node
     private listSoon = new Map<string, ReturnType<typeof setTimeout>>();
     //  Copies on their way to someone's node (resource_node.md §5.5): each
-    //  link made for one copy, for a little while, then gone
-    private deliveries = new Map<string, { node: string; sha256: string; until: number }>();
+    //  link made for one copy to one node, for a little while, then gone
+    private deliveries = new Map<string, { node: string; sha256: string; to: string; until: number }>();
     static readonly DeliverMs = 10 * 60_000;
 
     constructor(deps: NodeFilesDeps) {
@@ -242,7 +245,7 @@ export class NodeFiles {
                 if (
                     !path ||
                     path.length > 512 ||
-                    /[\u0000-\u001f\u007f]/.test(path) ||
+                    /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(path) ||
                     seen.has(path) ||
                     'string' !== typeof f.sha256 ||
                     !Sha256Re.test(f.sha256) ||
@@ -593,7 +596,7 @@ export class NodeFiles {
                 this.deliveries.delete(k);
             }
         }
-        this.deliveries.set(token, { node: f.node, sha256: f.sha256, until: at + NodeFiles.DeliverMs });
+        this.deliveries.set(token, { node: f.node, sha256: f.sha256, to: mine.name, until: at + NodeFiles.DeliverMs });
         const name = f.path.split('/').pop()!;
         try {
             await this.sendTo(mine.name, { token, sha256: f.sha256, size: f.size, name, from: f.node, owner: f.owner, path: f.path });
@@ -606,11 +609,13 @@ export class NodeFiles {
         return { ok: true, said: `Your node ${mine.name} is fetching ${name} into its inbox, beside a note of where it came from.` };
     }
 
-    //  The copy a delivery link was made for: once, while it lasts
-    async delivered(token: string): Promise<Buffer | null> {
+    //  The copy a delivery link was made for: once, while it lasts, and to
+    //  the node it was made for, by the name the node gives (|to|; a node
+    //  from before 2026-12-24 gives none)
+    async delivered(token: string, to: string | null = null): Promise<Buffer | null> {
         const d = this.deliveries.get(token);
         this.deliveries.delete(token);
-        if (!d || d.until < (this.deps.now ?? (() => new Date()))().getTime()) {
+        if (!d || (null !== to && to !== d.to) || d.until < (this.deps.now ?? (() => new Date()))().getTime()) {
             return null;
         }
         return (await this.openListed(d.node, d.sha256))?.body ?? null;
@@ -723,21 +728,19 @@ export class NodeFiles {
         if (this.db.prepare('SELECT 1 FROM node_refused WHERE node = ? AND sha256 = ?').get(node, sha256)) {
             return null;
         }
-        //  the same bytes kept for another node needn't be fetched again
-        let body: Buffer | null = existsSync(file) ? readFileSync(file) : null;
-        if (!body || sha256 !== createHash('sha256').update(body).digest('hex')) {
-            const leaf = this.deps.registry.getLeaf(node);
-            if (!leaf?.connected) {
-                return null;
-            }
-            try {
-                body = await this.fetchVia(node, `${NodePath}files/${sha256}`, limits[form.form]);
-            } catch (e) {
-                this.log(`${node}: couldn't fetch ${sha256.slice(0, 12)}…: ${(e as Error).message}`);
-                return null;
-            }
+        //  asked of the node though another gave the same bytes: a node
+        //  listing a file's hash hasn't shown that it has the file
+        if (!this.deps.registry.getLeaf(node)?.connected) {
+            return null;
         }
-        const problem = checkNodeFile(body, sha256, size, type, limits);
+        let body: Buffer;
+        try {
+            body = await this.fetchVia(node, `${NodePath}files/${sha256}`, limits[form.form]);
+        } catch (e) {
+            this.log(`${node}: couldn't fetch ${sha256.slice(0, 12)}…: ${(e as Error).message}`);
+            return null;
+        }
+        const problem = await checkNodeFile(body, sha256, size, type, limits, this.deps.check);
         if (problem) {
             this.db
                 .prepare('INSERT OR REPLACE INTO node_refused (node, sha256, problem) VALUES (?, ?, ?)')
@@ -797,7 +800,7 @@ export class NodeFiles {
 
 //  Why a node's file can't be opened, or null: the bytes are what the list
 //  named, and of the form its type says
-export function checkNodeFile(body: Buffer, sha256: string, size: number, type: string, limits: NodeLimits = DefaultLimits): string | null {
+export async function checkNodeFile(body: Buffer, sha256: string, size: number, type: string, limits: NodeLimits = DefaultLimits, check: ModelCheck = checkHere): Promise<string | null> {
     const form = Forms[type];
     if (!form) {
         return "a kind of file the hub can't open";
@@ -838,7 +841,7 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
             //  as made, a look's full 3D ceilings (as an uploaded look's),
             //  not Low's: a viewer at Low is given the hub's lighter copy
             try {
-                checkGlb(body, budgetForLevel('3d', limits.model));
+                await check(body, budgetForLevel('3d', limits.model));
             } catch (e) {
                 return `not a model the hub takes: ${(e as Error).message}`.slice(0, 200);
             }

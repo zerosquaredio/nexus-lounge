@@ -40,6 +40,9 @@ export const TicketCookie = 'hub_signon';
 //  route that makes one: /signon/<board>)
 export const HandOffPath = '/_hub/signon';
 export const SignOnPath = '/signon/';
+//  its page's own script: on to the board without a press
+export const SignOnScriptPath = '/signon.js';
+export const SignOnScript = "document.getElementById('go').submit();\n";
 //  a sign-on session's cookie, on the board's address alone, and how long
 //  it lasts at most (the hub session it came from may end it sooner)
 export const SessionCookie = 'hub_signon_session';

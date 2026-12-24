@@ -35,7 +35,7 @@ export interface Track {
 }
 
 const text = (v: unknown, max: number): string =>
-    'string' === typeof v ? v.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+    'string' === typeof v ? v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const https = (v: unknown): string | undefined => {
     try {
         const u = 'string' === typeof v ? new URL(v) : null;

@@ -404,6 +404,9 @@ export function viewFileHeaders(publicUrl: string, hash: string, type: string, d
               `font-src ${own}`,
               `worker-src ${own} blob:`,
               `connect-src ${own}`,
+              //  (calls between browsers aren't connect-src's; browsers that
+              //  know this word refuse them, others pass it over)
+              `webrtc 'block'`,
               `frame-src 'none'`,
               `form-action 'none'`,
               `base-uri 'none'`,

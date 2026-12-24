@@ -118,6 +118,24 @@ describe("a node's files and what it serves", () => {
         assert.ok(!body.toString().includes('private'));
     });
 
+    it("takes a copy only from the hub, not from a page in someone's browser", async () => {
+        const ask = (headers: Record<string, string>): Promise<number> =>
+            new Promise((resolve, reject) => {
+                request({ host: '127.0.0.1', port, path: '/_node/receive?token=x', headers, agent: false }, res => {
+                    res.resume();
+                    resolve(res.statusCode ?? 0);
+                })
+                    .on('error', reject)
+                    .end();
+            });
+        const Host = 'anasnode.hub.test';
+        assert.equal(await ask({ Host }), 409, 'the hub: told why not (no inbox here)');
+        assert.equal(await ask({ Host: 'localhost:0' }), 403, 'on this computer');
+        for (const from of [{ Origin: 'https://evil.example' }, { Referer: 'https://evil.example/' }, { 'Sec-Fetch-Site': 'cross-site' }]) {
+            assert.equal(await ask({ Host, ...from } as Record<string, string>), 403);
+        }
+    });
+
     it('answers to its calls by their XRPC names too, saying the node protocol it speaks', async () => {
         const said = await new Promise<string | undefined>((resolve, reject) => {
             request({ host: '127.0.0.1', port, path: '/_node/files.json', headers: { Host: 'anasnode.hub.test' }, agent: false }, res => {

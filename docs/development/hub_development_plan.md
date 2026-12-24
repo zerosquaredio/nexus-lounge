@@ -1206,6 +1206,7 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | Shape, the page | A base class for whatever moves, with people, built things and boards from it; `space_3d.js` split along the seams found |
 | Boards and their members' powers | **Built** (the owner's decision, 2026-12-24): through a board, everyone is an ordinary member but in that board's own rooms, where its sysops and those they name have their say; a hub admin isn't a board's owner unless they own it or are named (`through_board.ts`, asked wherever a right is). A place may give a board's people a say through it by naming the board |
 | Left as they are | The database stores, `Poller`, `PlaceBans`, and published programs: sound, or fixed by their hashes |
+| Smaller safety items | **Built 2026-12-24**: signing in to a board goes straight on only from the hub's own pages; models from outside checked in a thread of their own (`model_check.ts`), with a time limit; a copy sent to a node given to that node alone; views closed if they go on to another page; limits on programs' tables; text from outside cleaned by one function (`input.ts`, `plain`). Left: the looks boards give in their manifests are still checked on the hub's own thread, once each |
 | Next | The ENiGMA½ fork's own review |
 | Status | Reviewed 2026-12-24. The first fixes (sign-in, fetching, limits, boards' powers, the portal) live on the public hub the same day. The rest above is to do |
 

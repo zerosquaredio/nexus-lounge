@@ -92,7 +92,12 @@ export function createNodeServer(
             return json({ node: config.name, accounts: dropbox?.accounts() ?? [], for: [config.owner] });
         }
         //  a copy sent to it (inbox.ts): taken at once, fetched and kept after
+        //  From the hub alone, through the tunnel: not from a page in a
+        //  browser, on this computer or another
         if ('/_node/receive' === path) {
+            if (host !== `${config.name}.${config.domain}` || req.headers.origin || req.headers.referer || req.headers['sec-fetch-site']) {
+                return send(403, 'Only the hub sends copies here.');
+            }
             const q = new URLSearchParams(query);
             const d = {
                 token: q.get('token') ?? '',

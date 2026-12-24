@@ -9,6 +9,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import type { FileCredit } from './looks.ts';
+import { plain } from './input.ts';
 
 export const VoiceFileRows = 510;
 export const VoiceFileWidth = 256;
@@ -43,8 +44,8 @@ export function checkVoiceFile(body: Buffer): string | null {
 
 //  A voice's name from its file's: "neon-cat.kokoro" is "Neon cat"
 export function voiceFileTitle(path: string): string {
-    const base = (path.split('/').pop() ?? path).replace(/\.kokoro$/i, '').replace(/[-_.]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim();
-    const t = Array.from(base).slice(0, 40).join('') || 'A voice';
+    const base = (path.split('/').pop() ?? path).replace(/\.kokoro$/i, '').replace(/[-_.]+/g, ' ');
+    const t = Array.from(plain(base, { spaces: true })).slice(0, 40).join('') || 'A voice';
     return t.charAt(0).toUpperCase() + t.slice(1);
 }
 

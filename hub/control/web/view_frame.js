@@ -221,16 +221,17 @@ export function startFrame(box, page, listing, options = {}) {
         }
     }
 
-    //  the channel handed over once the frame has loaded; a reload of the
-    //  frame (the view's own doing) gets a fresh one
+    //  the channel handed over once the frame has loaded, and once only: a
+    //  frame that goes on to another page isn't the view one opened
     frame.addEventListener('load', () => {
         if (stopped) {
             return;
         }
-        if (port) {
-            port.close();
+        if (channel) {
+            stop();
+            told('This view went on to another page, so it was closed. Open it again from Views.');
+            return;
         }
-        ready = false;
         channel = new MessageChannel();
         port = channel.port1;
         port.onmessage = heard;
@@ -239,19 +240,17 @@ export function startFrame(box, page, listing, options = {}) {
     });
     const drawnNoMore = api.onDraw(stateSoon);
 
-    return {
-        frame,
-        listing,
-        stop() {
-            stopped = true;
-            drawnNoMore?.();
-            clearInterval(positionsTimer);
-            clearInterval(speakingTimer);
-            clearTimeout(stateTimer);
-            if (port) {
-                port.close();
-            }
-            frame.remove();
-        },
-    };
+    function stop() {
+        stopped = true;
+        drawnNoMore?.();
+        clearInterval(positionsTimer);
+        clearInterval(speakingTimer);
+        clearTimeout(stateTimer);
+        if (port) {
+            port.close();
+        }
+        frame.remove();
+    }
+
+    return { frame, listing, stop };
 }

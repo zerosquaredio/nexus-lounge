@@ -20,6 +20,7 @@ import { randomBytes } from 'node:crypto';
 import type { CutFigures } from './cutdown.ts';
 import { budgetForLevel, checkGlb, hubCopyBudget, type ModelFigures } from './gltf.ts';
 import { cutInWorker, type Cutter } from './hub_cuts.ts';
+import { checkHere, type ModelCheck } from './model_check.ts';
 import { esc } from './html.ts';
 import { StageStyle } from './model_files.ts';
 import { LevelNames, modelBytes, overBudget, type LevelBudgets, type LookClass } from './levels.ts';
@@ -60,6 +61,8 @@ export interface LookPreviewDeps {
     budgets: () => LevelBudgets;
     fill: () => { enabled: boolean; seconds: number };
     cut?: Cutter;
+    //  the model checker (model_check.ts); on this thread, if none
+    check?: ModelCheck;
     now?: () => number;
 }
 
@@ -103,7 +106,7 @@ export class LookPreviews {
         let original: Buffer | null = null;
         let report: PreviewReport;
         try {
-            const checked = checkGlb(body, budgetForLevel('3d', modelBytes(budgets, '3d')));
+            const checked = await (this.deps.check ?? checkHere)(body, budgetForLevel('3d', modelBytes(budgets, '3d')));
             original = checked.cleaned;
             const m = checked.measured;
             const side = { triangles: m.triangles, textureSide: m.maxTextureSide };
@@ -139,7 +142,7 @@ export class LookPreviews {
                         report.low = { failed: made.error };
                     } else {
                         try {
-                            const checked = checkGlb(made.glb, hubCopyBudget('3d-low', b.fileBytes));
+                            const checked = await (this.deps.check ?? checkHere)(made.glb, hubCopyBudget('3d-low', b.fileBytes));
                             low = checked.cleaned;
                             report.low = { url: url('low'), figures: checked.measured, by: 'hub', cut: made.figures, seconds: Math.round(seconds * 10) / 10 };
                         } catch (e) {

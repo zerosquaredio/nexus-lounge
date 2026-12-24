@@ -186,6 +186,7 @@ describe("a view's package", () => {
         assert.match(csp, /^default-src 'none'/);
         assert.ok(csp.includes(`script-src ${own} 'wasm-unsafe-eval'`));
         assert.ok(csp.includes(`connect-src ${own}`), 'its own files, nothing else');
+        assert.ok(csp.includes("webrtc 'block'"));
         assert.ok(!/connect-src[^;]*(https?:\/\/(?!hub\.example\/view\/)|\*)/.test(csp), 'no other address to reach');
         assert.ok(csp.includes('frame-ancestors https://hub.example'));
         assert.ok(csp.includes('sandbox allow-scripts allow-pointer-lock'));

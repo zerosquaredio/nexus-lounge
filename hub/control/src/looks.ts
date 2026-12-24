@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } fr
 import { join } from 'node:path';
 import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
-import { budgetForLevel, checkGlb, LightBudget, type ModelFigures } from './gltf.ts';
+import { budgetForLevel, checkGlb, LightBudget, type CheckedModel, type ModelFigures } from './gltf.ts';
 import { modelSize } from './model_bounds.ts';
 import { classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
@@ -164,7 +164,8 @@ export function isOggAudio(body: Buffer): boolean {
 //  A file checked for a kind of slot, as the hub keeps and serves it: a
 //  model cleaned by the model checker (so named by the cleaned file's hash),
 //  a picture or sound as it is. Throws a HubError saying why not.
-export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?: string | null): CheckedLook {
+//  |model|: what the model checker made of it already (model_check.ts)
+export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?: string | null, model?: CheckedModel): CheckedLook {
     if (body.length > maxBytes) {
         throw new HubError(
             'too_large',
@@ -174,7 +175,7 @@ export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?
     if ('model' === kind) {
         //  at its level's ceilings (build_asset_levels.md): a `3d` model
         //  may be larger than a `3d-low` one
-        const checked = checkGlb(body, budgetForLevel(level, maxBytes));
+        const checked = model ?? checkGlb(body, budgetForLevel(level, maxBytes));
         return { body: checked.cleaned, sha256: checked.sha256, mediaType: 'model/gltf-binary', measured: checked.measured };
     }
     if ('picture' === kind) {
@@ -645,7 +646,7 @@ export class HubLooks {
     addVariant(
         name: string,
         body: Buffer,
-        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; heightCm?: number; level?: string; made?: string; credit: LibraryCredit; by: string; reviewed: boolean }
+        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; heightCm?: number; level?: string; made?: string; credit: LibraryCredit; by: string; reviewed: boolean; checked?: CheckedModel }
     ): LibraryVariant {
         const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
         if (!LibraryNameRe.test(key)) {
@@ -693,7 +694,7 @@ export class HubLooks {
         if (undefined !== given.made && !(Mades as readonly string[]).includes(given.made)) {
             throw new HubError('usage', 'How it was made (--made) is hand or checked.');
         }
-        const checked = passable(checkLook(kind, body, limitFor(this.maxBytes(), kind, level), level));
+        const checked = passable(checkLook(kind, body, limitFor(this.maxBytes(), kind, level), level, given.checked));
         if (l.variants.some(v => v.sha256 === checked.sha256)) {
             throw new HubError('usage', `That file is "${key}" already.`);
         }

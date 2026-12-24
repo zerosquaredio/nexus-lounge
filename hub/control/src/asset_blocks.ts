@@ -12,6 +12,7 @@ import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { Moderation } from './moderation.ts';
 import { isDid } from './rules.ts';
+import { plain } from './input.ts';
 
 export const MaxBlockReason = 300;
 
@@ -227,7 +228,7 @@ export class AssetBlocks {
         if (!isDid(did)) {
             throw new HubError('usage', `Not a DID: ${did}`);
         }
-        const why = reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+        const why = plain(reason);
         if (why.length > MaxBlockReason) {
             throw new HubError('usage', `A reason can be up to ${MaxBlockReason} characters`);
         }
@@ -262,7 +263,7 @@ export class AssetBlocks {
         if (!isSha256(hash)) {
             throw new HubError('usage', 'Name the file by its SHA-256: 64 hex digits');
         }
-        const why = reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+        const why = plain(reason);
         if (why.length > MaxBlockReason) {
             throw new HubError('usage', `A reason can be up to ${MaxBlockReason} characters`);
         }

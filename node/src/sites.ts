@@ -87,7 +87,7 @@ interface SiteState {
 //  What a station's status says (AzuraCast's now playing, or Icecast's
 //  status-json): whether it's on the air and what's on, plain text only
 export function stationStatus(raw: unknown): { live: boolean | null; playing: string | null } {
-    const text = (v: unknown) => ('string' === typeof v ? v.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200) : '');
+    const text = (v: unknown) => ('string' === typeof v ? v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200) : '');
     const r = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null;
     if (!r || 'object' !== typeof r) {
         return { live: null, playing: null };

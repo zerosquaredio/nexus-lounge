@@ -322,7 +322,13 @@ export class MudGate {
         });
         const onData = (chunk: Buffer) => {
             sent += chunk.length;
-            if (!reader.push(chunk) || checked) {
+            const whole = reader.push(chunk);
+            //  what comes after the key waits here until the MUD answers:
+            //  so much of it, and the rest with the client
+            if (reader.rest.length > MaxHeld) {
+                client.pause();
+            }
+            if (!whole || checked) {
                 return;
             }
             checked = true;
@@ -380,6 +386,7 @@ export class MudGate {
             clearTimeout(timer);
             upstream.destroy();
             stopReading();
+            client.resume();
             client.end(`\r\n${text}\r\n`);
         };
         const timer = setTimeout(

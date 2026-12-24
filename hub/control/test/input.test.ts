@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clean, fits, iso, isSha256, link, obj, objOrNull } from '../src/input.ts';
+import { clean, fits, iso, isSha256, link, obj, objOrNull, plain } from '../src/input.ts';
 
 test('obj: an object, or none', () => {
     assert.deepEqual(obj({ a: 1 }), { a: 1 });
@@ -27,6 +27,12 @@ test('clean: spaces run together, or lines kept', () => {
     assert.equal(clean('a \n\t b', 10, { spaces: true }), 'a b');
     assert.equal(clean('a\nb\tc\u0001d', 10, { lines: true }), 'a\nb\tc d');
     assert.equal(clean('a\nb', 10), 'a b');
+});
+
+test('plain: unsafe characters out, never cut', () => {
+    assert.equal(plain(' a\u0085b\u202ec\n'), 'a b c');
+    assert.equal(plain('a\n\u009bb', { lines: true }), 'a\n b');
+    assert.equal(plain('a \n b', { spaces: true }), 'a b');
 });
 
 test('fits: refused when too long, not cut', () => {

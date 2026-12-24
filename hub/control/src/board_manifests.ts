@@ -16,7 +16,7 @@ import { fetchThroughTunnel } from './board_art.ts';
 import type { BoardFiles, FileKind, NamedFile } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import { BoardFollower, RetrySoonMs } from './follower.ts';
-import { obj } from './input.ts';
+import { obj, plain } from './input.ts';
 import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
 import { slotInfo, slotOfFor, SlotFileKinds, type SlotKind } from './looks.ts';
@@ -141,7 +141,7 @@ export function manifestVoices(value: unknown): { sha256: string; title: string;
         if (!e || 'voice' !== e.kind || 'string' !== typeof e.sha256 || !/^[0-9a-fA-F]{64}$/.test(e.sha256) || e.size !== VoiceFileBytes || out.length >= 50) {
             continue;
         }
-        const named = 'string' === typeof e.title ? e.title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : '';
+        const named = 'string' === typeof e.title ? plain(e.title, { spaces: true }).slice(0, 40) : '';
         const title = named || voiceFileTitle('string' === typeof e.path ? e.path : 'A voice');
         const credit = creditOf(e.credit) ?? undefined;
         out.push({ sha256: e.sha256.toLowerCase(), title, ...(credit ? { credit } : {}) });

@@ -209,6 +209,24 @@ describe('checking programs', () => {
             }),
             /not a host function/
         );
+        //  tables past their limit, or grown (a table is outside the memory)
+        const tabled = (entries: number) => {
+            const bytes = [...buildModule({ ...base, exports: exportsAfter(0) })];
+            const body = [1, 0x70, 0x00, ...uleb(entries)];
+            //  (before the memory's section)
+            let at = 8;
+            while (bytes[at]! < 4) at += 2 + bytes[at + 1]!;
+            bytes.splice(at, 0, 4, body.length, ...body);
+            return new Uint8Array(bytes);
+        };
+        checkProgram(tabled(100));
+        refused(tabled(1_000_000), /tables hold more than/);
+        const grows = [...tabled(1)];
+        const body = [1, 7, 0, 0xd0, 0x70, 0x41, 1, 0xfc, 15, 0, 0x1a, 0x0b];
+        const at = grows.lastIndexOf(10);
+        grows.splice(at, 2 + grows[at + 1]!, 10, body.length, ...body);
+        grows[at + 3] = body.length - 2;
+        refused(new Uint8Array(grows), /grows a table/);
         //  imports under the Object prototype's names
         refused(
             buildModule({
@@ -324,6 +342,12 @@ describe('running a step', () => {
         const r = await step(bytes);
         assert.equal(r.ok, true, JSON.stringify(r));
         assert.deepEqual(r.ok && r.values, { ok: true });
+    });
+
+    it('meters a large function', () => {
+        //  (its bytes were once more than the engine takes as arguments)
+        const body = Array.from({ length: 200_000 }, () => 0x01);
+        assert.ok(checkProgram(program(body)).metered.length > 200_000);
     });
 
     it('branches correctly when metered: if, else, br_table and calls', async () => {

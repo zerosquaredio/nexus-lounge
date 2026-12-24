@@ -187,7 +187,10 @@ import { filesSource, readGallery } from './gallery.ts';
 import type { HubGalleries, KeptGallery } from './library_import.ts';
 import { ModelsChooser, ModelsPath, folderHeadings, modelChoices } from './models_page.ts';
 import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
-import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
+import { LibrarySuits, libraryOf, limitFor, lookLimits } from './looks.ts';
+import { budgetForLevel } from './gltf.ts';
+import { plain } from './input.ts';
+import { checkHere, type ModelCheck } from './model_check.ts';
 import type { UploadRoom } from './building.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
@@ -236,7 +239,7 @@ import {
 } from './signin.ts';
 import { hashToken, newToken } from './tokens.ts';
 import { ipv6Groups } from './net.ts';
-import { HandOffPath, portalOf, PortalRe, SessionCookie, SessionSeconds, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
+import { HandOffPath, portalOf, PortalRe, SessionCookie, SessionSeconds, SignOn, SignOnPath, SignOnScript, SignOnScriptPath, TicketCookie, TicketSeconds } from './signon.ts';
 import {
     clientConfig,
     fileFor,
@@ -342,6 +345,8 @@ export interface SiteDeps {
     worldLooks?: WorldLooks | null;
     //  the preview page's tried files (look_preview.ts)
     lookPreviews?: LookPreviews | null;
+    //  the model checker (model_check.ts); on this thread, if none
+    modelCheck?: ModelCheck;
     //  what the control plane last heard from the tunnel server, for
     //  /status.json: "ok", "down", "error", or "unchecked"
     tunnels?: () => string;
@@ -1446,7 +1451,7 @@ export function createSite(deps: SiteDeps): Site {
             const installed = words.speech().voices;
             const voice = speakingVoice(m.did, profiles.voice(m.did).as, installed, voiceUsable(m.did));
             if (voice) {
-                const text = Array.from(m.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim()).slice(0, MaxSpoken).join('');
+                const text = Array.from(plain(m.text)).slice(0, MaxSpoken).join('');
                 live?.said(m.did, place.id, text, voice);
                 saidLines.push({ seq: ++saidSeq, at: now(), place: place.id, did: m.did, text, voice });
                 while (saidLines.length && (saidLines.length > MaxSaidKept || now() - saidLines[0]!.at > SaidKeptMs)) {
@@ -3562,7 +3567,9 @@ the name the system gives, never as your own account.</p>
             return json(res, 400, { error: `"${name}" is a name for ${picture ? 'things' : 'floors and walls'}: choose another name.` });
         }
         try {
+            const checked = picture ? undefined : await (deps.modelCheck ?? checkHere)(body, budgetForLevel('3d', limitFor(limits, 'model', '3d')));
             const v = looks.addVariant(name, body, {
+                checked,
                 words: q('words'),
                 about: name,
                 suits: [suit],
@@ -3775,8 +3782,10 @@ ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? w
     //  The way into a BBS's terminal from the hub's pages: signed in here,
     //  at a board that takes sign-on, with a ticket on the way; otherwise
     //  straight to the terminal, as before. From a portal on the map, the
-    //  ticket carries its name, if the board's rooms have that portal
-    function signOnStart(res: ServerResponse, who: WebSession | null, name: string, portal: string | null, webToken: string | undefined): void {
+    //  ticket carries its name, if the board's rooms have that portal.
+    //  |sure|: begun on the hub's own pages. From anywhere else (a link, a
+    //  board's own page) it asks first, as the board learns who they are
+    function signOnStart(res: ServerResponse, sure: boolean, who: WebSession | null, name: string, portal: string | null, webToken: string | undefined): void {
         const bbs = registry.get(name.toLowerCase());
         if (!bbs || 'active' !== bbs.state) {
             return send(res, 404, page('Not found', `<p>No system is registered as ${esc(name)}.</p>`, who ?? undefined));
@@ -3791,12 +3800,47 @@ ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? w
         if (!who || !bbs.connected || !signOn.offers(bbs.name) || false === profiles?.get(who.did)?.signOn) {
             return redirect(res, terminal);
         }
+        const name1 = who.handle ? `@${who.handle}` : who.did;
+        const title = `${bbs.name}.${config.domain}`;
+        if (!sure) {
+            return send(
+                res,
+                200,
+                page(
+                    title,
+                    `<p>Open ${esc(bbs.name)} signed in as <strong>${esc(name1)}</strong>? It will know who you are.</p>
+<form method="post" action="${esc(`${SignOnPath}${bbs.name}`)}">${through ? `<input type="hidden" name="portal" value="${esc(through)}">` : ''}
+<button class="primary">Continue as ${esc(name1)}</button></form>
+<p class="hint"><a href="${esc(terminal)}">Open it without signing in</a>.</p>`,
+                    who
+                )
+            );
+        }
         const ticket = signOn.make(who, bbs.name, through, webToken ? hashToken(webToken) : null);
         if (!ticket) {
             log(`sign-on: no ticket for ${who.did} at ${bbs.name} (too many)`);
             return redirect(res, terminal);
         }
-        return redirect(res, `${address}${HandOffPath}?t=${ticket}`);
+        //  posted from this page, so that the board's address sees the hub
+        //  sent it: other boards' pages can make a link there, not this
+        return send(
+            res,
+            200,
+            page(
+                title,
+                `<p>Opening ${esc(bbs.name)}…</p>
+<form id="go" method="post" action="${esc(`${address}${HandOffPath}`)}"><input type="hidden" name="t" value="${esc(ticket)}">
+<button class="primary">Open ${esc(bbs.name)}</button></form>
+<script src="${SignOnScriptPath}"></script>`,
+                who
+            ),
+            {
+                //  (under the usual "same-origin", the board would see
+                //  "Origin: null")
+                'Referrer-Policy': 'strict-origin',
+                'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' ${config.site.publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            }
+        );
     }
 
     //  Whether a portal's room keeps |did| out (or someone not signed in,
@@ -4074,9 +4118,9 @@ it is your node's password on this hub. If you lose it, come back for a new toke
 
     //  At a BBS's address: the ticket goes into a cookie for that address
     //  alone, on the WebSocket's path, and on to the terminal. Taken only
-    //  from the hub's own redirect (the browser says same site); otherwise,
-    //  so that nobody can plant their own sign-in in someone else's
-    //  terminal with a link, a page names whose sign-in it is first, and
+    //  as posted from the hub's own page (signOnStart); brought by a link,
+    //  from elsewhere or from another board's page, it may be someone
+    //  else's sign-in planted here, so a page names whose it is first, and
     //  its button posts from this address
     async function signOnHandOff(req: IncomingMessage, res: ServerResponse, bbs: Bbs): Promise<void> {
         const address = hubUrl(`${bbs.name}.${config.domain}`);
@@ -4084,15 +4128,14 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         let ticket: string | null;
         let sure: boolean;
         if ('POST' === req.method) {
-            if (req.headers.origin !== address) {
+            if (req.headers.origin !== address && req.headers.origin !== config.site.publicUrl) {
                 return send(res, 403, page('Not allowed', '<p>Not allowed.</p>'));
             }
             ticket = (await readForm(req)).get('t');
             sure = true;
         } else {
             ticket = new URL(req.url ?? '/', address).searchParams.get('t');
-            const site = String(req.headers['sec-fetch-site'] ?? '');
-            sure = 'same-origin' === site || 'same-site' === site;
+            sure = false;
         }
         const who = signOn.peek(ticket, bbs.name);
         if (!who) {
@@ -6283,7 +6326,11 @@ ${footer()}`,
             return signOnRedeem(req, res);
         }
         if ('GET' === req.method && path.startsWith(SignOnPath) && /^[a-z0-9-]{1,63}$/i.test(path.slice(SignOnPath.length))) {
-            return signOnStart(res, who, path.slice(SignOnPath.length), url.searchParams.get('portal'), token);
+            const sure = 'same-origin' === req.headers['sec-fetch-site'];
+            return signOnStart(res, sure, who, path.slice(SignOnPath.length), url.searchParams.get('portal'), token);
+        }
+        if ('GET' === req.method && SignOnScriptPath === path) {
+            return sendScript(req, res, SignOnScript);
         }
         if ('POST' === req.method && '/api/bbs/chat/token' === path) {
             return doorChatToken(req, res, url);
@@ -6410,6 +6457,11 @@ ${footer()}`,
                 return send(res, 403, page('Not allowed', '<p>That form came from somewhere else.</p>'));
             }
             const form = await readForm(req);
+
+            //  "Continue as", on the hub's own page
+            if (path.startsWith(SignOnPath) && /^[a-z0-9-]{1,63}$/i.test(path.slice(SignOnPath.length))) {
+                return signOnStart(res, true, who, path.slice(SignOnPath.length), form.get('portal'), token);
+            }
 
             if (AdminActPath === path || AdminAgainPath === path) {
                 const gate = adminGate(who);
@@ -7696,7 +7748,7 @@ ${footer()}`,
         //  once, while it lasts; no sign-in, the link itself the key
         const delivered = /^\/node\/deliver\/([A-Za-z0-9_-]{20,100})$/.exec(path);
         if (deps.nodeFiles && delivered) {
-            const body = await deps.nodeFiles.delivered(delivered[1]!);
+            const body = await deps.nodeFiles.delivered(delivered[1]!, url.searchParams.get('node'));
             if (!body) {
                 return send(res, 404, notFound(req, who ?? undefined));
             }

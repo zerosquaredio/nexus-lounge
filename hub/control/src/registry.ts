@@ -8,6 +8,7 @@ import { KeptStatements } from './kept_statements.ts';
 import { HubError } from './errors.ts';
 import { hashToken, newToken, tokenMatches } from './tokens.ts';
 import { HubNames, isDid, nameProblem } from './rules.ts';
+import { plain } from './input.ts';
 
 export type BbsState = 'active' | 'suspended';
 
@@ -1159,7 +1160,7 @@ export class Registry {
             throw new HubError('not-found', `No MUD is registered as "${name}"`);
         }
         const clean = (v: string, most: number, what: string) => {
-            const t = v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+            const t = plain(v, { spaces: true });
             if (t.length > most) {
                 throw new HubError('bad-entrance', `${what} can be up to ${most} characters`);
             }
@@ -1356,10 +1357,7 @@ export class Registry {
         if (!app || 'pending' !== app.status) {
             throw new HubError('not-found', `No application is waiting for "${name}"`);
         }
-        const why = reason
-            .replace(/[\u0000-\u001f\u007f]/g, ' ')
-            .trim()
-            .slice(0, 300);
+        const why = plain(reason).slice(0, 300);
         this.db
             .prepare(
                 "UPDATE bbs_application SET status = 'rejected', reason = ?, decided_at = ? WHERE name = ?"
@@ -1457,10 +1455,7 @@ export class Registry {
         }
         const why =
             'suspended' === state
-                ? reason
-                      .replace(/[\u0000-\u001f\u007f]/g, ' ')
-                      .trim()
-                      .slice(0, 300)
+                ? plain(reason).slice(0, 300)
                 : '';
         this.db
             .prepare('UPDATE bbs SET state = ?, state_reason = ? WHERE name = ?')

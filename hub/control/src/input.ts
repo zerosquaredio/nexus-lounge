@@ -30,6 +30,13 @@ export interface CleanOptions {
     lines?: boolean;
 }
 
+//  Text with its unsafe characters as spaces, trimmed, however long: for
+//  what is then measured or cut by its own rules
+export function plain(text: string, options: CleanOptions = {}): string {
+    const t = text.replace(options.lines ? UnsafeKeepingLines : Unsafe, ' ');
+    return (options.spaces ? t.replace(/\s+/g, ' ') : t).trim();
+}
+
 //  Text from outside, made safe to show: unsafe characters as spaces,
 //  trimmed, cut to |max| characters (not UTF-16 units); undefined when
 //  it isn't text or nothing is left
@@ -37,12 +44,7 @@ export function clean(v: unknown, max: number, options: CleanOptions = {}): stri
     if ('string' !== typeof v) {
         return undefined;
     }
-    let t = v.replace(options.lines ? UnsafeKeepingLines : Unsafe, ' ');
-    if (options.spaces) {
-        t = t.replace(/\s+/g, ' ');
-    }
-    t = t.trim();
-    const cut = Array.from(t).slice(0, max).join('').trim();
+    const cut = Array.from(plain(v, options)).slice(0, max).join('').trim();
     return cut || undefined;
 }
 

@@ -87,17 +87,19 @@ export interface ModuleSpec {
 
 export function buildModule(m: ModuleSpec): Uint8Array {
     const out = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
-    for (const c of m.custom ?? []) out.push(...section(0, [...str(c.name), ...c.bytes]));
+    //  (one at a time: as arguments, a large section is too many)
+    const add = (more: number[]) => more.forEach(b => out.push(b));
+    for (const c of m.custom ?? []) add(section(0, [...str(c.name), ...c.bytes]));
     if (m.types)
-        out.push(
-            ...section(
+        add(
+            section(
                 1,
                 vec(m.types.map(([p, r]) => [0x60, ...vec(p.map(x => [x])), ...vec(r.map(x => [x]))]))
             )
         );
     if (m.imports)
-        out.push(
-            ...section(
+        add(
+            section(
                 2,
                 vec(
                     m.imports.map(i => [
@@ -109,19 +111,19 @@ export function buildModule(m: ModuleSpec): Uint8Array {
                 )
             )
         );
-    if (m.funcs) out.push(...section(3, vec(m.funcs.map(f => uleb(f.type)))));
+    if (m.funcs) add(section(3, vec(m.funcs.map(f => uleb(f.type)))));
     if (m.memory) {
         const { min, max, flags } = m.memory;
         const f = flags ?? (undefined === max ? 0 : 1);
-        out.push(...section(5, vec([[f, ...uleb(min), ...(undefined === max ? [] : uleb(max))]])));
+        add(section(5, vec([[f, ...uleb(min), ...(undefined === max ? [] : uleb(max))]])));
     }
-    if (m.globals) out.push(...section(6, vec(m.globals)));
+    if (m.globals) add(section(6, vec(m.globals)));
     if (m.exports)
-        out.push(...section(7, vec(m.exports.map(e => [...str(e.name), e.kind, ...uleb(e.index)]))));
-    if (undefined !== m.start) out.push(...section(8, uleb(m.start)));
+        add(section(7, vec(m.exports.map(e => [...str(e.name), e.kind, ...uleb(e.index)]))));
+    if (undefined !== m.start) add(section(8, uleb(m.start)));
     if (m.funcs)
-        out.push(
-            ...section(
+        add(
+            section(
                 10,
                 vec(
                     m.funcs.map(f => {
@@ -132,13 +134,13 @@ export function buildModule(m: ModuleSpec): Uint8Array {
             )
         );
     if (m.data)
-        out.push(
-            ...section(
+        add(
+            section(
                 11,
                 vec(m.data.map(d => [0x00, ...i32(d.offset), op.end, ...vec(d.bytes.map(b => [b]))]))
             )
         );
-    if (m.extraSection) out.push(...m.extraSection);
+    if (m.extraSection) add(m.extraSection);
     return new Uint8Array(out);
 }
 

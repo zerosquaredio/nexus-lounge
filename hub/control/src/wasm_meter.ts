@@ -105,6 +105,16 @@ function refuse(why: string): never {
     throw new HubError('program-refused', `This program can't be run: ${why}.`);
 }
 
+//  |more| added to |out|, however long (as arguments, a large function's
+//  bytes are too many for the engine)
+function append(out: number[], more: ArrayLike<number>): void {
+    for (let i = 0; i < more.length; i++) out.push(more[i]!);
+}
+
+//  The most entries a program's tables start with, together. They can't
+//  grow: table.grow is refused
+const MaxTableEntries = 10_000;
+
 class Reader {
     readonly b: Uint8Array;
     p: number;
@@ -225,7 +235,8 @@ function instruction(r: Reader): number {
             if (0 !== r.byte()) refuse('it uses more than one memory');
             return op;
         }
-        if (9 === sub || 13 === sub || (sub >= 15 && sub <= 17)) return (r.u32(), op);
+        if (15 === sub) refuse('it grows a table');
+        if (9 === sub || 13 === sub || 16 === sub || 17 === sub) return (r.u32(), op);
         if (10 === sub) {
             if (0 !== r.byte() || 0 !== r.byte()) refuse('it uses more than one memory');
             return op;
@@ -271,7 +282,8 @@ function meterBody(body: Uint8Array, global: number): number[] {
         if (op >= 0x02 && op <= 0x04) depth++;
         if (0x0b === op) depth--;
         if (Boundary.has(op) || r.p === body.length) {
-            out.push(...charge(global, count), ...body.subarray(start, r.p));
+            append(out, charge(global, count));
+            append(out, body.subarray(start, r.p));
             start = r.p;
             count = 0;
         }
@@ -372,6 +384,21 @@ export function checkProgram(
     const memoryPages = mr.u32();
     if (memoryPages > limits.memoryPages) refuse(`its memory may grow past ${limits.memoryPages} pages`);
 
+    //  tables: outside its memory's limit, so held to one of their own
+    const tableBody = body(4);
+    if (tableBody) {
+        const tr = new Reader(tableBody);
+        let entries = 0;
+        for (let n = tr.u32(); n > 0; n--) {
+            if (!RefTypes.has(tr.byte())) refuse('a table has a type the hub does not take');
+            const bounds = tr.byte();
+            if (bounds > 1) refuse('a table has a type the hub does not take');
+            entries += tr.u32();
+            if (bounds) tr.u32();
+        }
+        if (entries > MaxTableEntries) refuse(`its tables hold more than ${MaxTableEntries} entries`);
+    }
+
     if (body(8)) refuse('it has a start function (export one as _initialize instead)');
 
     //  exports: memory and step(), perhaps _initialize(); no __fuel
@@ -437,24 +464,23 @@ export function checkProgram(
         };
         if (6 === id) {
             const [n, rest] = vector();
-            out.push(...section(6, [...u32(n + 1), ...rest, 0x7e, 0x01, 0x42, 0x00, 0x0b]));
+            append(out, section(6, [...u32(n + 1), ...rest, 0x7e, 0x01, 0x42, 0x00, 0x0b]));
         } else if (7 === id) {
             const [n, rest] = vector();
             const name = new TextEncoder().encode('__fuel');
-            out.push(
-                ...section(7, [...u32(n + 1), ...rest, ...u32(name.length), ...name, 0x03, ...u32(fuel)])
-            );
+            append(out, section(7, [...u32(n + 1), ...rest, ...u32(name.length), ...name, 0x03, ...u32(fuel)]));
         } else if (10 === id) {
             const cr = new Reader(sb!);
             const n = cr.u32();
             const bodies = [...u32(n)];
             for (let i = 0; i < n; i++) {
                 const metered = meterBody(cr.bytes(cr.u32()), fuel);
-                bodies.push(...u32(metered.length), ...metered);
+                append(bodies, u32(metered.length));
+                append(bodies, metered);
             }
-            out.push(...section(10, bodies));
+            append(out, section(10, bodies));
         } else {
-            out.push(...section(id, sb!));
+            append(out, section(id, sb!));
         }
     }
     const metered = new Uint8Array(out);

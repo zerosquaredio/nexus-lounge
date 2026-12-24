@@ -455,7 +455,7 @@ export class Chat {
     //  hub isn't in the room now
     announce(room: string, text: string): boolean {
         const send = this.botSend;
-        const line = text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 400);
+        const line = text.replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').trim().slice(0, 400);
         if (!send || !this.ready || !(this.botRooms?.has(room) || this.botRooms?.has(room.toLowerCase())) || !line) {
             return false;
         }
@@ -650,7 +650,7 @@ export class Chat {
     //  connection first, a board's door's else. False if none is in the room
     act(did: string, room: string, action: string): boolean {
         const want = room.toLowerCase();
-        const text = action.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+        const text = action.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').trim();
         const links = [...this.links].filter(l => l.person.did === did && l.frames.joined.has(want));
         const link = links.find(l => !l.person.valid) ?? links[0];
         if (!text || !link) {

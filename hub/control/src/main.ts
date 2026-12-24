@@ -25,6 +25,7 @@ import { BoardFiles } from './board_files.ts';
 import { storeDoors, WorldStore } from './world_store.ts';
 import { HubLooks, lookLimits, WorldLooks } from './looks.ts';
 import { HubCuts } from './hub_cuts.ts';
+import { ModelChecks } from './model_check.ts';
 import { LookPreviews } from './look_preview.ts';
 import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
@@ -256,6 +257,8 @@ setInterval(() => {
 //  files from here before any blob
 //  the hub's own looks (looks.ts): its default for each slot, and the
 //  looks it offers people; set by its admin with hubctl
+//  models from outside, checked off this thread
+const modelChecks = new ModelChecks();
 const hubLooks = new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets));
 const boardFiles = new BoardFiles(join(dirname(config.database), 'board-files'), () => config.assets.boardFiles);
 const boardManifests = new BoardManifests(
@@ -355,6 +358,7 @@ if (config.assets.models.enabled) {
         boardModels = new BoardModels(
             {
                 config,
+                check: modelChecks.check,
                 list: () => registry.list(),
                 at: atClient(fetchPublicJson, config.directory.relay),
                 linked: bbs => !!directory?.shown(bbs),
@@ -536,7 +540,7 @@ if (memberAssets) {
 //  resource nodes' files (build_resource_nodes.md): lists read while their
 //  nodes are connected, files fetched when opened, in a cache of their own
 const nodeFiles = config.nodes.enabled
-    ? new NodeFiles({ config, registry, dir: join(dirname(config.database), 'node-files'), log })
+    ? new NodeFiles({ config, registry, dir: join(dirname(config.database), 'node-files'), log, check: modelChecks.check })
     : null;
 if (nodeFiles) {
     let reading = false;
@@ -592,7 +596,8 @@ const site = createSite({
     lookBlocked: blocked,
     worldLooks,
     //  the preview page's tried files (build_asset_levels step 3)
-    lookPreviews: new LookPreviews({ budgets: () => config.assets.levels.budgets, fill: () => config.assets.levels.fill }),
+    modelCheck: modelChecks.check,
+    lookPreviews: new LookPreviews({ check: modelChecks.check, budgets: () => config.assets.levels.budgets, fill: () => config.assets.levels.fill }),
     tunnels: () => tunnels,
     log,
 });

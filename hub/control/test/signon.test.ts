@@ -245,12 +245,26 @@ async function signedIn(identity: Identity = { did: Alice, handle: 'alice.exampl
     return reply.cookie!.split(';')[0]!;
 }
 
-//  the ticket in a redirect to the board's hand-off
-const ticketIn = (location: string | undefined) => {
-    const m = /^https:\/\/coolbbs\.hub\.test\/_hub\/signon\?t=([A-Za-z0-9_-]{43})$/.exec(location ?? '');
-    assert.ok(m, `a hand-off: ${location}`);
+//  /signon/<board> opened from one of the hub's own pages
+const go = (cookie: string, query = '') =>
+    call('GET', `/signon/coolbbs${query}`, { headers: { Cookie: cookie, 'Sec-Fetch-Site': 'same-origin' } });
+
+//  the ticket on the hub's page, which posts it to the board's hand-off
+const ticketIn = (reply: Reply) => {
+    assert.match(reply.body, /<form id="go" method="post" action="https:\/\/coolbbs\.hub\.test\/_hub\/signon">/);
+    assert.match(reply.body, /<script src="\/signon\.js"><\/script>/);
+    const m = /name="t" value="([A-Za-z0-9_-]{43})"/.exec(reply.body);
+    assert.ok(m, 'a hand-off');
     return m[1]!;
 };
+
+//  as the hub's page posts it, or another
+const handOver = (t: string, from = origin) =>
+    call('POST', '/_hub/signon', {
+        host: 'coolbbs.hub.test',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: from },
+        body: `t=${t}`,
+    });
 
 async function start(signOn: Partial<HubConfig['signOn']> = {}): Promise<void> {
     await stop();
@@ -295,36 +309,32 @@ describe('sign-on through the site', () => {
     it('goes straight to the terminal unless everything is in place', async () => {
         assert.equal((await call('GET', '/signon/coolbbs')).location, Terminal, 'not signed in');
         const cookie = await signedIn();
-        const go = () => call('GET', '/signon/coolbbs', { headers: { Cookie: cookie } });
-        assert.equal((await go()).location, Terminal, "the board hasn't said it takes it");
+        assert.equal((await go(cookie)).location, Terminal, "the board hasn't said it takes it");
         assert.equal((await report(true)).status, 200);
         const kept = () =>
             (registry.db.prepare('SELECT sign_on FROM bbs_report WHERE bbs = ?').get('coolbbs') as { sign_on: number })
                 .sign_on;
         assert.equal(kept(), 1, 'kept with the report, for hubctl');
-        ticketIn((await go()).location);
+        ticketIn(await go(cookie));
         registry.proxyClosed('coolbbs', 'coolbbs.web');
-        assert.equal((await go()).location, Terminal, 'offline');
+        assert.equal((await go(cookie)).location, Terminal, 'offline');
         assert.equal((await call('GET', '/signon/nosuch', { headers: { Cookie: cookie } })).status, 404);
     });
 
     it('hands the ticket to the board, which learns whom it is for, once', async () => {
         await report(true);
         const cookie = await signedIn();
-        const t = ticketIn((await call('GET', '/signon/coolbbs', { headers: { Cookie: cookie } })).location);
+        const t = ticketIn(await go(cookie));
 
-        //  from the hub's own redirect: into a cookie for the WebSocket
-        const handed = await call('GET', `/_hub/signon?t=${t}`, {
-            host: 'coolbbs.hub.test',
-            headers: { 'Sec-Fetch-Site': 'same-site' },
-        });
+        //  from the hub's own page: into a cookie for the WebSocket
+        const handed = await handOver(t);
         assert.equal(handed.status, 303);
         assert.equal(handed.location, Terminal);
         assert.match(handed.cookie ?? '', new RegExp(`^hub_signon=${t}; Path=/ws; Max-Age=60; HttpOnly; SameSite=Strict`));
 
         assert.equal((await redeem(t, otherToken)).status, 401, "another board's token");
         assert.equal((await redeem(t, otherToken, 'otherbbs')).status, 404, "another board's ticket");
-        const t2 = ticketIn((await call('GET', '/signon/coolbbs', { headers: { Cookie: cookie } })).location);
+        const t2 = ticketIn(await go(cookie));
         const ok = await redeem(t2);
         assert.equal(ok.status, 200);
         assert.deepEqual(JSON.parse(ok.body), { did: Alice, handle: 'alice.example' });
@@ -333,20 +343,15 @@ describe('sign-on through the site', () => {
         assert.equal((await redeem(t2)).status, 404, 'used');
 
         //  a portal the map doesn't have (here, no map at all) isn't carried
-        const t3 = ticketIn(
-            (await call('GET', '/signon/coolbbs?portal=mud', { headers: { Cookie: cookie } })).location
-        );
+        const t3 = ticketIn(await go(cookie, '?portal=mud'));
         assert.deepEqual(JSON.parse((await redeem(t3)).body), { did: Alice, handle: 'alice.example' });
     });
 
     it('keeps the browser signed in at the board until the hub session ends', async () => {
         await report(true);
         const cookie = await signedIn();
-        const t = ticketIn((await call('GET', '/signon/coolbbs', { headers: { Cookie: cookie } })).location);
-        const handed = await call('GET', `/_hub/signon?t=${t}`, {
-            host: 'coolbbs.hub.test',
-            headers: { 'Sec-Fetch-Site': 'same-site' },
-        });
+        const t = ticketIn(await go(cookie));
+        const handed = await handOver(t);
         const kept = handed.cookies.find(c => c.startsWith('hub_signon_session='));
         assert.ok(kept, 'a session cookie beside the ticket');
         assert.match(kept, /^hub_signon_session=[A-Za-z0-9_-]{43}; Path=\/ws; Max-Age=43200; HttpOnly; SameSite=Strict/);
@@ -379,9 +384,9 @@ describe('sign-on through the site', () => {
     it('asks first when the browser does not say the hub sent it', async () => {
         await report(true);
         const cookie = await signedIn({ did: Alice, handle: '<i>alice</i>.example' });
-        const t = ticketIn((await call('GET', '/signon/coolbbs', { headers: { Cookie: cookie } })).location);
+        const t = ticketIn(await go(cookie));
 
-        for (const site of [undefined, 'cross-site', 'none']) {
+        for (const site of [undefined, 'cross-site', 'none', 'same-site']) {
             const page = await call('GET', `/_hub/signon?t=${t}`, {
                 host: 'coolbbs.hub.test',
                 headers: site ? { 'Sec-Fetch-Site': site } : {},
@@ -390,9 +395,7 @@ describe('sign-on through the site', () => {
             assert.equal(page.cookie, undefined);
             assert.match(page.body, /Continue as @&lt;i&gt;alice&lt;\/i&gt;\.example/);
         }
-        const form = { 'Content-Type': 'application/x-www-form-urlencoded' };
-        const post = (o: string) =>
-            call('POST', '/_hub/signon', { host: 'coolbbs.hub.test', headers: { ...form, Origin: o }, body: `t=${t}` });
+        const post = (o: string) => handOver(t, o);
         assert.equal((await post('https://evil.example')).status, 403);
         assert.equal((await post('https://otherbbs.hub.test')).status, 403);
         const ok = await post(Board);
@@ -403,6 +406,23 @@ describe('sign-on through the site', () => {
         const bad = await call('GET', '/_hub/signon?t=nope', { host: 'coolbbs.hub.test' });
         assert.equal(bad.location, Terminal);
         assert.equal(bad.cookie, undefined);
+    });
+
+    it('asks on the hub first when not begun on its own pages, so no board learns who one is by a link', async () => {
+        await report(true);
+        const cookie = await signedIn();
+        for (const site of [undefined, 'cross-site', 'none', 'same-site']) {
+            const asked = await call('GET', '/signon/coolbbs', { headers: { Cookie: cookie, ...(site ? { 'Sec-Fetch-Site': site } : {}) } });
+            assert.equal(asked.status, 200, String(site));
+            assert.match(asked.body, /Continue as @alice\.example/);
+            assert.doesNotMatch(asked.body, /name="t"|<script/, 'no ticket yet');
+        }
+        const yes = (from: string) =>
+            call('POST', '/signon/coolbbs', { headers: { Cookie: cookie, Origin: from, 'Content-Type': 'application/x-www-form-urlencoded' }, body: '' });
+        assert.equal((await yes(Board)).status, 403, "not a board's own form");
+        const t = ticketIn(await yes(origin));
+        assert.match((await handOver(t)).cookie ?? '', /^hub_signon=/);
+        assert.equal((await call('GET', '/signon.js')).body, "document.getElementById('go').submit();\n");
     });
 
     it('is turned off by the person, or by the hub', async () => {

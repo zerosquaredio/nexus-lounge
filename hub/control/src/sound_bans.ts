@@ -14,6 +14,7 @@
 //  PlaceBans, of a kind: sound or entry, in one table.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { plain } from './input.ts';
 
 //  place: one place; owner: every place |owner| owns (as they own them
 //  when asked, so a place they own later counts too); hub: everywhere
@@ -87,7 +88,7 @@ export class PlaceBans {
                 owner,
                 by.did,
                 by.label.slice(0, 200),
-                reason.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, MaxReason),
+                plain(reason).slice(0, MaxReason),
                 new Date(now).toISOString(),
                 null === forMs ? null : new Date(now + forMs).toISOString()
             );

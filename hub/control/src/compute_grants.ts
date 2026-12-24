@@ -12,7 +12,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
-import { Sha256Re } from './input.ts';
+import { Sha256Re, plain } from './input.ts';
 import { Moderation } from './moderation.ts';
 import { NoGrants, type Granted } from './access.ts';
 
@@ -53,7 +53,7 @@ export interface Waiting {
 }
 
 const cleanNote = (note: string) => {
-    const one = note.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+    const one = plain(note);
     if (one.length > MaxNote) {
         throw new HubError('usage', `A note can be up to ${MaxNote} characters`);
     }

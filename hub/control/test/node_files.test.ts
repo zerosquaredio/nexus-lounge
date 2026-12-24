@@ -234,7 +234,7 @@ describe("resource nodes' files on the hub", () => {
         clock = new Date(clock.getTime() + 10 * 60_000);
         await files.refresh();
         assert.ok(fake.asked.some(a => a.endsWith('text:2048,ansi:65536,model:33554432,audio:16777216')), 'the node is told');
-        assert.equal(checkNodeFile(Buffer.from('xyz'), sha(Buffer.from('xyz')), 3, 'text/plain', { ...DefaultLimits, text: 2 }), 'larger than the hub opens');
+        assert.equal(await checkNodeFile(Buffer.from('xyz'), sha(Buffer.from('xyz')), 3, 'text/plain', { ...DefaultLimits, text: 2 }), 'larger than the hub opens');
     });
 
     it("keeps how its owner's accounts are, each field checked again", async () => {
@@ -357,7 +357,7 @@ describe("resource nodes' files on the hub", () => {
         assert.deepEqual(await files.openVoice(node, mine), voice);
         assert.equal(await files.openVoice(node, bad), null, 'not a voice');
         assert.equal(await files.openVoice(node, sha(Buffer.from('nothing'))), null);
-        assert.equal(checkNodeFile(wild, bad, wild.length, VoiceMediaType), 'not a Kokoro voice (its numbers are out of range)');
+        assert.equal(await checkNodeFile(wild, bad, wild.length, VoiceMediaType), 'not a Kokoro voice (its numbers are out of range)');
     });
 
     it("reads a node's gallery for its models page: its top one, its includes, only what's shared (H47)", async () => {
@@ -402,11 +402,16 @@ describe("resource nodes' files on the hub", () => {
         assert.deepEqual([q.get('sha256'), q.get('size'), q.get('name'), q.get('from'), q.get('owner'), q.get('path')], [note, '6', 'for-ben.txt', 'anasnode', Ana, 'notes/for-ben.txt']);
         const token = q.get('token')!;
         assert.match(token, /^[A-Za-z0-9_-]{32}$/);
-        assert.equal((await files.delivered(token))?.toString(), 'hi Ben');
+        assert.equal((await files.delivered(token, 'bensnode'))?.toString(), 'hi Ben');
         assert.equal(await files.delivered(token), null, 'once');
+        //  a link shown to another's node gives that node nothing
+        await files.copy(Ben, note);
+        const lent = new URLSearchParams(fake.asked.filter(a => a.startsWith('bensnode/xrpc/nexus.cyberspace.node.receiveFile'))[1]!.split('?')[1]).get('token')!;
+        assert.equal(await files.delivered(lent, 'anasnode'), null);
+        assert.equal(await files.delivered(lent, 'bensnode'), null, 'and is spent');
         //  by its hash; a link lasts ten minutes
         await files.copy(Ben, note);
-        const late = new URLSearchParams(fake.asked.filter(a => a.startsWith('bensnode/xrpc/nexus.cyberspace.node.receiveFile'))[1]!.split('?')[1]).get('token')!;
+        const late = new URLSearchParams(fake.asked.filter(a => a.startsWith('bensnode/xrpc/nexus.cyberspace.node.receiveFile'))[2]!.split('?')[1]).get('token')!;
         clock = new Date(clock.getTime() + NodeFiles.DeliverMs + 1000);
         assert.equal(await files.delivered(late), null, 'too late');
         //  a node that won't take it: no link is left behind
@@ -602,11 +607,11 @@ describe("resource nodes' files on the hub", () => {
         }
     });
 
-    it('checks each form', () => {
+    it('checks each form', async () => {
         const check = (b: Buffer, type: string) => checkNodeFile(b, sha(b), b.length, type);
-        assert.equal(check(png(1), 'image/png'), null);
-        assert.equal(check(png(1), 'image/jpeg'), 'not a JPEG image');
-        assert.equal(check(png(1), 'image/webp'), 'not a WEBP image');
+        assert.equal(await check(png(1), 'image/png'), null);
+        assert.equal(await check(png(1), 'image/jpeg'), 'not a JPEG image');
+        assert.equal(await check(png(1), 'image/webp'), 'not a WEBP image');
         //  a WebP of each kind: lossy, lossless, extended
         const riff = (chunk: string, data: Buffer) => Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBP' + chunk + '\0\0\0\0', 'latin1'), data]);
         const lossy = riff('VP8 ', Buffer.from('0000009d012a40000300' + '00'.repeat(4), 'hex'));
@@ -615,19 +620,19 @@ describe("resource nodes' files on the hub", () => {
         assert.deepEqual(webpSize(lossy), { width: 64, height: 3 });
         assert.deepEqual(webpSize(lossless), { width: 64, height: 4 });
         assert.deepEqual(webpSize(extended), { width: 4096, height: 16 });
-        assert.equal(check(lossy, 'image/webp'), null);
-        assert.equal(check(lossless, 'image/png'), 'not a PNG image');
-        assert.equal(check(riff('VP8X', Buffer.from('00000000' + 'ff1f00' + '0f0000' + '00'.repeat(4), 'hex')), 'image/webp'), 'larger than 4096 pixels across');
-        assert.equal(check(Buffer.from('café'), 'text/plain'), null);
-        assert.equal(check(Buffer.from([0xff, 0xfe]), 'text/plain'), 'not UTF-8 text');
-        assert.equal(check(Buffer.from('a\u0000b'), 'text/plain'), 'not text');
-        assert.equal(check(Buffer.from('\u001b[1;31mHi'), 'text/x-ansi'), null);
-        assert.match(check(Buffer.from('glTF nope'), 'model/gltf-binary') ?? '', /not a model/);
+        assert.equal(await check(lossy, 'image/webp'), null);
+        assert.equal(await check(lossless, 'image/png'), 'not a PNG image');
+        assert.equal(await check(riff('VP8X', Buffer.from('00000000' + 'ff1f00' + '0f0000' + '00'.repeat(4), 'hex')), 'image/webp'), 'larger than 4096 pixels across');
+        assert.equal(await check(Buffer.from('café'), 'text/plain'), null);
+        assert.equal(await check(Buffer.from([0xff, 0xfe]), 'text/plain'), 'not UTF-8 text');
+        assert.equal(await check(Buffer.from('a\u0000b'), 'text/plain'), 'not text');
+        assert.equal(await check(Buffer.from('\u001b[1;31mHi'), 'text/x-ansi'), null);
+        assert.match((await check(Buffer.from('glTF nope'), 'model/gltf-binary')) ?? '', /not a model/);
         //  a model is held to 3D's ceilings, not Low's (2026-12-18: models of
         //  64+ bones, 30,000+ triangles or 32+ parts wouldn't open)
         const parts = (n: number) => buildGlb({ meshes: [{ primitives: Array.from({ length: n }, () => box(0.1, 0.1, 0.1)) }], nodes: [{ mesh: 0 }] });
-        assert.equal(check(parts(40), 'model/gltf-binary'), null);
-        assert.match(check(parts(300), 'model/gltf-binary') ?? '', /300 draw calls, over the limit of 256/);
-        assert.equal(check(Buffer.from('x'), 'application/zip'), "a kind of file the hub can't open");
+        assert.equal(await check(parts(40), 'model/gltf-binary'), null);
+        assert.match((await check(parts(300), 'model/gltf-binary')) ?? '', /300 draw calls, over the limit of 256/);
+        assert.equal(await check(Buffer.from('x'), 'application/zip'), "a kind of file the hub can't open");
     });
 });

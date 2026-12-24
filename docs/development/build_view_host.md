@@ -83,7 +83,11 @@ Its document and files are served by the hub from its store by hash
 - WebAssembly allowed (`'wasm-unsafe-eval'`), and workers from `blob:`
   and the package (an engine built to WebAssembly needs both);
 - **no network** (`connect-src 'none'`): everything it needs beyond its
-  package comes through the host;
+  package comes through the host. `webrtc 'block'` is there too, for calls
+  between browsers, which `connect-src` doesn't cover; Chrome
+  doesn't know it yet (tried 2026-12-24) and passes it over, so a view
+  could still send out what it's given that way. Until browsers do, what
+  keeps that in hand is who may offer views, and what a view is given;
 - `frame-ancestors` the hub alone, so it can't be shown elsewhere as if
   it were the hub.
 
@@ -336,7 +340,8 @@ The map's 2D view and the 3D view move onto the same host API:
    - **The host** (`web/view_frame.js`): the frame
      (`sandbox="allow-scripts allow-pointer-lock"`, `allow="fullscreen;
      xr-spatial-tracking; gamepad"`), a `MessageChannel` handed over on
-     load, and the protocol in the file's header: the live state as the
+     load (once: a frame that goes on to another page, or reloads itself, is
+     closed), and the protocol in the file's header: the live state as the
      viewer has it (at most 10 a second), people's positions (15 a second
      while anyone moves), who's speaking; acts checked against the
      manifest (`view_api.js` `actOf`: move covers go, approach, walk,

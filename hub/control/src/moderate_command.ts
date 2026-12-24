@@ -4,6 +4,8 @@
 //  reading what was typed; site.ts decides what it may do, by where the one
 //  typing has the say.
 
+import { plain } from './input.ts';
+
 export const ModerateVerbs = ['kick', 'ban', 'unban', 'silence', 'unsilence', 'respawn', 'role'] as const;
 export type ModerateVerb = (typeof ModerateVerbs)[number];
 
@@ -83,7 +85,7 @@ export function parseModerate(
     people: Named[],
     didOf: (handle: string) => string | null
 ): Asked | { error: string } {
-    const said = text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+    const said = plain(text);
     if (!said) {
         return { error: usage(verb) };
     }

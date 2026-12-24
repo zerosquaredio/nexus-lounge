@@ -336,6 +336,42 @@ describe('the MUD gate', () => {
         c.sock.destroy();
     });
 
+    it('takes only so much after the key while the MUD is slow to answer, and loses none of it', async () => {
+        const { key } = keys.make(Carl, 'coolbbs', 'awake mud');
+        let open = (): void => {};
+        const waits = new Promise<void>(r => (open = r));
+        let sock: Socket | null = null;
+        const got: Buffer[] = [];
+        const slow = createServer(s => {
+            sock = s;
+            s.on('error', () => {});
+            s.once('data', () =>
+                void waits.then(() => {
+                    s.on('data', d => got.push(d));
+                    s.write('HTTP/1.1 200 OK\r\n\r\n');
+                })
+            );
+        });
+        await new Promise<void>(r => slow.listen(0, '127.0.0.1', () => r()));
+        const to = (slow.address() as { port: number }).port;
+        gate.deps.connect = () => connect(to, '127.0.0.1');
+        let taken: Socket | null = null;
+        gateServer.once('connection', s => (taken = s));
+        const c = new Client(port);
+        await c.saw(/MUD key/);
+        c.sock.write(`${key}\r\n`);
+        const much = Buffer.alloc(8 * 1024 * 1024, 0x61);
+        c.sock.write(much);
+        await new Promise(r => setTimeout(r, 300));
+        const read = (taken as Socket | null)!.bytesRead;
+        assert.ok(read < 1024 * 1024, `the rest waits with the client: ${read} read`);
+        open();
+        await c.until(() => got.reduce((n, b) => n + b.length, 0) >= much.length, 'all of it');
+        c.sock.destroy();
+        sock!.destroy();
+        slow.close();
+    });
+
     it('closes on a wrong key, or none in time, and makes an address wait after many wrong ones', async () => {
         const wrong = new Client(port);
         await wrong.saw(/Your MUD key: /);

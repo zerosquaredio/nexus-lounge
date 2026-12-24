@@ -6,6 +6,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { HubError } from './errors.ts';
 import { Moderation } from './moderation.ts';
+import { plain } from './input.ts';
 
 export const AbuseKinds = {
     illegal: 'Illegal content',
@@ -74,11 +75,7 @@ export function isAbuseKind(value: unknown): value is AbuseKind {
 
 //  Control characters out, except newlines in the details
 function clean(text: string, newlines: boolean): string {
-    const kept = text.replace(
-        newlines ? /[\u0000-\u0009\u000b-\u001f\u007f]/g : /[\u0000-\u001f\u007f]/g,
-        ' '
-    );
-    return kept.trim();
+    return plain(text, { lines: newlines });
 }
 
 export class AbuseReports {

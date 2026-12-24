@@ -29,7 +29,7 @@ describe("a node's inbox", () => {
             });
             const d = { token: Token, sha256, size: body.length, name: '../../song.ogg', from: 'hubnode', owner: 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb', path: 'radio/song.ogg' };
             const first = await inbox.receive(d);
-            assert.deepEqual(asked, [`https://hub.test/node/deliver/${Token}`]);
+            assert.deepEqual(asked, [`https://hub.test/node/deliver/${Token}?node=anasnode`]);
             assert.equal(first, join(dir, 'hubnode', 'song.ogg'));
             assert.deepEqual(readFileSync(first), body);
             assert.match(readFileSync(first + '.from.txt', 'utf8'), /from the node hubnode, owned by did:plc:b+\nwhere it was radio\/song\.ogg/);

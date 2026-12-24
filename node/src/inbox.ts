@@ -43,12 +43,14 @@ export class Inbox {
     private get: Getter;
     private log: (line: string) => void;
     private maxBytes: number;
+    private name: string;
 
     constructor(
-        config: { domain: string; inbox?: string; folders: { name: string; path: string }[]; receiveBytes?: number },
+        config: { name: string; domain: string; inbox?: string; folders: { name: string; path: string }[]; receiveBytes?: number },
         opts: { get?: Getter; log?: (line: string) => void } = {}
     ) {
         this.domain = config.domain;
+        this.name = config.name;
         this.folder = config.inbox ? (config.folders.find(f => f.name === config.inbox)?.path ?? null) : null;
         this.maxBytes = config.receiveBytes ?? DefaultReceiveBytes;
         this.get = opts.get ?? httpsGet;
@@ -73,13 +75,14 @@ export class Inbox {
         return null;
     }
 
-    //  Fetch |d| from the hub and keep it; the path it's kept at
+    //  Fetch |d| from the hub, saying which node asks (the hub gives a copy
+    //  only to the one it was sent to), and keep it; the path it's kept at
     async receive(d: Delivery): Promise<string> {
         const why = this.refuse(d);
         if (why) {
             throw new FetchError(why);
         }
-        const reply = await fetchListed(`https://${this.domain}/node/deliver/${d.token}`, new Set([this.domain]), { maxBytes: d.size + 1, timeoutMs: 120_000 }, this.get);
+        const reply = await fetchListed(`https://${this.domain}/node/deliver/${d.token}?node=${encodeURIComponent(this.name)}`, new Set([this.domain]), { maxBytes: d.size + 1, timeoutMs: 120_000 }, this.get);
         if (reply.body.length !== d.size || createHash('sha256').update(reply.body).digest('hex') !== d.sha256) {
             throw new FetchError('what came is not the file offered');
         }

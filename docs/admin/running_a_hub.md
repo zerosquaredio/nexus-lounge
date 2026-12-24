@@ -375,7 +375,9 @@ open it from the hub (the map, a portal, `/enter`, or "Connect in your
 browser" on the board's page), with no handle and no approval page
 ([build_hub_sign_on.md](../development/build_hub_sign_on.md)). The hub
 gives a one-minute, single-use ticket that the board sends back with its
-tunnel token, to learn who it is. Three switches must all be on:
+tunnel token, to learn who it is. From anywhere but the hub's own pages (a
+link in a message, the board's own front page), the hub asks once first,
+"Continue as @handle", as the board then learns who they are. Three switches must all be on:
 
 - **`signOn.enabled`** in hub.json, the hub's own switch (off by
   default);

@@ -74,12 +74,13 @@ hub's word misses nothing it would have had from its own sign-in.
 3. **Login forgery is refused.** Someone could make a ticket for their
    own account and send a victim a link that plants it, so the victim's
    terminal logs in as them. To stop that, `/_hub/signon` takes a ticket
-   only when the browser says the request came from the same site
-   (`Sec-Fetch-Site: same-origin` or `same-site`, which a redirect from
-   the hub's host gives, and a link from anywhere else doesn't). A
-   browser that sends no such header gets a "Continue as @handle"
-   button instead, so the person sees whose sign-in it is before going
-   on.
+   only as posted from the hub's own page (`Origin`, the hub's); brought
+   by a link, it shows a "Continue as @handle" button instead, so the
+   person sees whose sign-in it is before going on. (Until 2026-12-24 a
+   request from the same site was enough, but other boards' pages are of
+   the same site.) Likewise `/signon/<board>` goes straight on only from
+   the hub's own pages. From anywhere else, a board's front page
+   included, it asks first, as the board then learns who they are.
 4. **The hub allows it, then the sysop chooses.** Three switches, and
    all three must be on:
    - **`signOn.enabled`** in hub.json (off by default). This is the
@@ -126,9 +127,10 @@ hub's word misses nothing it would have had from its own sign-in.
    with the limits; the settings `signOn.enabled` and `signOn.boards`
    in `config.ts`; tests.
 2. **The hub's routes:**
-   - `GET /signon/<board>` on the hub's host;
-   - `GET /_hub/signon` on a board's address, with the same-site check
-     and the "Continue as" fallback;
+   - `GET /signon/<board>` on the hub's host, whose page posts the
+     ticket on; `POST` from its own "Continue as";
+   - `POST /_hub/signon` on a board's address, from the hub's page;
+     `GET` shows "Continue as";
    - `POST /api/bbs/signon` for the board, with its tunnel token
      (body `{ticket}`, answering `{did, handle}`, or 404 whatever went
      wrong, so the board learns nothing more).

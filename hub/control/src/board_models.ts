@@ -21,7 +21,8 @@ import { ShortIdLength } from './assets.ts';
 import type { AtClient } from './atproto.ts';
 import { keptFile, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
-import { budgetForLevel, checkGlb, checkPreviewPng, type ModelFigures } from './gltf.ts';
+import { budgetForLevel, checkPreviewPng, type ModelFigures } from './gltf.ts';
+import { checkHere, type ModelCheck } from './model_check.ts';
 import { modelBytes } from './levels.ts';
 import { termsForbid } from './vrm.ts';
 import type { Bbs } from './registry.ts';
@@ -52,6 +53,8 @@ export interface BoardModelsDeps {
     at: AtClient | null;
     //  whether a BBS's account is linked to it here (its listing names it)
     linked: (bbs: Bbs) => boolean;
+    //  the model checker (model_check.ts); on this thread, if none
+    check?: ModelCheck;
     blocked?: (sha256: string) => boolean;
     refused?: (did: string) => boolean;
     log?: (line: string) => void;
@@ -449,7 +452,7 @@ export class BoardModels {
         if (body.length !== record.model.size || sha256Of(body) !== record.model.sha256) {
             throw new Error("the model isn't the file its record names");
         }
-        const checked = checkGlb(body, budgetForLevel('3d', this.maxBytes));
+        const checked = await (this.deps.check ?? checkHere)(body, budgetForLevel('3d', this.maxBytes));
         if (this.isBlocked(checked.sha256)) {
             throw new Error('the model is blocked on this hub');
         }
