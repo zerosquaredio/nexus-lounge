@@ -142,3 +142,37 @@ yet. To be built on a local hub first.
 
 The rocket: the owner likes R2 (riveted steel) or R4 (the A5) best; both to be
 tried on the local hub at full size.
+
+### Built on the local hub (2026-12-23), not yet live
+
+"The Old Street", 64 by 72 m: a road with a gas station, two derelict houses,
+a trailer, a water tower, a motel sign, a playground and wrecked car, turning
+to green wire at its north-west end, sky included. R2 is the portal rocket (its
+hatch a gate, to the Earth room), the worn R4 lies crashed by the playground.
+The white door in the south leads to the entryway. 39 things; all the
+downloaded models CC BY 4.0, the ground's pictures CC0.
+
+What it needed of the hub (space protocol 1.43):
+
+- **A place's own model**, `/scene NAME`, or "Scene" in Floor & walls: the
+  model stands in place of the room's floor, walls and ceiling. The city and
+  the futuristic room can use it too.
+- **Out of doors:** a scene whose extras say `outdoors` (`fit_model.ts
+  --outdoors`) is lit by sun and sky, and by a brighter plain light at Low.
+- **Whole frames:** a gate's frame whose opening says `whole` is drawn whole,
+  not cut at the wall: the rocket stands both sides of it.
+- The sky is unlit in the model, so High's glow leaves it alone.
+
+The owner's (2026-12-23): **what a scan is missing is filled in with wire.**
+The old farmhouse has its lost back wall and its first roofline drawn so. To
+be used again wherever a scanned model has gaps in this place.
+
+Left, for later:
+
+- Doors from the street to the Workshop, the Garden and the city; a diner.
+- A real ramp and gates that stand free of a wall.
+- The 2D map names every tuft of grass; scenery could go unnamed there.
+- The cellar hatch by the road is only scenery until things can take you
+  somewhere.
+- Going live: the models into the hub's library with their credits, the
+  place, and the entryway's door led to it (each asked first).
