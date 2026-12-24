@@ -1,0 +1,178 @@
+//  What the site's parts (site_*.ts) share: the hub's services, made once by
+//  createSite (site.ts), and the functions one part offers the others. A part
+//  takes what is there when it is made by name, and reads the rest through
+//  this as it needs it, since much of it is made after.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AbuseReports } from './abuse.ts';
+import type { Access, BoardAsk } from './access.ts';
+import type { AssetLibrary } from './assets.ts';
+import type { BoardArt } from './board_art.ts';
+import type { BoardModels } from './board_models.ts';
+import type { BoardPlaces } from './board_places.ts';
+import type { BuildRights } from './build_rights.ts';
+import type { Building } from './building.ts';
+import type { Chat } from './chat.ts';
+import type { HubConfig } from './config.ts';
+import type { Groups } from './groups.ts';
+import type { HouseRules } from './house_rules.ts';
+import type { HubPowers } from './hub_powers.ts';
+import type { Limiter } from './limiter.ts';
+import type { Live } from './live.ts';
+import type { LiveObjects } from './live_objects.ts';
+import type { Mobs } from './mobs.ts';
+import type { Act } from './moderate_command.ts';
+import type { Moderation } from './moderation.ts';
+import type { MudKeys } from './mud_keys.ts';
+import type { PageTheme } from './page_themes.ts';
+import type { PlaceSound, Sound } from './place_sound.ts';
+import type { Presence } from './presence.ts';
+import type { Profiles } from './profiles.ts';
+import type { ProtocolName } from './protocols.ts';
+import type { Bbs, Registry } from './registry.ts';
+import type { WebSession } from './signin.ts';
+import type { SignOn } from './signon.ts';
+import type { LivePicture, SignInLike, SiteDeps } from './site.ts';
+import type { BuildBans, EntryBans, PlaceBans, SoundBan, SoundBans } from './sound_bans.ts';
+import type { Strings } from './strings.ts';
+import type { Themes } from './themes.ts';
+import type { VoiceFileOffer, VoiceFiles } from './voice_files.ts';
+import type { SpeechVoice, VoiceSettings } from './voice_words.ts';
+import type { World } from './world.ts';
+import type { WorldStore } from './world_store.ts';
+
+export interface SiteContext {
+    readonly deps: SiteDeps;
+    readonly config: HubConfig;
+    readonly registry: Registry;
+    readonly signin: SignInLike;
+    readonly art: AssetLibrary | null;
+    readonly boardArt: BoardArt | null;
+    readonly boardModels: BoardModels | null;
+    readonly liveObjects: LiveObjects | null;
+    readonly log: (line: string) => void;
+    readonly now: () => number;
+    readonly strings: Strings;
+    readonly secure: boolean;
+    readonly changeLimit: Limiter;
+    readonly profiles: Profiles | null;
+    readonly themes: Themes;
+    readonly voiceFiles: VoiceFiles;
+    readonly voiceOffers: (did: string) => VoiceFileOffer[];
+    readonly voiceUsable: (did: string) => (name: string) => boolean;
+    readonly placeSound: PlaceSound | null;
+    readonly soundBans: SoundBans | null;
+    readonly entryBans: EntryBans | null;
+    readonly buildBans: BuildBans | null;
+    readonly softBans: PlaceBans | null;
+    readonly heardHere: PlaceBans | null;
+    readonly houseRules: HouseRules | null;
+    readonly stoppedAt: Map<string, string>;
+    readonly presence: Presence | null;
+    readonly access: Access;
+    readonly mudKeys: MudKeys;
+    readonly signOn: SignOn;
+    readonly reportLimit: Limiter;
+    readonly chatLimit: Limiter;
+    readonly voiceLimit: Limiter;
+    readonly saidLimit: Limiter;
+    readonly unwrittenLimit: Limiter;
+    readonly chat: Chat | null;
+    readonly worldStore: WorldStore | null;
+    readonly world: World | null;
+    readonly buildRights: BuildRights | null;
+    readonly leftLately: Map<string, {
+        at: number;
+        place: string;
+    }>;
+    readonly groups: Groups;
+    readonly mobs: Mobs | null;
+    readonly building: Building | null;
+    readonly inSetsNamed: (did: string, sets: readonly string[]) => boolean;
+    readonly boardPlaces: BoardPlaces | null;
+    readonly isAdmin: (did: string) => boolean;
+    readonly hubPowers: (did: string) => HubPowers | null;
+    readonly mayModerate: (did: string) => boolean;
+    readonly maySilenceHub: (did: string) => boolean;
+    readonly live: Live | null;
+    readonly saidLines: {
+        seq: number;
+        at: number;
+        place: string;
+        did: string;
+        text: string;
+        voice: SpeechVoice;
+    }[];
+    readonly saidSeq: number;
+    readonly moderation: Moderation | null;
+    readonly complaintLimit: Limiter;
+    readonly abuse: AbuseReports;
+    readonly takesMud: (name: string) => boolean;
+    readonly adminLog: () => Moderation;
+    readonly boardHas: (bbs: string, what: BoardAsk) => boolean;
+    readonly adminNameOf: (did: string) => string;
+    readonly muteLimit: Limiter;
+    readonly redeemLimit: Limiter;
+    readonly send: (res: ServerResponse, status: number, html: string, headers?: Record<string, string>) => void;
+    readonly notFound: (req: IncomingMessage, signedIn?: {
+        handle: string | null;
+        did: string;
+    }) => string;
+    readonly pageThemeOf: (req: IncomingMessage | undefined) => PageTheme;
+    readonly pickable: (did: string | null, current: PageTheme) => PageTheme[];
+    readonly redirect: (res: ServerResponse, location: string, headers?: Record<string, string | string[]>) => void;
+    readonly pictureOf: (did: string) => LivePicture;
+    readonly blockedFrom: (did: string, scope: 'space' | 'room') => string | null;
+    readonly spacePage: (who: WebSession, only?: 'map') => string;
+    readonly spoke: (req: IncomingMessage, bbs: Bbs, name: ProtocolName) => void;
+    readonly xrpcReplies: WeakSet<ServerResponse<IncomingMessage>>;
+    readonly json: (res: ServerResponse, status: number, body: unknown) => void;
+    readonly reply: (res: ServerResponse, act: Act) => void;
+    readonly nodeAskForm: (error?: string) => string;
+    readonly saveLink: (name: string, text: string) => string;
+    readonly mudKeysSection: (who: WebSession) => string;
+    readonly signOnHandOff: (req: IncomingMessage, res: ServerResponse, bbs: Bbs) => Promise<void>;
+    readonly panelFor: (who: WebSession | null) => string;
+    readonly boardSysop: (did: string, bbs: string) => boolean;
+    readonly boardSay: (did: string, placeId: string) => 'sysop' | 'rights' | null;
+    readonly moderateCommand: (did: string, verb: unknown, text: unknown) => Act;
+    readonly muteFor: (res: ServerResponse, did: string, person: unknown, how: 'all' | 'sound' | null) => void;
+    readonly reportFrom: (res: ServerResponse, reporter: string, person: unknown, note: unknown) => void;
+    readonly chatLabel: (did: string) => string | null;
+    readonly peopleInRoom: (dids: string[], muter: string | null) => {
+        here: {
+            did: string;
+            label: string;
+        }[];
+        labels: Record<string, string>;
+        muted: string[];
+        hear?: string;
+    };
+    readonly maySetSound: (did: string, placeId: string) => boolean;
+    readonly soundView: (s: Sound | null) => {
+        volume: number;
+        off: boolean;
+        by: string;
+        until: string | null;
+    } | null;
+    readonly setPlaceSound: (res: ServerResponse, who: {
+        did: string;
+    } | null, form: URLSearchParams) => void;
+    readonly entryBanOf: (did: string, placeId: string) => SoundBan | null;
+    readonly mayBeKeptOut: (did: string) => boolean;
+    readonly soundBanOf: (did: string, placeId: string) => SoundBan | null;
+    readonly softBanOf: (did: string, placeId: string) => SoundBan | null;
+    readonly mayLiftBan: (viewer: string, b: SoundBan) => boolean;
+    readonly setSoundBan: (who: {
+        did: string;
+    } | null, form: URLSearchParams) => Act;
+    readonly wordsFor: (did: string) => {
+        model: string | null;
+        write: boolean;
+        hear: string;
+    };
+    readonly setVoice: (did: string, form: URLSearchParams) => VoiceSettings | null;
+    readonly hubUrl: (host: string) => string;
+    readonly sendTtf: (req: IncomingMessage, res: ServerResponse, body: Buffer) => void;
+    readonly sendFont: (req: IncomingMessage, res: ServerResponse) => void;
+    readonly footer: () => string;
+}
