@@ -1,0 +1,1335 @@
+//  Build mode on the page: its bar, panels and the edits it sends (building.ts
+//  reads them), on the map or in the 3D view.
+//  Part of the map's script (map.js says how they go together).
+
+//  a builder's own look, uploaded (looks step d): a form made once, kept
+//  while the bar is redrawn
+function makeUploadBox() {
+    var box = html('section', undefined, 'upload build-room');
+    box.setAttribute('aria-label', 'Upload a look');
+    box.hidden = true;
+    var row = function (label, input) {
+        var l = html('label', label + ' ');
+        l.appendChild(input);
+        box.appendChild(l);
+        return input;
+    };
+    var file = document.createElement('input');
+    file.type = 'file';
+    file.accept = '.glb,.png,.jpg,.jpeg';
+    row('File', file);
+    var forSel = document.createElement('select');
+    [['decoration', 'a thing (any kind)'], ['seat', 'a seat'], ['sign', 'a sign'], ['light', 'a light'], ['tool', 'a tool'], ['floor', 'a floor (a picture)'], ['wall', 'walls (a picture)']].forEach(function (x) {
+        var op = html('option', x[1]);
+        op.value = x[0];
+        forSel.appendChild(op);
+    });
+    row('For', forSel);
+    var text = function (label, tip, max) {
+        var i = document.createElement('input');
+        i.type = 'text';
+        i.maxLength = max;
+        i.placeholder = tip;
+        return row(label, i);
+    };
+    var name = text('Name', 'armchair, oak: an old name or a new one', 40);
+    var words = text('In words', 'a deep red armchair', 120);
+    var credit = text('Whose', 'who made it: you, or its maker', 200);
+    var link = text('From', 'https://… where it comes from (if not yours)', 300);
+    var licence = document.createElement('select');
+    [['CC0-1.0', 'CC0: no rights kept'], ['CC-BY-4.0', 'CC BY 4.0: credit kept'], ['CC-BY-SA-4.0', 'CC BY-SA 4.0: credit, shared alike'], ['hub-only', 'all rights kept; shown on this hub only']].forEach(function (x) {
+        var op = html('option', x[1]);
+        op.value = x[0];
+        licence.appendChild(op);
+    });
+    row('Licence', licence);
+    var room = html('p', '', 'dim');
+    box.appendChild(room);
+    box.appendChild(html('p', 'Upload only what is yours to share, or what its licence lets you share; say whose it is.', 'dim'));
+    var send = html('button', 'Upload');
+    send.type = 'button';
+    send.addEventListener('click', function () {
+        var f = file.files && file.files[0];
+        if (!f || !name.value.trim() || !words.value.trim() || !credit.value.trim()) {
+            lastSaid = { text: 'Choose a file, and give it a name, its words and whose it is.', ok: false, at: Date.now() };
+            showBuild();
+            return;
+        }
+        var q = new URLSearchParams({ name: name.value.trim(), words: words.value.trim(), for: forSel.value, credit: credit.value.trim(), licence: licence.value });
+        if (link.value.trim()) { q.set('url', link.value.trim()); }
+        send.disabled = true;
+        fetch('/space/library/upload?' + q.toString(), { method: 'POST', body: f, credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream' } })
+            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                lastSaid = { text: r.ok ? r.said : (r.error || 'That upload failed.'), ok: !!r.ok, at: Date.now() };
+                if (r.ok) { file.value = ''; uploadOpen = false; }
+                showBuild();
+            })
+            .catch(function () { lastSaid = { text: 'That upload failed: the hub didn’t answer.', ok: false, at: Date.now() }; showBuild(); })
+            .then(function () { send.disabled = false; });
+    });
+    box.appendChild(send);
+    box.room = room;
+    return box;
+}
+var editRefs = {}, editSeq = 0, dragging = null, turning = null, lastSaid = null;
+//  a touch screen: larger handles (4c)
+var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+var Grid = 0.25;
+function edit(fields, then) {
+    var ref = 'm' + (++editSeq);
+    if (then) { editRefs[ref] = then; }
+    var m = { version: 1, ref: ref };
+    for (var k in fields) { m[k] = fields[k]; }
+    send('edit', m);
+}
+//  where edits would go here: asked on entering each place, for the button
+function askStatus(zone) {
+    if (!zone || statusZone === zone.id) { return; }
+    statusZone = zone.id;
+    edit({ op: 'status' }, function (r) { buildAvail = r.build || null; showBuild(); });
+}
+//  what opens from the bar (Floor & walls, Upload a look) goes under
+//  the view, by the thing's panel, not in the bar itself
+var surfBox = null;
+function underView(box) {
+    if (box.nextSibling !== buildPanel && buildPanel.parentNode) { buildPanel.parentNode.insertBefore(box, buildPanel); }
+    return box;
+}
+function showBuild() { keepingFocus(showBuildNow); }
+function showBuildNow() {
+    var z = state && shownZone(), mine = state && standing();
+    var here = !!(z && z.layout && mine && mine.place === z.id);
+    buildBtn.hidden = !here || building.on || !buildAvail;
+    buildBtn.disabled = !!(buildAvail && 'full' === buildAvail.mode);
+    buildBtn.title = buildAvail && 'full' === buildAvail.mode ? buildAvail.why || 'No room to build now' : 'Build here: place, move and change things';
+    stage.classList.toggle('building', !!building.on);
+    buildBar.hidden = !building.on;
+    //  focus follows the mode (H44 step 4): into the bar on coming in,
+    //  back to Build on leaving, unless it is somewhere else on purpose
+    if (!!building.on !== buildShownOn) {
+        buildShownOn = !!building.on;
+        var f = document.activeElement, lost = !f || f === document.body;
+        if (building.on && (lost || f === buildBtn)) {
+            //  the bar's tools are drawn after this: the first of Add,
+            //  once they are
+            setTimeout(function () {
+                var g = document.activeElement;
+                if (g && g !== document.body && g !== buildBtn) { return; }
+                var first = buildBar.querySelector('#build-kinds button:not([disabled])') || buildBar.querySelector('button:not([hidden]):not([disabled])');
+                if (first) { first.focus({ preventScroll: true }); }
+            }, 0);
+        } else if (!building.on && (lost || buildBar.contains(f) || buildPanel.contains(f))) {
+            if (!buildBtn.hidden) { buildBtn.focus({ preventScroll: true }); } else { focusView(); }
+        }
+    }
+    if (view3d && view3d.showBuild) { view3d.showBuild(); }
+    if (!building.on) {
+        armed = null; selected = null; buildPanel.hidden = true; surfacesOpen = false; uploadOpen = false;
+        if (surfBox) { surfBox.hidden = true; }
+        if (uploadBox) { uploadBox.hidden = true; }
+        gatesOpen = false;
+        if (gatesBox) { gatesBox.hidden = true; }
+        if (asking) { endAsk(); }
+        return;
+    }
+    //  with a tool picked, what to do next, where it will be seen
+    //  (the last answer, for a while; a refusal until the next step)
+    var recent = lastSaid && !armed && (!lastSaid.ok || Date.now() - lastSaid.at < 8000) ? lastSaid : null;
+    var saidEl = byId('build-said');
+    saidEl.textContent = 'paint' === armed ? 'Now tap (or click) each thing to paint it ' + brush + '.'
+        : 'resize' === armed ? 'Now tap (or click) a thing to make it bigger; Shift-click, smaller.'
+        : 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it, or press Enter on the map to name where you stand.'
+        : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
+        : armed ? 'Now tap (or click) the floor where the ' + armedName() + ' goes, or press Enter on the map to put it where you stand.'
+        : recent ? recent.text
+        : building.said || '';
+    saidEl.className = 'said' + (recent && !recent.ok ? ' refused' : '');
+    var open = 'draft' === building.mode && building.drafting;
+    byId('build-publish').hidden = !(open && building.mayPublish);
+    byId('build-discard').hidden = !(open && !building.lead);
+    var share = byId('build-share');
+    share.hidden = !(open && !building.lead);
+    share.title = 'Who sees your draft' + ((building.shared || []).length ? ' (now ' + building.shared.join(', ') + ')' : ' (now only you)');
+    var team = byId('build-team');
+    team.hidden = !(open && !building.lead);
+    team.title = 'Who builds in your draft with you' + (building.mayPublish ? '' : ': add one of the place’s builders, who can publish it');
+    var clash = byId('build-conflicts');
+    clash.hidden = !(open && building.clashes);
+    clash.textContent = 'Conflicts (' + (building.clashes || 0) + ')';
+    var tools = byId('build-tools');
+    while (tools.firstChild) { tools.removeChild(tools.firstChild); }
+    if ('full' !== building.mode && building.mode) {
+        [['feature', 'Name a spot', 'Name a spot on the floor (the fireplace, the stage), for things and people to be by'],
+         ['dig', 'New exit', 'Dig a new place beyond a wall: click the wall where its door goes'],
+         ['paint', 'Paint', 'Paint things their own colour: pick a colour, then click each thing'],
+         ['resize', 'Resize', 'Click a thing to make it a quarter bigger (Shift: smaller)']].forEach(function (x) {
+            var b = html('button', x[1]);
+            b.type = 'button';
+            b.title = x[2];
+            b.setAttribute('aria-pressed', armed === x[0] ? 'true' : 'false');
+            b.addEventListener('click', function () {
+                armed = armed === x[0] ? null : x[0];
+                lastSaid = null;
+                showBuild();
+                if (armed) { setStatus('feature' === armed ? 'Click the spot to name.' : 'dig' === armed ? 'Click the wall where the new door goes.' : 'Click a thing.'); }
+                focusView();
+            });
+            tools.appendChild(b);
+        });
+        //  a builder's own look (looks step d), where the hub takes them
+        if (building.uploads) {
+            var ub = html('button', 'Upload a look');
+            ub.type = 'button';
+            ub.title = 'Upload a model for things, or a picture for floors and walls: yours to use at once' + (building.uploads.review ? ', everyone’s once a curator reviews it' : '');
+            ub.setAttribute('aria-pressed', uploadOpen ? 'true' : 'false');
+            ub.addEventListener('click', function () { uploadOpen = !uploadOpen; showBuild(); });
+            tools.appendChild(ub);
+        }
+        if (!uploadBox) { uploadBox = makeUploadBox(); }
+        underView(uploadBox);
+        uploadBox.hidden = !(uploadOpen && building.uploads);
+        if (building.uploads) {
+            var u = building.uploads;
+            uploadBox.room.textContent = (u.used / 1048576).toFixed(1) + ' of ' + Math.round(u.quota / 1048576) + ' MB used. ' + (u.review ? 'Yours to use at once; everyone’s once a curator reviews it. ' : 'In the library for everyone at once. ');
+            var yours = html('a', 'Your uploads');
+            yours.href = '/space/library';
+            uploadBox.room.appendChild(yours);
+        }
+        //  the place's floor and walls from the library (looks step c)
+        var pictures = (building.library || []).filter(function (l) { return 'picture' === l.kind; });
+        var scenes = (building.library || []).filter(function (l) { return 'model' === l.kind; });
+        if (pictures.length) {
+            var sb = html('button', 'Floor & walls');
+            sb.type = 'button';
+            sb.title = 'Choose this place’s floor and walls from the hub’s library';
+            sb.setAttribute('aria-pressed', surfacesOpen ? 'true' : 'false');
+            sb.addEventListener('click', function () { surfacesOpen = !surfacesOpen; showBuild(); });
+            tools.appendChild(sb);
+        }
+        if (!surfBox) {
+            surfBox = html('section', undefined, 'build-room');
+            surfBox.setAttribute('aria-label', 'Floor, walls and sky');
+        }
+        underView(surfBox);
+        while (surfBox.firstChild) { surfBox.removeChild(surfBox.firstChild); }
+        surfBox.hidden = !(surfacesOpen && pictures.length);
+        if (surfacesOpen && pictures.length) {
+            var zone = shownZone();
+            surfBox.appendChild(html('h3', 'This place’s floor, walls and sky'));
+            [['floor', 'floor', 'Floor'], ['walls', 'wall', 'Walls'], ['scene', 'room', 'Scene']].forEach(function (x) {
+                //  (a scene: a model in place of both, so nothing to
+                //  choose where the library has none)
+                var lib = ('scene' === x[0] ? scenes : pictures).filter(function (l) { return (l.suits || []).indexOf(x[1]) >= 0; });
+                var cur = zone && zone[x[0]];
+                if ('scene' === x[0] && !lib.length && !cur) { return; }
+                var wrap = html('label', x[2] + ' ', 'surface');
+                var nameSel = document.createElement('select');
+                nameSel.title = 'scene' === x[0] ? 'A model of the whole place, in place of its floor and walls' : 'The ' + x[0] + ' by name';
+                [['', 'scene' === x[0] ? 'none' : 'the hub’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).forEach(function (o) {
+                    var op = html('option', o[1]);
+                    op.value = o[0];
+                    if (o[0] === (cur ? cur.name : '')) { op.selected = true; }
+                    nameSel.appendChild(op);
+                });
+                var nSel = document.createElement('select');
+                nSel.title = 'Which ' + x[0];
+                var fill = function () {
+                    while (nSel.firstChild) { nSel.removeChild(nSel.firstChild); }
+                    var l = lib.filter(function (e) { return e.name === nameSel.value; })[0];
+                    nSel.hidden = !l;
+                    (l ? l.variants : []).forEach(function (v) {
+                        var op = html('option', v.n + ': ' + v.words + (v.mine ? ' (yours, waiting for review)' : ''));
+                        op.value = String(v.n);
+                        if (cur && cur.name === l.name ? cur.n === v.n : l.default === v.n) { op.selected = true; }
+                        nSel.appendChild(op);
+                    });
+                };
+                fill();
+                var send = function () {
+                    edit(nameSel.value ? { op: 'surface', surface: x[0], look: nameSel.value, variant: Number(nSel.value) } : { op: 'surface', surface: x[0], look: 'none' });
+                };
+                nameSel.addEventListener('change', function () { fill(); send(); });
+                nSel.addEventListener('change', send);
+                wrap.appendChild(nameSel);
+                wrap.appendChild(nSel);
+                surfBox.appendChild(wrap);
+            });
+            //  the colour behind the place in 3D, above its walls
+            var skyWrap = html('label', 'Sky ', 'surface');
+            var skyPick = document.createElement('input');
+            skyPick.type = 'color';
+            skyPick.title = 'The colour behind this place in 3D, seen above its walls';
+            skyPick.value = zone && zone.sky && '#' === zone.sky.charAt(0) ? zone.sky : '#000000';
+            skyPick.addEventListener('change', function () { edit({ op: 'surface', surface: 'sky', colour: skyPick.value }); });
+            skyWrap.appendChild(skyPick);
+            //  the real stars (H50)
+            if (!zone || 'stars' !== zone.sky) {
+                var skyStars = html('button', 'stars');
+                skyStars.type = 'button';
+                skyStars.title = 'The night sky’s real stars, as they stand round the Earth';
+                skyStars.addEventListener('click', function () { edit({ op: 'surface', surface: 'sky', colour: 'stars' }); });
+                skyWrap.appendChild(skyStars);
+            }
+            if (zone && zone.sky) {
+                var skyNone = html('button', 'none');
+                skyNone.type = 'button';
+                skyNone.title = 'No sky of its own: each viewer’s background';
+                skyNone.addEventListener('click', function () { edit({ op: 'surface', surface: 'sky', colour: 'none' }); });
+                skyWrap.appendChild(skyNone);
+            }
+            surfBox.appendChild(skyWrap);
+            //  the place's grid in 3D: the floor's lines, the walls'
+            //  edges, a sphere's lines (/grid on|off)
+            var gridWrap = html('label', '', 'surface');
+            var gridBox = document.createElement('input');
+            gridBox.type = 'checkbox';
+            gridBox.checked = !zone || false !== zone.grid;
+            gridBox.title = 'The lines drawn in this place in 3D: the floor’s grid, the walls’ edges, a sphere’s lines';
+            gridBox.addEventListener('change', function () { edit({ op: 'surface', surface: 'grid', colour: gridBox.checked ? 'on' : 'off' }); });
+            gridWrap.appendChild(gridBox);
+            gridWrap.appendChild(document.createTextNode(' Grid'));
+            surfBox.appendChild(gridWrap);
+            //  the walls' faint see-through colour (/tint on|off)
+            var tintWrap = html('label', '', 'surface');
+            var tintBox = document.createElement('input');
+            tintBox.type = 'checkbox';
+            tintBox.checked = !zone || false !== zone.tint;
+            tintBox.title = 'The faint see-through colour of this place’s walls in 3D (a sphere’s, all round one)';
+            tintBox.addEventListener('change', function () { edit({ op: 'surface', surface: 'tint', colour: tintBox.checked ? 'on' : 'off' }); });
+            tintWrap.appendChild(tintBox);
+            tintWrap.appendChild(document.createTextNode(' Wall tint'));
+            surfBox.appendChild(tintWrap);
+            //  the place's shape: four walls, an octagon's eight, or round
+            //  with four or eight
+            var shapeWrap = html('label', 'Shape ', 'surface');
+            var shapeSel = document.createElement('select');
+            shapeSel.title = 'The shape of the place’s walls: an octagon’s corners cut at 45°, eight walls, north, northeast, east and so on round; a round place a circle (an oval if not square), its wall in four arcs as a rectangle’s or eight as an octagon’s';
+            var nowShape = (zone && zone.layout && zone.layout.size.shape) || 'rectangle';
+            [['rectangle', 'a rectangle'], ['octagon', 'an octagon'], ['round', 'round, four walls'], ['round8', 'round, eight walls'], ['sphere', 'a sphere, four walls'], ['sphere8', 'a sphere, eight walls']].forEach(function (s) {
+                var op = html('option', s[1]);
+                op.value = s[0];
+                if (s[0] === nowShape) { op.selected = true; }
+                shapeSel.appendChild(op);
+            });
+            shapeSel.addEventListener('change', function () { edit({ op: 'size', shape: shapeSel.value }); });
+            shapeWrap.appendChild(shapeSel);
+            surfBox.appendChild(shapeWrap);
+            //  where people come in, and the way they face (/start here)
+            var startWrap = html('span', '', 'surface');
+            var startHere = html('button', 'People arrive here');
+            startHere.type = 'button';
+            startHere.title = 'People who come into this place by no door or gate appear where you stand, facing the way you face';
+            startHere.addEventListener('click', function () { edit({ op: 'start' }); });
+            startWrap.appendChild(startHere);
+            if (zone && zone.start) {
+                var startNone = html('button', 'near the middle');
+                startNone.type = 'button';
+                startNone.title = 'No arrival spot of its own: people appear near the middle';
+                startNone.addEventListener('click', function () { edit({ op: 'start', remove: true }); });
+                startWrap.appendChild(startNone);
+            }
+            surfBox.appendChild(startWrap);
+            //  boards with no spot of their own stand here (/dynamic on|off)
+            var dynWrap = html('label', '', 'surface');
+            var dynBox = document.createElement('input');
+            dynBox.type = 'checkbox';
+            dynBox.checked = !!(zone && zone.dynamic);
+            dynBox.title = 'Dynamic: boards with no spot of their own stand here, scattered, till an admin fixes each somewhere (admins only)';
+            dynBox.addEventListener('change', function () { edit({ op: 'dynamic', on: dynBox.checked }); });
+            dynWrap.appendChild(dynBox);
+            dynWrap.appendChild(document.createTextNode(' New boards appear here'));
+            surfBox.appendChild(dynWrap);
+            var sclose = html('button', 'Close', 'small');
+            sclose.type = 'button';
+            sclose.addEventListener('click', function () { surfacesOpen = false; showBuild(); focusView(); });
+            surfBox.appendChild(sclose);
+        }
+        showGatesBox(tools);
+        //  the brush's colour (10d)
+        if ('paint' === armed) {
+            var pick = document.createElement('select');
+            pick.title = 'The colour to paint with';
+            Object.keys(Colours).forEach(function (n) {
+                var op = html('option', n);
+                op.value = n;
+                if (n === brush) { op.selected = true; }
+                pick.appendChild(op);
+            });
+            pick.addEventListener('change', function () { brush = pick.value; });
+            tools.appendChild(pick);
+        }
+    }
+    var box = byId('build-kinds'), gear = byId('build-gear');
+    while (box.firstChild) { box.removeChild(box.firstChild); }
+    while (gear.firstChild) { gear.removeChild(gear.firstChild); }
+    byId('build-gear-group').hidden = true;
+    if ('full' !== building.mode && building.mode) {
+        //  the kinds, then the kits (5c), each named size its own
+        var palette = [];
+        kinds.forEach(function (k) {
+            //  tools (10d): each its own button
+            if ('tool' === k) {
+                [['paint', 'paint gun'], ['inflate', 'inflator'], ['grab', 'grabber']].forEach(function (x) {
+                    palette.push(['tool:' + x[0], x[1], 'Place a ' + x[1] + ' (a tool anyone may pick up): then click where it goes', '']);
+                });
+                return;
+            }
+            palette.push([k, k, 'Place a ' + k + ': then click where it goes', '']);
+        });
+        (building.kits || []).forEach(function (k) {
+            var tip = ' (a kit, a ' + k.kind + (k.draft ? ', in your draft' : '') + '): then click where it goes';
+            palette.push(['kit:' + k.id, k.name, 'Place a ' + k.name + tip, 'kit']);
+            (k.sizes || []).forEach(function (s) {
+                palette.push(['kit:' + k.id + ':' + s, k.name + ' (' + s + ')', 'Place a ' + s + ' ' + k.name + tip, 'kit']);
+            });
+        });
+        palette.forEach(function (x) {
+            var b = html('button', x[1].charAt(0).toUpperCase() + x[1].slice(1), x[3] || undefined);
+            b.type = 'button';
+            b.setAttribute('aria-pressed', armed === x[0] ? 'true' : 'false');
+            b.title = x[2];
+            b.addEventListener('click', function () {
+                armed = armed === x[0] ? null : x[0];
+                lastSaid = null;
+                showBuild();
+                if (armed) { setStatus('Click the floor where the ' + armedName() + ' goes.'); }
+                focusView();
+            });
+            //  tools anyone may pick up, apart from the things to add
+            if (0 === x[0].indexOf('tool:')) { gear.appendChild(b); byId('build-gear-group').hidden = false; } else { box.appendChild(b); }
+        });
+    }
+}
+//  Gates (gates.ts): whether one may make and change them here (they
+//  join two places for everyone, so never in a draft alone)
+function mayGate() { return 'live' === building.mode || !!building.mayPublish; }
+//  the bar's Gates: those here, one to another place, and those waiting
+//  for a yes
+function showGatesBox(tools) {
+    var zone = shownZone(), asks = building.asks || [], waiting = asks.filter(function (a) { return !a.mine; }).length;
+    if (!gatesBox) {
+        gatesBox = html('section', undefined, 'build-room');
+        gatesBox.setAttribute('aria-label', 'Gates');
+    }
+    underView(gatesBox);
+    while (gatesBox.firstChild) { gatesBox.removeChild(gatesBox.firstChild); }
+    gatesBox.hidden = true;
+    if (!zone || (!mayGate() && !asks.length)) { return; }
+    var gb = html('button', 'Gates' + (waiting ? ' (' + waiting + ' waiting)' : ''));
+    gb.type = 'button';
+    gb.title = 'Openings to other places: make one, choose one to change, and say yes or no to those asked for';
+    gb.setAttribute('aria-pressed', gatesOpen ? 'true' : 'false');
+    gb.addEventListener('click', function () { gatesOpen = !gatesOpen; showBuild(); });
+    tools.appendChild(gb);
+    gatesBox.hidden = !gatesOpen;
+    if (!gatesOpen) { return; }
+    var press = function (words, title, fn, into) {
+        var b = html('button', words, 'small');
+        b.type = 'button';
+        b.title = title;
+        b.addEventListener('click', fn);
+        into.appendChild(b);
+    };
+    gatesBox.appendChild(html('h3', 'Gates'));
+    asks.forEach(function (a) {
+        var line = html('p', (a.mine ? 'You asked for ' : a.who + ' asks for ') + a.title + ' from ' + a.from + ' to ' + a.to + (a.mine ? ': waiting for its owners. ' : '. '));
+        if (a.mine) {
+            press('Take it back', 'Stop asking for it', function () { edit({ op: 'gates', which: 'refuse', thing: a.id }); }, line);
+        } else {
+            press('Accept', 'Make it: its side in ' + a.to + ' is then yours to move and change', function () { edit({ op: 'gates', which: 'accept', thing: a.id }); }, line);
+            line.appendChild(document.createTextNode(' '));
+            press('Refuse', 'Say no: nothing is made', function () { edit({ op: 'gates', which: 'refuse', thing: a.id }); }, line);
+        }
+        gatesBox.appendChild(line);
+    });
+    if (mayGate()) {
+        var here = html('p', (zone.gates || []).length ? 'Here: ' : 'None here yet.');
+        (zone.gates || []).forEach(function (g) {
+            var to = state.entities.get(g.to);
+            press(g.title + ' to ' + (to ? nameOf(to) : g.name), 'Choose it, to move, size or change', function () { select('gate:' + g.name); }, here);
+            here.appendChild(document.createTextNode(' '));
+        });
+        gatesBox.appendChild(here);
+        var wrap = html('label', 'A new one to ', 'surface'), sel = document.createElement('select'), places = [];
+        state.entities.forEach(function (e) { if ('zone' === e.type && !e.owner && e.id !== zone.id) { places.push(e); } });
+        places.sort(function (a, b) { return nameOf(a).localeCompare(nameOf(b)); }).forEach(function (e) {
+            var op = html('option', nameOf(e));
+            op.value = e.id;
+            if (e.id === gateTo) { op.selected = true; }
+            sel.appendChild(op);
+        });
+        sel.addEventListener('change', function () { gateTo = sel.value; });
+        wrap.appendChild(sel);
+        press('Make', 'On the wall nearest you, with its other side there. Where you don’t build in that place, its owners are asked first', function () {
+            if (!sel.value) { return; }
+            gateTo = sel.value;
+            var had = (zone.gates || []).map(function (g) { return g.name; });
+            edit({ op: 'gate', to: sel.value.replace(/^zone:/, '') }, function (r) {
+                //  the one just made, chosen
+                if (!r.ok || 'build.gate.asked' === r.code) { return; }
+                setTimeout(function () {
+                    var z = state && shownZone(), made = ((z && z.gates) || []).filter(function (g) { return had.indexOf(g.name) < 0; })[0];
+                    if (made) { select('gate:' + made.name); }
+                }, 300);
+            });
+        }, wrap);
+        if (places.length) { gatesBox.appendChild(wrap); }
+    }
+    press('Close', 'Close this', function () { gatesOpen = false; showBuild(); focusView(); }, gatesBox);
+}
+//  The panel of a gate chosen: this side of it, each change made at once
+function gatePanel(name) {
+    var zone = state && shownZone(), g = ((zone && zone.gates) || []).filter(function (x) { return x.name === name; })[0];
+    if (!g || !mayGate()) { buildPanel.hidden = true; return; }
+    buildPanel.hidden = false;
+    var to = state.entities.get(g.to), fill = g.fill || {}, there = to ? nameOf(to) : 'elsewhere';
+    var change = function (fields) {
+        var m = { op: 'gate', name: name };
+        for (var k in fields) { m[k] = fields[k]; }
+        edit(m);
+    };
+    var put = function (words, node, title) {
+        var l = html('label', words + ' ', 'surface gate');
+        node.title = title;
+        l.appendChild(node);
+        buildPanel.appendChild(l);
+        return node;
+    };
+    var pick = function (options, now) {
+        var s = document.createElement('select');
+        options.forEach(function (o) {
+            var op = html('option', o[1]);
+            op.value = o[0];
+            if (o[0] === now) { op.selected = true; }
+            s.appendChild(op);
+        });
+        return s;
+    };
+    var number = function (value, step, min, max) {
+        var i = document.createElement('input');
+        i.type = 'number';
+        i.step = String(step);
+        i.min = String(min);
+        i.max = String(max);
+        i.value = String(value);
+        return i;
+    };
+    //  a library name, then its variant
+    var fromLibrary = function (words, first, kind, now, title, send) {
+        var lib = (building.library || []).filter(function (l) { return kind === l.kind; });
+        var names = pick(first.concat(lib.map(function (l) { return [l.name, l.name]; })), now ? now.name || now : first[0][0]);
+        var ns = document.createElement('select');
+        ns.title = 'Which one';
+        var refill = function () {
+            while (ns.firstChild) { ns.removeChild(ns.firstChild); }
+            var l = lib.filter(function (e) { return e.name === names.value; })[0];
+            ns.hidden = !l || l.variants.length < 2;
+            (l ? l.variants : []).forEach(function (v) {
+                var op = html('option', v.n + ': ' + v.words);
+                op.value = String(v.n);
+                if (now && now.name === l.name ? now.n === v.n : l.default === v.n) { op.selected = true; }
+                ns.appendChild(op);
+            });
+        };
+        refill();
+        names.addEventListener('change', function () { refill(); send(names.value, ns.value); });
+        ns.addEventListener('change', function () { send(names.value, ns.value); });
+        put(words, names, title).parentNode.appendChild(ns);
+    };
+    buildPanel.appendChild(html('h3', g.title + ' to ' + there));
+    buildPanel.appendChild(html('p', 'This side of it: its other side, in ' + there + ', has a look and a place of its own. Drag it along the walls to move it.'));
+    var title = document.createElement('input');
+    title.maxLength = 60;
+    title.value = g.title;
+    put('In words', title, 'What people read it is: a neon arch').addEventListener('change', function () { if (title.value.trim()) { change({ title: title.value.trim() }); } });
+    var wide = put('Wide, in metres', number(g.width, 0.1, 0.5, 10), 'How wide its opening is');
+    var high = put('High, in metres', number(g.height, 0.1, 1, 200), 'How high its opening is');
+    [wide, high].forEach(function (i) { i.addEventListener('change', function () { if (Number(wide.value) > 0 && Number(high.value) > 0) { change({ width: Number(wide.value), height: Number(high.value) }); } }); });
+    fromLibrary('Frame', [['none', 'none: a plain ring']], 'model', g.frame, 'A model round the opening: a door, an arch, a portal', function (n, v) {
+        change('none' === n ? { look: 'none' } : { look: n, variant: Number(v) });
+    });
+    if (g.frame) {
+        var inset = put('Set back into the wall, in metres', number(undefined === g.inset ? '' : g.inset, 0.1, 0, 20), 'How far the frame goes back into its wall: what is behind the wall is seen through the opening, as through a hole. Empty: as the frame was made');
+        inset.placeholder = 'its own';
+        inset.addEventListener('change', function () { if ('' !== inset.value) { change({ inset: Math.max(0, Number(inset.value) || 0) }); } });
+    }
+    var round = put('Shape', pick((undefined === g.round ? [['', g.frame ? 'as its frame is' : 'as usual']] : []).concat([['on', 'round'], ['off', 'square']]), undefined === g.round ? '' : g.round ? 'on' : 'off'), 'The opening’s shape');
+    round.addEventListener('change', function () { if (round.value) { change({ round: 'on' === round.value }); } });
+    var filled = fill.picture || fill.effect || (0 === fill.opacity && !fill.colour ? 'none' : Object.keys(fill).length ? 'plain' : 'usual');
+    fromLibrary('In the opening', [['usual', 'as usual'], ['none', 'nothing'], ['plain', 'a plain colour'], ['swirl', 'a swirl'], ['ripple', 'ripples'], ['mist', 'mist'], ['stars', 'stars rushing by']], 'picture', filled, 'What fills the opening, over the wall or the place seen through it', function (n, v) {
+        change(v ? { fill: n, variant: Number(v) } : { fill: n });
+    });
+    var colour = document.createElement('input');
+    colour.type = 'color';
+    colour.value = fill.colour || '#40c0ff';
+    put('Its colour', colour, 'The colour of what fills it; a picture is tinted').addEventListener('change', function () { change({ colour: colour.value }); });
+    var solid = document.createElement('input');
+    solid.type = 'range';
+    solid.min = '0';
+    solid.max = '100';
+    solid.step = '5';
+    solid.value = String('number' === typeof fill.opacity ? Math.round(fill.opacity * 100) : fill.picture || fill.effect ? (g.see ? 50 : 90) : fill.colour ? (g.see ? 25 : 50) : g.see ? 0 : 20);
+    put('Clear to solid', solid, 'How solid what fills it is').addEventListener('change', function () { change({ opacity: Number(solid.value) }); });
+    if (fill.picture) {
+        var moves = put('The picture', pick([['still', 'stays still'], ['drift', 'drifts by'], ['spin', 'turns round']], fill.moves || 'still'), 'How the picture moves');
+        moves.addEventListener('change', function () { change({ moves: moves.value }); });
+    }
+    var seen = put('Beyond it', pick([['shut', 'not seen until one goes through'], ['see', 'seen through it'], ['window', 'seen, but not gone through (a window)']], false === g.pass ? 'window' : g.see ? 'see' : 'shut'), 'The same from both sides, so it’s for someone who builds in both places');
+    seen.addEventListener('change', function () { change({ see: 'shut' !== seen.value, pass: 'window' !== seen.value }); });
+    var row = html('div', undefined, 'row');
+    [['Remove', 'Take away both sides of it (Undo brings them back)', function () { change({ remove: true }); select(null); }], ['Close', 'Close this panel', function () { select(null); }]].forEach(function (x) {
+        var b = html('button', x[0]);
+        b.type = 'button';
+        b.title = x[1];
+        b.addEventListener('click', x[2]);
+        row.appendChild(b);
+    });
+    buildPanel.appendChild(row);
+}
+//  what's picked to place, as people say it: a kind, or a kit (at a size)
+function armedName() {
+    if (armed && 0 === armed.indexOf('tool:')) { return { paint: 'paint gun', inflate: 'inflator', grab: 'grabber' }[armed.slice(5)] || 'tool'; }
+    if (!armed || 0 !== armed.indexOf('kit:')) { return armed; }
+    var p = armed.split(':'), k = (building.kits || []).filter(function (x) { return x.id === p[1]; })[0];
+    return (p[2] ? p[2] + ' ' : '') + (k ? k.name : 'kit');
+}
+buildBtn.addEventListener('click', function () { edit({ op: 'mode', on: true }); });
+byId('build-done').addEventListener('click', function () { edit({ op: 'mode', on: false }); });
+byId('build-undo').addEventListener('click', function () { edit({ op: 'undo' }); });
+byId('build-publish').addEventListener('click', function () { edit({ op: 'publish' }); });
+//  A question in the bar: the names asked for, in fields a phone's
+//  keyboard doesn't correct (a pop-up's would), inside the map's frame
+//  so it shows in full screen too; |done| with what was given, unless
+//  cancelled
+var asking = null;
+function ask(label, fields, done) {
+    var form = byId('build-ask'), box = byId('build-ask-fields');
+    byId('build-ask-label').textContent = label;
+    while (box.firstChild) { box.removeChild(box.firstChild); }
+    var inputs = fields.map(function (f) {
+        var i = document.createElement('input');
+        i.type = 'text';
+        i.value = f.value || '';
+        i.placeholder = f.placeholder || '';
+        i.maxLength = f.max || 60;
+        i.setAttribute('aria-label', f.placeholder || label);
+        i.setAttribute('autocomplete', 'off');
+        i.setAttribute('autocorrect', 'off');
+        i.setAttribute('autocapitalize', 'off');
+        i.spellcheck = false;
+        box.appendChild(i);
+        return i;
+    });
+    asking = { done: done, inputs: inputs };
+    buildBar.classList.add('asking');
+    form.hidden = false;
+    //  once the tap that asked is over (its own focus on the map lands
+    //  after this), so what's typed goes into the field, not the keys
+    inputs[0].focus();
+    setTimeout(function () { if (asking && document.activeElement !== inputs[0] && inputs.indexOf(document.activeElement) < 0) { inputs[0].focus(); } }, 60);
+}
+function endAsk() {
+    asking = null;
+    buildBar.classList.remove('asking');
+    byId('build-ask').hidden = true;
+}
+byId('build-ask').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = asking;
+    endAsk();
+    focusView();
+    if (a) { a.done(a.inputs.map(function (i) { return i.value.trim(); })); }
+});
+byId('build-ask-cancel').addEventListener('click', function () { endAsk(); focusView(); });
+byId('build-ask').addEventListener('keydown', function (e) { if ('Escape' === e.key) { e.preventDefault(); endAsk(); focusView(); } });
+//  keys and taps back to the view one is building in
+function focusView() { if (threeD && view3d && view3d.focus) { view3d.focus(); } else { svg.focus(); } }
+function setsFrom(text) {
+    var words = text.split(/[\s,]+/).filter(Boolean);
+    return 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words;
+}
+byId('build-share').addEventListener('click', function () {
+    ask('Share your draft with:', [{ value: (building.shared || []).join(' '), placeholder: '@handles or groups, or none', max: 500 }], function (v) {
+        edit({ op: 'share', sets: setsFrom(v[0]) });
+    });
+});
+byId('build-team').addEventListener('click', function () {
+    ask('Build this draft with (a builder here can publish it):', [{ placeholder: '@handles or groups, or none', max: 500 }], function (v) {
+        edit({ op: 'team', sets: setsFrom(v[0]) });
+    });
+});
+byId('build-conflicts').addEventListener('click', showConflicts);
+//  The draft's clashes with changes made since it began, each with its
+//  ways to settle it, in the panel
+function showConflicts() {
+    edit({ op: 'conflicts' }, function (r) {
+        selected = null;
+        while (buildPanel.firstChild) { buildPanel.removeChild(buildPanel.firstChild); }
+        var list = r.clashes || [];
+        if (!list.length) { buildPanel.hidden = true; return; }
+        buildPanel.hidden = false;
+        buildPanel.appendChild(html('p', 'Your draft and changes made since disagree on these. Settle each, then Publish:', 'dim'));
+        list.forEach(function (c) {
+            var item = html('div');
+            item.appendChild(html('p', c.name));
+            item.appendChild(html('p', 'Yours: ' + c.mine, 'dim'));
+            item.appendChild(html('p', 'Now: ' + c.theirs, 'dim'));
+            var row = html('div', undefined, 'row');
+            var keep = function (which, label, tip) {
+                var b = html('button', label);
+                b.type = 'button';
+                b.title = tip;
+                b.addEventListener('click', function () { edit({ op: 'keep', which: which, name: c.name }, function () { showConflicts(); }); });
+                row.appendChild(b);
+            };
+            keep('mine', 'Keep mine', 'Yours goes in when published (the other is kept in the history)');
+            keep('theirs', 'Keep theirs', 'Drop your change to it');
+            if (c.thing) { keep('both', 'Keep both', 'Yours goes in as a copy beside theirs'); }
+            item.appendChild(row);
+            buildPanel.appendChild(item);
+        });
+    });
+}
+byId('build-discard').addEventListener('click', function () {
+    if (window.confirm('Discard your draft of this place? What you changed in it goes.')) { edit({ op: 'discard' }); }
+});
+//  a point on the map, in metres from the place's middle; on the grid
+//  unless Alt is held
+function floorAt(e, zone, fine) {
+    var m = svg.getScreenCTM();
+    if (!m) { return null; }
+    var q = svg.createSVGPoint();
+    q.x = e.clientX;
+    q.y = e.clientY;
+    q = q.matrixTransform(m.inverse());
+    var l = zone.layout, s = scaleOf(zone);
+    var snap = function (v) { return fine ? Math.round(v * 100) / 100 : Math.round(v / Grid) * Grid; };
+    return { x: snap((q.x - W / 2) / s), z: snap((q.y - H / 2) / s), sx: q.x, sy: q.y };
+}
+//  a click on the floor in build mode: the kind picked goes there
+function buildFloor(e, zone) {
+    if (!armed) { select(null); return; }
+    var at = floorAt(e, zone, e.altKey);
+    if (at) { buildAt(at); }
+}
+//  ... at a point on the floor (metres from the middle), from the map
+//  or the 3D view
+function buildAt(at) {
+    if (!armed || 'paint' === armed || 'resize' === armed) { select(null); return; }
+    var kind = armed;
+    armed = null;
+    showBuild();
+    if ('feature' === kind) {
+        ask('Name this spot:', [{ placeholder: 'as people will say it: the fireplace' }], function (v) {
+            if (v[0]) { edit({ op: 'feature', name: v[0], at: { x: at.x, z: at.z } }); }
+        });
+        return;
+    }
+    if ('dig' === kind) {
+        ask('New exit:', [{ placeholder: 'the way out: east, upstairs', max: 24 }, { placeholder: 'the place beyond: The Reading Room' }], function (v) {
+            if (v[0] && v[1]) { edit({ op: 'dig', exit: v[0], title: v[1], at: { x: at.x, z: at.z } }); }
+        });
+        return;
+    }
+    var made = function (r) {
+        if (r.ok && r.ids && r.ids[0]) { select('built:' + r.ids[0]); }
+    };
+    if (0 === kind.indexOf('tool:')) {
+        edit({ op: 'make', kind: 'tool', tool: kind.slice(5), at: { x: at.x, z: at.z }, facing: 0 }, made);
+        return;
+    }
+    if (0 === kind.indexOf('kit:')) {
+        var p = kind.split(':'), m = { op: 'make', kit: p[1], at: { x: at.x, z: at.z }, facing: 0 };
+        if (p[2]) { m.sized = p[2]; }
+        edit(m, made);
+        return;
+    }
+    edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, made);
+}
+//  a built thing in build mode: dragged to move it, clicked to select it
+function buildThing(node, t, zone) {
+    node.addEventListener('pointerdown', function (e) {
+        if (0 !== e.button) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = { kind: 'thing', id: t.id, sel: '[data-built="' + t.id + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
+        svg.focus();
+    });
+    node.addEventListener('click', function (e) { e.stopPropagation(); });
+    //  from the keyboard (H44 step 4): Enter or Space selects it, its
+    //  panel then changing it as a click would
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('role', 'button');
+    node.setAttribute('aria-label', t.title + (selected === t.id ? ' (selected)' : ''));
+    node.addEventListener('keydown', function (e) {
+        if ('Enter' !== e.key && ' ' !== e.key) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        select(t.id);
+        //  then into its panel, which says what it is
+        setTimeout(function () { if (!buildPanel.hidden) { buildPanel.setAttribute('tabindex', '-1'); buildPanel.focus({ preventScroll: false }); } }, 0);
+    });
+}
+//  a door, a named spot or the room's corner, dragged in build mode
+function buildDrag(node, kind, name, zone) {
+    node.setAttribute('data-' + kind, name);
+    node.addEventListener('pointerdown', function (e) {
+        if (0 !== e.button) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = { kind: kind, name: name, sel: '[data-' + kind + '="' + name + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey, t0: Date.now() };
+        svg.focus();
+    });
+    node.addEventListener('click', function (e) { e.stopPropagation(); });
+    //  a door held (or right-clicked) is gone through, as outside build mode
+    if ('door' === kind || 'gate' === kind) {
+        node.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (touchy(e)) { return; }
+            dragging = null;
+            send('go', { exit: name });
+        });
+    }
+}
+function dragTo(e) {
+    if (turning) {
+        var m0 = svg.getScreenCTM();
+        if (!m0) { return; }
+        var pt = svg.createSVGPoint();
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        pt = pt.matrixTransform(m0.inverse());
+        var deg = Math.atan2(pt.x - turning.cx, -(pt.y - turning.cy)) * 180 / Math.PI;
+        deg = ((e.altKey ? Math.round(deg) : Math.round(deg / 15) * 15) % 360 + 360) % 360;
+        if (deg !== turning.facing) { turning.facing = deg; draw(); }
+        return;
+    }
+    if (!dragging) { return; }
+    var m = svg.getScreenCTM();
+    var k = m ? 1 / m.a : 1;
+    dragging.dx = (e.clientX - dragging.x0) * k;
+    dragging.dy = (e.clientY - dragging.y0) * k;
+    dragging.fine = e.altKey;
+    if (Math.abs(e.clientX - dragging.x0) + Math.abs(e.clientY - dragging.y0) > 4) { dragging.moved = true; }
+    if ('size' === dragging.kind) {
+        //  the room's new outline, about its middle
+        var c = floorAt(e, dragging.zone, true), pv = svg.querySelector('.size-preview');
+        if (c && pv) {
+            var hw = Math.abs(c.sx - W / 2), hh = Math.abs(c.sy - H / 2);
+            pv.setAttribute('x', W / 2 - hw); pv.setAttribute('y', H / 2 - hh);
+            pv.setAttribute('width', 2 * hw); pv.setAttribute('height', 2 * hh);
+        }
+        return;
+    }
+    var g = svg.querySelector(dragging.sel);
+    if (g && dragging.moved) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+}
+function dragEnd(e) {
+    if (turning) {
+        var tn = turning;
+        turning = null;
+        if (tn.facing !== tn.from) { edit({ op: 'move', thing: tn.id.replace(/^built:/, ''), facing: tn.facing }); } else { draw(); }
+        return;
+    }
+    if (!dragging) { return; }
+    var d = dragging;
+    dragging = null;
+    var where = d.moved ? floorAt(e, d.zone, d.fine) : null;
+    if ('door' === d.kind) {
+        if (where) { edit({ op: 'door', name: d.name, at: { x: where.x, z: where.z } }); return; }
+        //  held without moving: through it
+        if (Date.now() - d.t0 >= HoldMs) { send('go', { exit: d.name }); return; }
+        draw();
+        return;
+    }
+    if ('gate' === d.kind) {
+        if (where) { select('gate:' + d.name); edit({ op: 'gate', name: d.name, at: { x: where.x, z: where.z } }, function (r) { if (!r.ok) { draw(); } }); return; }
+        if (Date.now() - d.t0 >= HoldMs) { send('go', { exit: d.name }); return; }
+        select('gate:' + d.name);
+        return;
+    }
+    if ('feature' === d.kind) {
+        if (where) { edit({ op: 'feature', name: d.name, at: { x: where.x, z: where.z } }); } else { select('feature:' + d.name); }
+        return;
+    }
+    if ('size' === d.kind) {
+        //  to the half metre (Alt: the cm), about the middle
+        var half = function (v) { return d.fine ? Math.round(v * 200) / 100 : Math.max(1, Math.round(v * 4) / 2); };
+        if (where) { edit({ op: 'size', x: half(Math.abs(where.x)), z: half(Math.abs(where.z)) }); } else { draw(); }
+        return;
+    }
+    if (!d.moved) { select(d.id); return; }
+    var at = where;
+    if (!at) { draw(); return; }
+    select(d.id);
+    //  the hub's answer moves it (or, refused, it's drawn back), at the
+    //  height it was
+    var was = state && state.entities.get(d.id), y = was && was.at && was.at.y;
+    edit({ op: 'move', thing: d.id.replace(/^built:/, ''), at: y ? { x: at.x, y: y, z: at.z } : { x: at.x, z: at.z } });
+}
+//  A tap on the floor in build mode, taken on the map itself (which a
+//  redraw never replaces, as it does the floor between a finger going
+//  down and coming up): a tap builds, a hold (or right-click) walks there
+var floorDown = null;
+//  the floor, or the map around the room (a tap by a wall from outside
+//  it: the hub keeps what's placed inside the walls)
+function onFloor(t) { return t === svg || !!(t && t.classList && t.classList.contains('floor')); }
+svg.addEventListener('pointerdown', function (e) {
+    floorDown = building.on && onFloor(e.target) && 0 === e.button ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+});
+//  a piece let go of anywhere but on its board
+document.addEventListener('pointerup', function () { if (shown) { shown.from = null; } });
+svg.addEventListener('pointerup', function (e) {
+    var d = floorDown;
+    floorDown = null;
+    var zone = state && shownZone();
+    if (!d || !building.on || !zone || !zone.layout || Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 12) { return; }
+    if (!touchy(e)) { svg.focus(); }
+    if (Date.now() - d.t >= HoldMs) { walkHere(e, zone); } else { buildFloor(e, zone); }
+});
+svg.addEventListener('contextmenu', function (e) {
+    var zone = state && shownZone();
+    if (!building.on || !zone || !zone.layout || !onFloor(e.target)) { return; }
+    //  (a finger held long on Android: walked here, and not a tap too)
+    floorDown = null;
+    walkHere(e, zone);
+});
+function walkHere(e, zone) {
+    var at = floorAt(e, zone, true);
+    if (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); }
+}
+window.addEventListener('pointermove', dragTo);
+window.addEventListener('pointerup', dragEnd);
+window.addEventListener('pointercancel', function () { if (dragging || turning) { dragging = null; turning = null; draw(); } });
+//  The thing selected: marked on the map, and its panel
+//  the bar's paint brush and resizer (10d): a thing clicked is painted or
+//  resized, its own colour and size, not chosen
+var brush = 'red', shiftHeld = false;
+window.addEventListener('keydown', function (e) { shiftHeld = e.shiftKey; });
+window.addEventListener('keyup', function (e) { shiftHeld = e.shiftKey; });
+window.addEventListener('pointerdown', function (e) { shiftHeld = e.shiftKey; }, true);
+function select(id) {
+    if (id && 0 === id.indexOf('built:') && ('paint' === armed || 'resize' === armed) && building.on) {
+        var thing = state && state.entities.get(id), tid = id.replace(/^built:/, '');
+        if ('paint' === armed) {
+            edit({ op: 'facts', thing: tid, colour: brush });
+        } else if (thing) {
+            var b0 = thing.size || KindSizes[thing.kind] || KindSizes.decoration, k = shiftHeld ? 0.8 : 1.25;
+            var r2 = function (v) { return Math.round(v * k * 100) / 100; };
+            edit({ op: 'facts', thing: tid, size: { x: r2(b0.x), y: r2(b0.y), z: r2(b0.z) } });
+        }
+        return;
+    }
+    var was = selected;
+    selected = id;
+    fillPanel();
+    if (state) { draw(); }
+    //  a thing newly picked: its panel brought into sight where it opened
+    //  below the screen's edge (under the 2D map), only as far as needed
+    if (id && id !== was) {
+        requestAnimationFrame(function () {
+            if (buildPanel.hidden) { return; }
+            var r = buildPanel.getBoundingClientRect(), vh = window.innerHeight;
+            if (r.top > vh - 80 || r.bottom > vh + 40) {
+                buildPanel.scrollIntoView({ block: r.height > vh * 0.8 ? 'start' : 'nearest', behavior: 'smooth' });
+            }
+        });
+    }
+}
+function fillPanel() {
+    var t = selected && state && state.entities.get(selected);
+    while (buildPanel.firstChild) { buildPanel.removeChild(buildPanel.firstChild); }
+    if (selected && 0 === selected.indexOf('feature:') && building.on) {
+        var fname = selected.slice(8);
+        buildPanel.hidden = false;
+        buildPanel.appendChild(html('p', 'The spot "' + fname + '": things and people can be by it. Drag it to move it.'));
+        var frow = html('div', undefined, 'row');
+        var rn = html('button', 'Rename');
+        rn.type = 'button';
+        rn.addEventListener('click', function () {
+            var z = state && shownZone(), was = z && z.features && z.features[fname];
+            ask('Rename the spot "' + fname + '" to:', [{ value: fname }], function (v) {
+                if (!v[0] || v[0] === fname || !was) { return; }
+                //  the new name where the old one was, then the old one gone
+                edit({ op: 'feature', name: v[0], at: { x: was.x, z: was.z } }, function (r) {
+                    if (r.ok) {
+                        edit({ op: 'feature', name: fname, remove: true });
+                        select(null);
+                    }
+                });
+            });
+        });
+        frow.appendChild(rn);
+        var rm = html('button', 'Remove');
+        rm.type = 'button';
+        rm.addEventListener('click', function () { edit({ op: 'feature', name: fname, remove: true }); select(null); });
+        var cl = html('button', 'Close');
+        cl.type = 'button';
+        cl.addEventListener('click', function () { select(null); });
+        frow.appendChild(rm);
+        frow.appendChild(cl);
+        buildPanel.appendChild(frow);
+        return;
+    }
+    if (selected && 0 === selected.indexOf('gate:') && building.on) { gatePanel(selected.slice(5)); return; }
+    if (!t || !building.on) { buildPanel.hidden = true; return; }
+    buildPanel.hidden = false;
+    var id = t.id.replace(/^built:/, '');
+    var field = function (label, value, max, long) {
+        var l = html('label', label + ' ');
+        var f = document.createElement(long ? 'textarea' : 'input');
+        f.value = value || '';
+        f.maxLength = max;
+        if (long) { f.rows = 2; }
+        l.appendChild(f);
+        buildPanel.appendChild(l);
+        return f;
+    };
+    buildPanel.appendChild(html('h3', t.title || t.kind));
+    buildPanel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+    var title = field('Name', t.title, 60, false);
+    var about = field('Description', t.description, 1000, true);
+    var text = 'sign' === t.kind ? field('What it reads', t.text, 280, true) : null;
+    //  its height above the floor (4b), set here or in 3D
+    var hl = html('label', 'Height above the floor, in metres ');
+    var height = document.createElement('input');
+    height.type = 'number';
+    height.min = '0';
+    height.step = '0.25';
+    height.value = String((t.at && t.at.y) || 0);
+    hl.appendChild(height);
+    buildPanel.appendChild(hl);
+    //  its facts and lean (5b): set here, by the handles in 3D, or typed
+    var numbers = function (title, fields) {
+        var line = html('div', undefined, 'trio'), named = title.replace(/[:,]?\s*$/, '');
+        line.setAttribute('role', 'group');
+        line.setAttribute('aria-label', named);
+        line.appendChild(html('span', title));
+        var out = fields.map(function (f) {
+            var l = html('label', f[0]);
+            var i = document.createElement('input');
+            //  a field with no words of its own is named by its line
+            if (!f[0]) { i.setAttribute('aria-label', named); }
+            i.type = 'number';
+            i.step = String(f[2]);
+            i.value = String(f[1]);
+            l.appendChild(i);
+            line.appendChild(l);
+            return i;
+        });
+        buildPanel.appendChild(line);
+        return out;
+    };
+    var box0 = t.size || KindSizes[t.kind] || KindSizes.decoration;
+    var sizes = numbers('Size, metres:', [['wide', box0.x, 0.05], ['high', box0.y, 0.05], ['deep', box0.z, 0.05]]);
+    var tilt0 = t.tilt || { forward: 0, side: 0 };
+    var leans = numbers('Leans, degrees:', [['forward', tilt0.forward, 15], ['to its right', tilt0.side, 15]]);
+    var fronts = numbers('Its look’s front, degrees round:', [['', t.front || 0, 15]]);
+    //  its own physics (10b): blank, the place's
+    var phys0 = [t.weight, t.bounce, t.drag];
+    var phys = numbers('Physics:', [['weight, kg', undefined === t.weight ? '' : t.weight, 0.1], ['bounce (0–0.9)', undefined === t.bounce ? '' : t.bounce, 0.1], ['drag', undefined === t.drag ? '' : t.drag, 0.1]]);
+    //  how it flies (10e): a paper plane lifts and drifts
+    var fly = numbers('Flight:', [['lift (0–0.95)', t.lift || 0, 0.05], ['drift (0–3)', t.drift || 0, 0.1]]);
+    //  how far one sitting on its seats may turn (all its seats; 45 each
+    //  way when none is set; 180 both ways is all the way round)
+    var turning0 = ((t.seats || [])[0] || {}).turning || [-45, 45];
+    var seatTurns = (t.seats || []).length ? numbers('Sitters may turn, degrees:', [['to the left (0–180)', -turning0[0], 15], ['to the right (0–180)', turning0[1], 15]]) : null;
+    //  its reactions (10e): when this, that
+    var reacts = (t.reacts || []).slice();
+    var rbox = html('div', undefined, 'reacts');
+    rbox.appendChild(html('span', 'Reactions:'));
+    var WhenSaid = { thrown: 'thrown', landed: 'landed', taken: 'picked up', dropped: 'put down', used: 'used', painted: 'painted' };
+    var DoSaid = { colour: 'turns', glow: 'light', grow: 'grows', shrink: 'shrinks', say: 'says' };
+    reacts.forEach(function (x, n) {
+        var line = html('div', 'when ' + WhenSaid[x.on] + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
+        var rm = html('button', '×');
+        rm.type = 'button';
+        rm.title = 'Take this reaction away';
+        rm.setAttribute('aria-label', 'Take away: when ' + WhenSaid[x.on] + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
+        //  (focus let go, so the panel shows the change when it comes)
+        rm.addEventListener('click', function () { rm.blur(); edit({ op: 'facts', thing: id, reacts: reacts.filter(function (_, k) { return k !== n; }) }); });
+        line.appendChild(rm);
+        rbox.appendChild(line);
+    });
+    if (reacts.length < 8) {
+        var add = html('div');
+        var sel = function (pairs, named) {
+            var s = document.createElement('select');
+            s.setAttribute('aria-label', named);
+            pairs.forEach(function (p) { var op = html('option', p[1]); op.value = p[0]; s.appendChild(op); });
+            add.appendChild(s);
+            return s;
+        };
+        add.appendChild(html('span', 'when '));
+        var onSel = sel(Object.keys(WhenSaid).map(function (k) { return [k, WhenSaid[k]]; }), 'A new reaction: when');
+        var doSel = sel([['colour', 'turn a colour'], ['glow', 'light'], ['grow', 'grow'], ['shrink', 'shrink'], ['say', 'say']], 'it does');
+        var val = document.createElement('input');
+        val.setAttribute('aria-label', 'with (a colour, on or off, or a line to say)');
+        val.placeholder = 'red, random, next · on, off, toggle · a line';
+        val.maxLength = 140;
+        add.appendChild(val);
+        var ab = html('button', 'Add');
+        ab.type = 'button';
+        ab.setAttribute('aria-label', 'Add this reaction');
+        ab.addEventListener('click', function () {
+            var v = val.value.trim() || ('glow' === doSel.value ? 'toggle' : 'colour' === doSel.value ? 'next' : '');
+            var one = { on: onSel.value, do: doSel.value };
+            if (v && 'grow' !== doSel.value && 'shrink' !== doSel.value) { one.value = v; }
+            ab.blur();
+            edit({ op: 'facts', thing: id, reacts: reacts.concat([one]) });
+        });
+        add.appendChild(ab);
+        rbox.appendChild(add);
+    }
+    buildPanel.appendChild(rbox);
+    //  who may pick it up and where it may be taken (10a)
+    var choice = function (label, now, options) {
+        var l = html('label', label + ' ');
+        var s = document.createElement('select');
+        options.forEach(function (o) {
+            var op = html('option', o[1]);
+            op.value = o[0];
+            if (o[0] === now) { op.selected = true; }
+            s.appendChild(op);
+        });
+        l.appendChild(s);
+        buildPanel.appendChild(l);
+        return s;
+    };
+    //  its look from the library, or a built-in shape (looks step c)
+    var lib = (building.library || []).filter(function (l) { return 'picture' !== l.kind && ((l.suits || []).indexOf(t.kind) >= 0 || 'decoration' === t.kind); });
+    var look0 = t.look ? t.look.name : '';
+    var lookSel = choice('Look', look0, [['', 'its kind’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).concat(look0 && !lib.some(function (l) { return l.name === look0; }) ? [[look0, look0]] : []));
+    var variantSel = document.createElement('select');
+    variantSel.title = 'Which of its kind';
+    variantSel.setAttribute('aria-label', 'Which of its kind');
+    var fillVariants = function () {
+        while (variantSel.firstChild) { variantSel.removeChild(variantSel.firstChild); }
+        var l = lib.filter(function (x) { return x.name === lookSel.value; })[0];
+        variantSel.hidden = !l;
+        (l ? l.variants : []).forEach(function (v) {
+            var op = html('option', v.n + ': ' + v.words + (v.mine ? ' (yours, waiting for review)' : ''));
+            op.value = String(v.n);
+            if (t.look && t.look.name === l.name ? t.look.n === v.n : l.default === v.n) { op.selected = true; }
+            variantSel.appendChild(op);
+        });
+    };
+    lookSel.parentNode.appendChild(variantSel);
+    lookSel.addEventListener('change', fillVariants);
+    fillVariants();
+    //  when it wakes, where its model does (wake, awake and sleep clips)
+    var wakesSel = choice('Wakes, if its model does', t.wakes || 'near', [['near', 'as someone comes near'], ['room', 'while anyone is in the room']]);
+    //  a game on its top (H49): a board's chessboard, drawn at the
+    //  thing's size (on a table, real; on a floor pad, giant) and played
+    //  by those standing by it
+    var games = objectsOf(null).filter(isGrid).map(function (o) {
+        var board = state.entities.get(o.owner);
+        return [o.id, o.title + (board ? ' (' + nameOf(board) + ')' : '')];
+    });
+    if (t.game && !games.some(function (g) { return g[0] === t.game; })) { games.push([t.game, 'a game not shown here now']); }
+    var gameSel = games.length || t.game ? choice('Holds a game', t.game || '', [['', 'none']].concat(games)) : null;
+    //  a globe (H50): drawn as the Earth, turning with the real time
+    //  and lit by the real sun, in the thing's size
+    var globeSel = choice('A globe', t.globe || '', [['', 'none'], ['earth', 'the Earth, as it is now']]);
+    //  how its satellites' heights are drawn when nobody has switched
+    //  them (anyone may, by using it, for everyone there)
+    var heightsSel = choice('Satellite heights', t.heights || 'true', [['true', 'true to scale'], ['raised', 'raised, so low orbits show']]);
+    //  which of the hub's satellite groups it shows (H50 step 3): all
+    //  when none are ticked off
+    var satGroups = [['stations', 'stations'], ['gps-ops', 'GPS'], ['weather', 'weather'], ['geo', 'geostationary'], ['starlink', 'Starlink']];
+    var satShown = Array.isArray(t.satellites) ? t.satellites : null;
+    var satBox = html('div', undefined, 'row');
+    satBox.appendChild(document.createTextNode('Satellites '));
+    var satTicks = satGroups.map(function (g) {
+        var l = html('label', '');
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = g[0];
+        box.checked = !satShown || satShown.indexOf(g[0]) >= 0;
+        l.appendChild(box);
+        l.appendChild(document.createTextNode(' ' + g[1] + ' '));
+        satBox.appendChild(l);
+        return box;
+    });
+    satBox.title = 'Which satellites this globe shows, of those the hub follows';
+    var inputSel = choice('Data input', t.node || '', [['', 'not connected'], ['hub', 'the hub (its orbit feed)']]);
+    inputSel.title = 'Where its satellites come from: connect it to a source that offers them (for now the hub)';
+    //  a seat as a player's place at a game, and its side (2026-12-21):
+    //  sitting in it before the game starts takes that side's seat
+    var plays0 = t.plays || null;
+    var playsGames = games.slice();
+    if (plays0 && !playsGames.some(function (g) { return g[0] === plays0.game; })) { playsGames.push([plays0.game, 'a game not shown here now']); }
+    var playsSel = (t.seats || []).length && (playsGames.length || plays0) ? choice('A player\u2019s seat at', plays0 ? plays0.game : '', [['', 'no game']].concat(playsGames)) : null;
+    var playsSide = playsSel ? choice('As', plays0 ? plays0.side : 'white', [['white', 'white'], ['black', 'black']]) : null;
+    var shapeSel = choice('Shape', t.shape || '', [['', 'its kind’s'], ['ball', 'ball'], ['box', 'box'], ['cylinder', 'cylinder'], ['rod', 'rod (lying)'], ['cone', 'cone'], ['dart', 'dart']]);
+    //  its own colour, and what play may change of it (10d)
+    var colour0 = '';
+    Object.keys(Colours).forEach(function (n) { if (Colours[n] === t.colour) { colour0 = n; } });
+    var ownColour = choice('Colour', colour0 || (t.colour ? 'custom' : ''), [['', 'its own (none set)']].concat(Object.keys(Colours).map(function (n) { return [n, n]; })).concat(t.colour && !colour0 ? [['custom', t.colour]] : []));
+    var ch0 = t.changes || {};
+    var paintBy = choice('Painted in play by', ch0.colour || 'none', [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
+    var sizeBy = choice('Resized in play by', ch0.size || 'none', [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
+    var carry0 = t.carry || { by: 'none', leaves: 'home' };
+    var leaves0 = Array.isArray(carry0.leaves) ? 'list' : carry0.leaves;
+    var carryBy = choice('Picked up by', carry0.by, [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
+    var carryTo = choice('Taken', leaves0, [['home', 'only about its own place'], ['hub', 'anywhere in the hub’s places'], ['any', 'anywhere that takes it']].concat('list' === leaves0 ? [['list', 'to the places typed (/carry)']] : []));
+    var seats = t.seats || [], holds = t.holds || [];
+    var counts = html('p', (seats.length ? seats.length + (1 === seats.length ? ' seat' : ' seats') : 'No seats') + ', ' + (holds.length ? holds.length + (1 === holds.length ? ' hand hold' : ' hand holds') : 'no hand holds') + (seats.length + holds.length ? ' (drag them in 3D)' : '') + '.', 'dim');
+    //  In sections, each opening and closing (as left, while it's
+    //  redrawn), and a footer kept in sight: Save, Close, and Remove
+    //  apart from them
+    var section = function (name, parts) {
+        var d = html('details', undefined, 'bsec');
+        d.appendChild(html('summary', name));
+        d.open = !!buildOpen[name];
+        d.addEventListener('toggle', function () { buildOpen[name] = d.open; });
+        parts.forEach(function (x) { if (x) { d.appendChild(x); } });
+        buildPanel.appendChild(d);
+        return d;
+    };
+    var labelOf = function (f) { return f && f.parentNode; };
+    var lineOf = function (fs) { return fs && fs[0] && fs[0].parentNode.parentNode; };
+    var row = html('div', undefined, 'foot');
+    var button = function (label, tip, fn, into, kind) {
+        var b = html('button', label, kind || 'small');
+        b.type = 'button';
+        b.title = tip;
+        b.addEventListener('click', fn);
+        (into || row).appendChild(b);
+        return b;
+    };
+    var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
+    section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
+    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
+    //  a globe's data input (H50): where its satellites come from, not
+    //  connected till someone connects it (the hub alone offers them
+    //  for now)
+    if (t.globe) { section('Wiring', [labelOf(inputSel)]); }
+    section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
+    //  a partition's doorways and windows (web/partition.js): each its
+    //  place along it (metres from its middle, + to its right), width,
+    //  height and sill; added and taken away at once, changed on Save
+    var openRows = [];
+    if ('partition' === t.kind) {
+        var opens0 = t.openings || [], obox = html('div', undefined, 'reacts'), oadd = html('div', undefined, 'row');
+        obox.appendChild(html('p', opens0.length ? 'Along it from its middle, + towards its right (east when it faces north). A doorway is on the floor and 1.8 m tall or more; anything else is a window.' : 'No doorways or windows yet.', 'dim'));
+        var opensWith = function (list) { edit({ op: 'facts', thing: id, openings: list }); };
+        opens0.forEach(function (o, n) {
+            var door = (o.sill || 0) <= 0.3 && (o.sill || 0) + o.height >= 1.8;
+            var fs = numbers((door ? 'Doorway ' : 'Window ') + (n + 1) + ':', [['at', o.at, 0.1], ['wide', o.width, 0.1], ['high', o.height, 0.1], ['sill', o.sill || 0, 0.1]]);
+            openRows.push(fs);
+            var line = lineOf(fs);
+            button('Take away', 'Take this one away', function () { opensWith(opens0.filter(function (_, k) { return k !== n; })); }, line);
+            obox.appendChild(line);
+        });
+        button('Add a doorway', 'A doorway in its middle, 1 m wide and 2.1 m high: then set where and how big', function () { opensWith(opens0.concat([{ at: 0, width: 1, height: 2.1, sill: 0 }])); }, oadd);
+        button('Add a window', 'A window in its middle, 1.2 m square, its sill 0.9 m up', function () { opensWith(opens0.concat([{ at: 0, width: 1.2, height: 1.2, sill: 0.9 }])); }, oadd);
+        section('Openings', [obox, oadd]);
+    }
+    section('Physics and flight', [lineOf(phys), lineOf(fly)]);
+    section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
+    section('Reactions', [rbox]);
+    section('Who may change it', [labelOf(paintBy), labelOf(sizeBy), labelOf(carryBy), labelOf(carryTo)]);
+    section('Kit', [kitRow]);
+    button('Save', 'Save what you changed in every section', function () {
+        var f = { op: 'set', thing: id };
+        if (title.value.trim() && title.value !== t.title) { f.title = title.value.trim(); }
+        if (about.value !== (t.description || '')) { f.description = about.value; }
+        if (text && text.value !== (t.text || '')) { f.text = text.value; }
+        if (f.title || undefined !== f.description || undefined !== f.text) { edit(f); }
+        var y = parseFloat(height.value);
+        if (isFinite(y) && Math.abs(y - ((t.at && t.at.y) || 0)) > 0.001) {
+            edit({ op: 'move', thing: id, at: { x: t.at.x, y: Math.max(0, y), z: t.at.z } });
+        }
+        var sz = sizes.map(function (i) { return parseFloat(i.value); });
+        if (sz.every(function (v) { return isFinite(v) && v > 0; }) && (sz[0] !== box0.x || sz[1] !== box0.y || sz[2] !== box0.z)) {
+            edit({ op: 'facts', thing: id, size: { x: sz[0], y: sz[1], z: sz[2] } });
+        }
+        var fr = parseFloat(fronts[0].value);
+        if (isFinite(fr) && fr !== (t.front || 0)) { edit({ op: 'facts', thing: id, front: fr }); }
+        var tl = leans.map(function (i) { return parseFloat(i.value) || 0; });
+        if (tl[0] !== tilt0.forward || tl[1] !== tilt0.side) { edit({ op: 'move', thing: id, tilt: { forward: tl[0], side: tl[1] } }); }
+        var pf = { op: 'facts', thing: id }, pk = ['weight', 'bounce', 'drag'], pchanged = false;
+        phys.forEach(function (input, i) {
+            var v = parseFloat(input.value);
+            if (isFinite(v) && v !== phys0[i]) { pf[pk[i]] = v; pchanged = true; }
+        });
+        if (pchanged) { edit(pf); }
+        var fl = fly.map(function (i) { return parseFloat(i.value) || 0; });
+        if (fl[0] !== (t.lift || 0) || fl[1] !== (t.drift || 0)) { edit({ op: 'facts', thing: id, lift: fl[0], drift: fl[1] }); }
+        if (seatTurns) {
+            var tn = seatTurns.map(function (i) { return Math.max(0, Math.min(180, Math.round(parseFloat(i.value) || 0))); });
+            var allSame = (t.seats || []).every(function (a) { var w = a.turning || [-45, 45]; return w[0] === -tn[0] && w[1] === tn[1]; });
+            if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
+        }
+        if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
+        //  a partition's openings as their rows now say
+        if (openRows.length) {
+            var opensNow = openRows.map(function (fs) { return { at: +fs[0].value || 0, width: +fs[1].value || 1, height: +fs[2].value || 2.1, sill: +fs[3].value || 0 }; });
+            if (JSON.stringify(opensNow) !== JSON.stringify((t.openings || []).map(function (o) { return { at: o.at, width: o.width, height: o.height, sill: o.sill || 0 }; }))) { edit({ op: 'facts', thing: id, openings: opensNow }); }
+        }
+        if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
+        if (globeSel.value !== (t.globe || '')) { edit({ op: 'facts', thing: id, globe: globeSel.value || 'none' }); }
+        if (heightsSel.value !== (t.heights || 'true')) { edit({ op: 'facts', thing: id, heights: heightsSel.value }); }
+        if (t.globe && inputSel.value !== (t.node || '')) { edit({ op: 'facts', thing: id, node: inputSel.value || 'none' }); }
+        var satNow = satTicks.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+        var satWas = satGroups.map(function (g) { return g[0]; }).filter(function (g) { return !satShown || satShown.indexOf(g) >= 0; });
+        if (satNow.join(' ') !== satWas.join(' ')) {
+            var satWords = { 'gps-ops': 'gps' };
+            edit({ op: 'facts', thing: id, satellites: satNow.length === satGroups.length ? 'all' : satNow.length ? satNow.map(function (g) { return satWords[g] || g; }).join(' ') : 'none' });
+        }
+        if (playsSel && (playsSel.value !== (plays0 ? plays0.game : '') || (playsSel.value && playsSide.value !== (plays0 ? plays0.side : '')))) {
+            edit(playsSel.value ? { op: 'facts', thing: id, plays: playsSel.value, playsAs: playsSide.value } : { op: 'facts', thing: id, plays: 'none' });
+        }
+        if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
+        //  its look or shape (looks step c)
+        var vn = parseInt(variantSel.value, 10);
+        if (lookSel.value !== look0 || (lookSel.value && t.look && vn !== t.look.n)) {
+            edit(lookSel.value ? { op: 'facts', thing: id, look: lookSel.value, variant: vn } : { op: 'facts', thing: id, look: 'none' });
+        } else if (shapeSel.value !== (t.shape || '')) {
+            edit({ op: 'facts', thing: id, shape: shapeSel.value || 'none' });
+        }
+        if (paintBy.value !== (ch0.colour || 'none') || sizeBy.value !== (ch0.size || 'none')) {
+            edit({ op: 'facts', thing: id, changes: { colour: paintBy.value, size: sizeBy.value } });
+        }
+        if (carryBy.value !== carry0.by || carryTo.value !== leaves0) {
+            edit({ op: 'facts', thing: id, carry: { by: carryBy.value, leaves: 'list' === carryTo.value ? carry0.leaves : carryTo.value } });
+        }
+    }, row, 'primary small');
+    //  seats and hand holds (5b): added in the middle of its box, then
+    //  dragged into place in 3D
+    if ('seat' === t.kind && seats.length < MaxAnchors) {
+        button('Add a seat', 'A place to sit on it, then drag it in 3D', function () {
+            edit({ op: 'facts', thing: id, seats: seats.concat([{ at: { x: 0, y: Math.min(0.45, box0.y), z: 0 }, facing: 0 }]) });
+        }, seatRow);
+    }
+    if (holds.length < MaxAnchors) {
+        button('Add a hand hold', 'Where a hand holds it, then drag it in 3D', function () {
+            edit({ op: 'facts', thing: id, holds: holds.concat([{ at: { x: 0, y: Math.round(box0.y * 60) / 100, z: Math.round(box0.z * 50) / 100 } }]) });
+        }, seatRow);
+    }
+    if (seats.length) { button('No seats', 'Take its seats away', function () { edit({ op: 'facts', thing: id, seats: [] }); }, seatRow); }
+    if (holds.length) { button('No hand holds', 'Take its hand holds away', function () { edit({ op: 'facts', thing: id, holds: [] }); }, seatRow); }
+    if ('light' !== t.kind) {
+        button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); }, placeRow);
+        button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); }, placeRow);
+    }
+    //  kits (5c): this one saved to make more like it, or its kit made
+    //  like it
+    if (t.kit) {
+        button('Update the kit', 'Make the kit "' + t.kit + '" like this one: everything made from it follows, but for what each changed itself', function () {
+            edit({ op: 'kit', name: t.kit, thing: id });
+        }, kitRow);
+    } else {
+        button('Make a kit of this', 'Save it as a kit, to make more like it (from the bar, or /make NAME)', function () {
+            ask('Name the kit:', [{ value: String(t.title || '').toLowerCase(), placeholder: 'as people will make it: armchair', max: 40 }], function (v) {
+                if (v[0]) { edit({ op: 'kit', name: v[0], thing: id }); }
+            });
+        }, kitRow);
+    }
+    button('Close', 'Deselect it', function () { select(null); });
+    button('Remove', 'Take it away (Undo brings it back)', function () { edit({ op: 'remove', thing: id }); select(null); }, row, 'danger small');
+    buildPanel.appendChild(row);
+}

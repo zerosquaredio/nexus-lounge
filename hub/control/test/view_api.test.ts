@@ -42,7 +42,7 @@ describe('the view API', () => {
     });
 
     it('is given to the 3D view by the map page, which has every call', () => {
-        const page = read('../web/pages/map.js');
+        const page = MapScript;
         assert.match(page, /m\.start\(box3d, ms\[1\]\.viewApi\(window\.hubMap\)\)/);
         const api = page.slice(page.indexOf('window.hubMap = {'), page.indexOf('var switchBox', page.indexOf('window.hubMap = {')));
         for (const name of ViewCallNames) {

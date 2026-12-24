@@ -85,8 +85,8 @@ describe('an object asking for the grid look', () => {
 
 describe("the map's grid look", () => {
     //  the map script's functions for objects, run on their own
-    const from = MapScript.indexOf('    function clip(');
-    const to = MapScript.indexOf("    //  an object's page, only one on this hub");
+    const from = MapScript.indexOf('function clip(');
+    const to = MapScript.indexOf("//  an object's page, only one on this hub");
     assert.ok(from > 0 && to > from);
     const map = runInNewContext(
         `${MapScript.slice(from, to)}; ({ gridSquares, isGrid, moveSquares, moveText, squareSaid, squareName, clocksText })`,

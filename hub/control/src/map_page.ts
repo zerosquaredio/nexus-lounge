@@ -467,7 +467,12 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 <script src="${MapScriptPath}" defer></script>`;
 }
 
-export const MapScript = pageScript(['room_sound.js', 'map.js'], {
+//  the map's own files, in the order they are run (web/pages/map.js)
+export const MapFiles = [
+    'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
+    'map_move.js', 'map_build.js', 'map_live.js', 'map_voice.js',
+];
+export const MapScript = pageScript(['room_sound.js', ...MapFiles], {
     spaceVersion: Protocols.space.version,
     simplifiedNote: SimplifiedNote,
     kindSizes: KindSizes,

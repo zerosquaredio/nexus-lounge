@@ -462,8 +462,8 @@ describe('the hub taking board types', () => {
 });
 
 describe("the map's plain view of a board type", () => {
-    const from = MapScript.indexOf('    function clip(');
-    const to = MapScript.indexOf("    //  an object's page, only one on this hub");
+    const from = MapScript.indexOf('function clip(');
+    const to = MapScript.indexOf("//  an object's page, only one on this hub");
     const map = runInNewContext(
         `${MapScript.slice(from, to)}; ({ badgeParts: badgeParts, describe: describe })`,
         {

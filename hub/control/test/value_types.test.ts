@@ -241,8 +241,8 @@ describe("an object's page, of several types", () => {
 
 describe("the map's badges", () => {
     //  the map script's functions for objects, run on their own
-    const from = MapScript.indexOf('    function clip(');
-    const to = MapScript.indexOf("    //  an object's page, only one on this hub");
+    const from = MapScript.indexOf('function clip(');
+    const to = MapScript.indexOf("//  an object's page, only one on this hub");
     assert.ok(from > 0 && to > from);
     const map = runInNewContext(
         `${MapScript.slice(from, to)}; ({ badgeParts: badgeParts, describe: describe })`,

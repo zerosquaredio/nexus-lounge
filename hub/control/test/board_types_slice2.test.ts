@@ -280,8 +280,8 @@ describe('the hub, with slice 2', () => {
         assert.deepEqual(e!.more.counter, { value: 0, unit: 'fish', label: 'Fish caught' });
         assert.equal(e!.boardType!.showsAs, 'counter');
         //  the map: the counter's badge, the board type's own words
-        const from = MapScript.indexOf('    function clip(');
-        const to = MapScript.indexOf("    //  an object's page, only one on this hub");
+        const from = MapScript.indexOf('function clip(');
+        const to = MapScript.indexOf("//  an object's page, only one on this hub");
         const map = runInNewContext(
             `${MapScript.slice(from, to)}; ({ badgeParts: badgeParts, describe: describe })`,
             {

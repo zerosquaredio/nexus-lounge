@@ -13,7 +13,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ChatScript } from '../src/chat_page.ts';
 import { ListenScript } from '../src/listen_page.ts';
-import { MapScript } from '../src/map_page.ts';
+import { MapFiles, MapScript } from '../src/map_page.ts';
 import { WhoScript } from '../src/moderation_page.ts';
 import { PlacesScript } from '../src/places_page.ts';
 
@@ -39,13 +39,14 @@ function unknownNames(scripts: Record<string, string>): string[] {
 }
 
 //  a page's own file, without what goes before it
-const own = (name: string) => readFileSync(new URL(`../web/pages/${name}.js`, import.meta.url), 'utf8');
+const own = (...names: string[]) => names.map(n => readFileSync(new URL(`../web/pages/${n}.js`, import.meta.url), 'utf8')).join('');
 
-//  The script's own functions and variables, at its top level (four spaces in)
-function names(script: string): { functions: Set<string>; variables: Set<string> } {
-    const functions = new Set([...script.matchAll(/^ {4}function (\w+)\(/gm)].map(m => m[1]!));
+//  The script's own functions and variables, at its top level (|within|: the
+//  spaces it starts with, four inside its own function)
+function names(script: string, within = 4): { functions: Set<string>; variables: Set<string> } {
+    const functions = new Set([...script.matchAll(new RegExp(`^ {${within}}function (\\w+)\\(`, 'gm'))].map(m => m[1]!));
     const variables = new Set<string>();
-    for (const m of script.matchAll(/^ {4}var ([^;]+);/gm)) {
+    for (const m of script.matchAll(new RegExp(`^ {${within}}var ([^;]+);`, 'gm'))) {
         //  what's inside brackets (objects, calls) isn't a name being declared
         let flat = m[1]!;
         for (let before = ''; before !== flat; ) {
@@ -63,15 +64,15 @@ function names(script: string): { functions: Set<string>; variables: Set<string>
 }
 
 describe("the pages' scripts", () => {
-    for (const [name, script] of [
-        ['map', own('map')],
+    for (const [name, script, within] of [
+        ['map', own(...MapFiles.map(f => f.replace('.js', ''))), 0],
         ['chat', own('chat')],
         ['listening page', own('listen')],
         ['people panel', own('who')],
         ['your places and everyone', own('places')],
-    ] as const) {
+    ] as [string, string, number?][]) {
         it(`names no variable in the ${name}'s script as one of its functions`, () => {
-            const { functions, variables } = names(script);
+            const { functions, variables } = names(script, within);
             assert.ok(functions.size > 3 && variables.size > 3, 'read');
             assert.deepEqual([...functions].filter(f => variables.has(f)), []);
         });
