@@ -462,3 +462,24 @@ shape, with anything else left out.
 - **Not yet:** a board's gallery including a person's node gallery (§9,
   decision 3); the board's own pages reading it; the board's models'
   `show` on `/art`.
+
+## 14. Finding models by tag (proposed 2026-12-23)
+
+The owner's: a way to search all our models by tag, "maybe a file in each
+directory that lists the models there and what tags they have". That file is
+the `gallery.hjson` above, with its `tags`. What's missing:
+
+- **A record beside each download** (`credit.json`, made by
+  `art-drafts/scripts/sketchfab_get.py`: name, maker, licence, the maker's
+  tags, triangles), from which a folder's gallery entry can be started.
+- **A search tool:** walks the folders given (downloads, art-drafts, the
+  owner's node share), reads every gallery and record afresh, and answers by
+  tag, licence, triangles or words. A cached index only if walking is slow;
+  never edited by hand.
+- **One short list of our own tags** (a kind: building, vehicle, sign; a
+  style: cyberpunk, 1950s, fantasy; a state: derelict, clean; a use: gate
+  frame, seat), as makers' tags are uneven; theirs kept apart.
+- **Tags for what we already have**, from the CREDITS.md files and folder
+  names, then looked over.
+- *Later:* the same tags as search and filters on the library, build and
+  gallery pages.
