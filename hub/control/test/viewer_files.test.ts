@@ -249,8 +249,9 @@ describe('the viewer', () => {
 
     it('is the scripts the harness serves, no more and no fewer', () => {
         //  and the theme editor's, which its page serves itself (step 5);
-        //  a script the hub shares has its types beside it, not served
-        assert.deepEqual(filesUnder(join(control, 'web')).filter(path => !path.endsWith('.d.ts')), [...ViewerScripts, ...HostScripts, 'theme_edit.js'].sort());
+        //  a script the hub shares has its types beside it, not served; the
+        //  pages' own (web/pages/) are sent by page_script.ts
+        assert.deepEqual(filesUnder(join(control, 'web')).filter(path => !path.endsWith('.d.ts') && !path.startsWith('pages/')), [...ViewerScripts, ...HostScripts, 'theme_edit.js'].sort());
     });
 
     it('uses nothing the model page forbids', () => {

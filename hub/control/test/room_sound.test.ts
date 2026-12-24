@@ -1,8 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { MapScript, mapPane } from '../src/map_page.ts';
 import { PlacesScript, placesBody } from '../src/places_page.ts';
-import { RoomSoundCss, RoomSoundJs } from '../src/room_sound.ts';
+import { RoomSoundCss } from '../src/room_sound.ts';
+
+const RoomSoundJs = readFileSync(new URL('../web/pages/room_sound.js', import.meta.url), 'utf8');
 
 describe('the room-sound control (H44, ui_audit.md voice bar item 3)', () => {
     it('is one control, on the map’s Menu and on All places alike', () => {

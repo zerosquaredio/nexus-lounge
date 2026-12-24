@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -38,6 +38,9 @@ function unknownNames(scripts: Record<string, string>): string[] {
     }
 }
 
+//  a page's own file, without what goes before it
+const own = (name: string) => readFileSync(new URL(`../web/pages/${name}.js`, import.meta.url), 'utf8');
+
 //  The script's own functions and variables, at its top level (four spaces in)
 function names(script: string): { functions: Set<string>; variables: Set<string> } {
     const functions = new Set([...script.matchAll(/^ {4}function (\w+)\(/gm)].map(m => m[1]!));
@@ -61,11 +64,11 @@ function names(script: string): { functions: Set<string>; variables: Set<string>
 
 describe("the pages' scripts", () => {
     for (const [name, script] of [
-        ['map', MapScript],
-        ['chat', ChatScript],
-        ['listening page', ListenScript],
-        ['people panel', WhoScript],
-        ['your places and everyone', PlacesScript],
+        ['map', own('map')],
+        ['chat', own('chat')],
+        ['listening page', own('listen')],
+        ['people panel', own('who')],
+        ['your places and everyone', own('places')],
     ] as const) {
         it(`names no variable in the ${name}'s script as one of its functions`, () => {
             const { functions, variables } = names(script);
