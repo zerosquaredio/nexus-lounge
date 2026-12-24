@@ -463,7 +463,7 @@ shape, with anything else left out.
   decision 3); the board's own pages reading it; the board's models'
   `show` on `/art`.
 
-## 14. Finding models by tag (proposed 2026-12-23)
+## 14. Finding models by tag (2026-12-23)
 
 The owner's: a way to search all our models by tag, "maybe a file in each
 directory that lists the models there and what tags they have". That file is
@@ -483,3 +483,30 @@ the `gallery.hjson` above, with its `tags`. What's missing:
   names, then looked over.
 - *Later:* the same tags as search and filters on the library, build and
   gallery pages.
+
+### As built (2026-12-23)
+
+`hub/control/looks/tools/find_models.ts`: `node find_models.ts [WORD...]
+--tag T --licence L --max-triangles N`, in the folders given by `--in` or the
+`CYBERSPACE_MODELS` variable. No index: about 270 models are read in half a
+second.
+
+- **It reads what's already beside the models:** `gallery.hjson`, the table of
+  a `CREDITS.md`, a `library.json`, a download's `credit.json`. A model told
+  of in two is one answer. Models with no record are left out (`--loose` shows
+  them): they're mostly working copies.
+- **Our tags** are a gallery entry's `tags`, or, for models in no gallery, a
+  `*.tags.hjson` file in any searched folder: paths and their tags, for that
+  folder or for the one its `root` names (so a node's shared folders can be
+  tagged without adding a file to them).
+- **The short list** is `looks/tools/model_tags.hjson`: kind, style,
+  condition, look, use. `--check` lists tags outside it; a gallery's own extra
+  words ("chess") are fine.
+- **Licences:** where a record names several, the strictest counts, and
+  `--licence cc-by` never answers with CC BY-NC or the like.
+- **Tags proposed for 180 models** (the downloads, the drafts, the owner's
+  node), from their folders and records; the owner to look them over. The
+  hub's own library has none yet; its names and words are searched.
+
+Left: tags for the hub's library; galleries for the node's folders, the
+proposed tags moved into them; the filters on the pages, as above.
