@@ -2104,6 +2104,25 @@ describe('the model checker: more for the viewer than the file lets on', () => {
         );
     });
 
+    it('reads no more sparse indices, all accessors together, than the file could hold', () => {
+        const n = 60000;
+        const one = buildGlb({
+            meshes: [{ primitives: [{ positions: new Array<number>(n * 3).fill(0), indices: Array.from({ length: n }, (_, i) => i) }] }],
+            nodes: [{ mesh: 0 }],
+        });
+        const many = (count: number) =>
+            editGlb(one, json => {
+                const p = json.meshes[0].primitives[0];
+                const list = json.accessors[p.indices];
+                const sparse = { count: n, indices: { bufferView: list.bufferView, componentType: list.componentType }, values: { bufferView: json.accessors[p.attributes.POSITION].bufferView } };
+                for (let i = 0; i < count; i++) {
+                    json.accessors.push({ componentType: 5126, type: 'VEC3', count: n, sparse });
+                }
+            });
+        //  each names the same list, so thousands of them are a small file
+        quick(() => refused(many(5000), /sparse accessors with more changes than the model has bytes/));
+    });
+
     it('holds the vertices morph targets move to what the triangles could need', () => {
         //  one triangle drawn, of a great many vertices, each of which the
         //  viewer keeps once more for every target

@@ -321,6 +321,22 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(world.place('shed'));
     });
 
+    it("keeps a draft's edits in it when two come at once, whoever's place it is", async () => {
+        const { building, world, store } = made();
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'draft' })), [true, 'draft.started']);
+        //  the first ends while the second waits to read its line
+        const both = [building.edit(Ben, { op: 'make', kind: 'light', at: { x: 0, y: 2.5, z: 0 } }), building.say(Ben, '/make seat')];
+        await Promise.all(both);
+        assert.equal(store.instances().filter(i => 'garden' === i.place).length, 0, "nothing in Ana's garden itself");
+        //  and Ana's own edit after goes to the garden, not to a draft left behind
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        assert.equal(pick(await building.edit(Ana, { op: 'make', kind: 'seat', title: 'stool', at: { x: 0, z: 0 } }))[0], true);
+        assert.equal(store.instances().filter(i => 'garden' === i.place).length, 1);
+    });
+
     it('undoes one edit at a time though a run is kept as one version, until someone else edits', async () => {
         const { building, world, store } = made();
         world.enter(Ana);

@@ -165,7 +165,8 @@ export function startFrame(box, page, listing, options = {}) {
                 sendState();
                 return;
             case 'act': {
-                const body = m.body && 'object' === typeof m.body ? m.body : {};
+                //  its kind is checked below: one in the body would be another
+                const { $type: _, ...body } = m.body && 'object' === typeof m.body ? m.body : {};
                 const act = 'string' === typeof m.kind ? actOf(m.kind, body.op) : null;
                 if (!act || !acts.has(act)) {
                     post({ type: 'refused', ref: m.ref, why: act ? 'this view didn\'t say it would ' + act : 'no view may send that' });

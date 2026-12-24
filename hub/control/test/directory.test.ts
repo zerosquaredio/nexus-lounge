@@ -27,7 +27,7 @@ const listing = (overrides: Record<string, unknown> = {}) => ({
 
 describe('fetching from addresses others choose', () => {
     it('knows public from private addresses', () => {
-        for (const ip of ['1.1.1.1', '8.8.8.8', '2606:4700::1111']) {
+        for (const ip of ['1.1.1.1', '8.8.8.8', '2606:4700::1111', '2001:4860:4860::8888', '::ffff:8.8.8.8', '2002:808:808::1']) {
             assert.ok(isPublicAddress(ip), ip);
         }
         for (const ip of [
@@ -45,6 +45,7 @@ describe('fetching from addresses others choose', () => {
             '::ffff:127.0.0.1',
             '::ffff:10.0.0.1',
             '64:ff9b::a00:1',
+            '::ffff:7f00:1', '::7f00:1', '::ffff:a9fe:a9fe', '2002:7f00:1::', '2002:a9fe:a9fe::1', 'fec0::1', '2001:db8::1', '2001:0:1::1',
             'not an ip',
         ]) {
             assert.equal(isPublicAddress(ip), false, ip);

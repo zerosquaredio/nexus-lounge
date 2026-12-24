@@ -231,7 +231,8 @@ import {
     type Identity,
     type WebSession,
 } from './signin.ts';
-import { hashToken } from './tokens.ts';
+import { hashToken, newToken } from './tokens.ts';
+import { ipv6Groups } from './net.ts';
 import { HandOffPath, portalOf, PortalRe, SessionCookie, SessionSeconds, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
 import {
     clientConfig,
@@ -249,10 +250,11 @@ import { acceptWebSocket, isUpgrade } from './websocket.ts';
 import { answer, BoardCalls, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, rulesText, versionOf, versionRefusal, versionText, XrpcErrors, XrpcPath, type ProtocolName } from './protocols.ts';
 
 export interface SignInLike {
-    start(handle: string): Promise<string>;
+    //  |browser|: a secret this browser keeps till it is back (signin.ts)
+    start(handle: string, browser: string): Promise<string>;
     //  "Sign in with Bluesky", from a sign-in server, with no handle
-    startAt?(server: string): Promise<string>;
-    finish(params: URLSearchParams): Promise<Identity>;
+    startAt?(server: string, browser: string): Promise<string>;
+    finish(params: URLSearchParams, browser: string | undefined): Promise<Identity>;
     createSession(identity: Identity): string;
     session(token: string | undefined): WebSession | null;
     endSession(token: string | undefined): void;
@@ -362,7 +364,15 @@ interface DoorFound {
     member: { did: string | null; user: string | null };
 }
 
+//  The session's cookie. Over https its name says __Host-, which browsers
+//  let only this very site set, for all of it: a board's page, at a name
+//  under the hub's, could plant a plain one (2026-12-24). cookies() gives
+//  it as Cookie either way, and a plain one isn't believed there
 const Cookie = 'hub_session';
+//  what a browser keeps from starting to sign in until it is back
+const BeganCookie = 'hub_signin';
+const BeganSeconds = 60 * 60;
+const HostPrefix = '__Host-';
 //  the IBM VGA font (VileR's, CC BY-SA 4.0), served beside the art
 const VgaFont = (() => {
     try {
@@ -417,6 +427,7 @@ const HandleRe = /^@?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i;
 //  A few attempts per address or account in a window, in memory
 class Limiter {
     hits = new Map<string, number[]>();
+    private swept = -Infinity;
     max: number;
     windowMs: number;
     now: () => number;
@@ -427,6 +438,15 @@ class Limiter {
     }
     allow(key: string): boolean {
         const since = this.now() - this.windowMs;
+        //  keys not heard from lately let go, or anyone could fill this
+        if (this.hits.size > 5000 && this.now() - this.swept > Math.min(this.windowMs, 60_000)) {
+            this.swept = this.now();
+            for (const [k, times] of this.hits) {
+                if (!times.some(t => t > since)) {
+                    this.hits.delete(k);
+                }
+            }
+        }
         const recent = (this.hits.get(key) ?? []).filter(t => t > since);
         if (recent.length >= this.max) {
             this.hits.set(key, recent);
@@ -440,10 +460,22 @@ class Limiter {
 
 function cookies(req: IncomingMessage): Record<string, string> {
     const out: Record<string, string> = {};
+    //  over https (the edge says so), only the names no other site can set
+    const hostOnly = 'https' === String(req.headers['x-forwarded-proto'] ?? '').split(',').pop()?.trim();
     for (const part of (req.headers.cookie ?? '').split(';')) {
         const at = part.indexOf('=');
         if (at > 0) {
-            out[part.slice(0, at).trim()] = part.slice(at + 1).trim();
+            const name = part.slice(0, at).trim();
+            const value = part.slice(at + 1).trim();
+            if (Cookie === name || BeganCookie === name) {
+                if (!hostOnly) {
+                    out[name] = value;
+                }
+            } else if (HostPrefix + Cookie === name || HostPrefix + BeganCookie === name) {
+                out[name.slice(HostPrefix.length)] = value;
+            } else {
+                out[name] = value;
+            }
         }
     }
     return out;
@@ -460,6 +492,15 @@ function clientAddress(req: IncomingMessage): string {
     return ('127.0.0.1' === peer || '::1' === peer || '::ffff:127.0.0.1' === peer) && forwarded
         ? forwarded
         : peer;
+}
+
+//  An address as limits count it: an IPv6 one by its /64, which one home or
+//  server has all of
+function countedAddress(req: IncomingMessage): string {
+    const address = clientAddress(req);
+    //  (an IPv4 one written as IPv6 is by itself, as it is)
+    const groups = /^::ffff:/i.test(address) ? null : ipv6Groups(address);
+    return groups ? groups.slice(0, 4).map(g => g.toString(16)).join(':') + '::/64' : address;
 }
 
 //  A request's body as bytes, refused past |max|
@@ -2322,7 +2363,10 @@ export function createSite(deps: SiteDeps): Site {
     }
 
     function sessionCookie(token: string, maxAge: number): string {
-        return `${Cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+        return keptCookie(Cookie, token, maxAge);
+    }
+    function keptCookie(name: string, value: string, maxAge: number): string {
+        return `${secure ? HostPrefix : ''}${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
     }
 
     //  What someone agrees to by signing in: the hub's age, and its terms
@@ -6673,11 +6717,12 @@ ${footer()}`,
                     if (agreementText() && 'yes' !== form.get('agree')) {
                         return send(res, 400, landing('To sign in, tick the box to confirm.'));
                     }
-                    if (!signinLimit.allow(clientAddress(req))) {
+                    if (!signinLimit.allow(countedAddress(req))) {
                         return send(res, 429, landing('Too many sign-in attempts. Try again in a few minutes.'));
                     }
                     try {
-                        return redirect(res, await signin.startAt(config.site.signInServer));
+                        const browser = newToken();
+                        return redirect(res, await signin.startAt(config.site.signInServer, browser), { 'Set-Cookie': keptCookie(BeganCookie, browser, BeganSeconds) });
                     } catch (e) {
                         log(`signin start failed at ${config.site.signInServer}: ${(e as Error).message}`);
                         return send(res, 400, landing("Couldn't start signing in. Please try again."));
@@ -6693,11 +6738,12 @@ ${footer()}`,
                 if (agreementText() && 'yes' !== form.get('agree')) {
                     return send(res, 400, landing('To sign in, tick the box to confirm.'));
                 }
-                if (!signinLimit.allow(clientAddress(req))) {
+                if (!signinLimit.allow(countedAddress(req))) {
                     return send(res, 429, landing('Too many sign-in attempts. Try again in a few minutes.'));
                 }
                 try {
-                    return redirect(res, await signin.start(handle));
+                    const browser = newToken();
+                    return redirect(res, await signin.start(handle, browser), { 'Set-Cookie': keptCookie(BeganCookie, browser, BeganSeconds) });
                 } catch (e) {
                     log(`signin start failed for ${handle}: ${(e as Error).message}`);
                     return send(
@@ -6720,7 +6766,9 @@ ${footer()}`,
                 if (values.bbs && (!board || 'active' !== board.state)) {
                     return send(res, 400, reportPage(who, values, 'Choose a system from the list.'));
                 }
-                if (!abuseLimit.allow(clientAddress(req)) || !abuseDayLimit.allow('hub')) {
+                //  someone signed in is counted by themselves, so that a flood
+                //  of others' reports doesn't shut them out
+                if (who ? !abuseLimit.allow(who.did) : !abuseLimit.allow(countedAddress(req)) || !abuseDayLimit.allow('hub')) {
                     return send(
                         res,
                         429,
@@ -7912,7 +7960,7 @@ ${footer()}`,
 
         if (CallbackPath === path) {
             try {
-                const identity = await signin.finish(url.searchParams);
+                const identity = await signin.finish(url.searchParams, cookies(req)[BeganCookie]);
                 const session = signin.createSession(identity);
                 profiles?.signedIn(identity);
                 log(`site: signed in ${identity.did}`);
@@ -8309,6 +8357,12 @@ ${footer()}`,
     }
 
     const server = createServer((req, res) => {
+        //  an address that can't be read: answered here, as the page that
+        //  says something went wrong reads it too
+        if (!URL.canParse(req.url ?? '/', 'http://hub')) {
+            res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return void res.end('Bad address');
+        }
         handle(req, res).catch(e => {
             log(`site error: ${(e as Error).message}`);
             if (!res.headersSent) {

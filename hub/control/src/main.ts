@@ -226,6 +226,14 @@ if (config.space.voice.enabled) {
 }
 
 const signin = new SignIn(registry.db, config);
+//  people's handles asked again at each start and once a day (signin.ts)
+const recheckHandles = () =>
+    void signin.recheckHandles().then(
+        n => n && log(`sign-in: ${n} handle(s) changed since they were kept`),
+        e => log(`sign-in: handles not rechecked: ${(e as Error).message}`)
+    );
+setTimeout(recheckHandles, 20_000).unref();
+setInterval(recheckHandles, 24 * 60 * 60_000).unref();
 if (isPublicClient(config)) {
     //  load (or make) the signing key now, so a problem shows at start
     signin.getClient().then(

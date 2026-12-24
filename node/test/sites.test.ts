@@ -52,6 +52,15 @@ describe('a feed', () => {
         assert.equal(feed.items[1]!.date, null);
     });
 
+    it('reads a hostile one as fast as any other', () => {
+        const began = performance.now();
+        const wrap = (s: string) => `<rss><channel><title>x</title>${s}</channel></rss>`;
+        for (const s of ['<item><title>' + '<'.repeat(900_000) + '</title></item>', '<item>'.repeat(150_000), '<item>' + '<title>'.repeat(130_000) + '</item>', '<title '.repeat(130_000)]) {
+            parseFeed(wrap(s), 'https://news.example/feed.xml');
+        }
+        assert.ok(performance.now() - began < 3000, `${Math.round(performance.now() - began)} ms`);
+    });
+
     it('reads Atom, its links made whole from the feed address', () => {
         const feed = parseFeed(Atom, 'https://blog.example/atom.xml');
         assert.equal(feed.title, 'A blog');
@@ -80,7 +89,7 @@ describe('fetching a listed site', () => {
         assert.throws(() => checkTarget('https://user:pw@news.example/', hosts), /only plain https/);
         assert.throws(() => checkTarget('https://evil.example/', hosts), /isn't one of the sites listed/);
         assert.throws(() => checkTarget('https://10.0.0.1/', new Set(['10.0.0.1'])), /not a public address/);
-        for (const ip of ['127.0.0.1', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.1']) {
+        for (const ip of ['127.0.0.1', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.1', '::ffff:7f00:1', '::7f00:1', '::ffff:a9fe:a9fe', '2002:7f00:1::', '2002:a9fe:a9fe::1', 'fec0::1', '2001:db8::1', '2001:0:1::1']) {
             assert.equal(isPublicAddress(ip), false, ip);
         }
         assert.equal(isPublicAddress('93.184.216.34'), true);

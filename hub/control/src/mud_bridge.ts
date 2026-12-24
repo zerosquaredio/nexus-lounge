@@ -32,6 +32,8 @@ const DEL = 0x7f;
 const CTRL_U = 0x15;
 //  a line longer than this takes no more
 export const MaxLine = 1000;
+//  the longest telnet command (window size, terminal type, GMCP) passed on
+const MaxCommand = 4096;
 //  frps's answer to the CONNECT, at most
 const MaxReply = 8192;
 //  the terminal this far behind (bytes not yet sent): it's dropped
@@ -90,9 +92,17 @@ export class LineEditor {
         return chunk;
     }
 
+    private held(b: number): void {
+        if (this.termCommand.length >= MaxCommand) {
+            throw new Error('a telnet command too long');
+        }
+        this.termCommand.push(b);
+    }
+
     //  The terminal's bytes: what goes on to the MUD, and what's echoed
     //  back to the terminal. Telnet commands go on at once; keys are edited
     //  into a line, or passed straight on while the MUD echoes
+    //  (throws for a command longer than any real one: the connection ends)
     fromTerminal(chunk: Buffer): { mud: Buffer; term: Buffer } {
         const mud: number[] = [];
         const term: number[] = [];
@@ -164,19 +174,21 @@ export class LineEditor {
                     }
                     break;
                 case 'verb':
-                    mud.push(...this.termCommand, b);
+                    this.termCommand.forEach(c => mud.push(c));
+                    mud.push(b);
                     this.term = 'data';
                     break;
                 case 'sb':
-                    this.termCommand.push(b);
+                    this.held(b);
                     if (IAC === b) {
                         this.term = 'sb-iac';
                     }
                     break;
                 case 'sb-iac':
-                    this.termCommand.push(b);
+                    this.held(b);
                     if (SE === b) {
-                        mud.push(...this.termCommand);
+                        this.termCommand.forEach(c => mud.push(c));
+                        this.termCommand = [];
                         this.term = 'data';
                     } else {
                         this.term = 'sb';
@@ -314,6 +326,10 @@ export class MudBridge {
             upstream.on('data', (chunk: Buffer) => toTerminal(editor.fromMud(chunk)));
             peer.onBytes(bytes => {
                 const { mud, term } = editor.fromTerminal(bytes);
+                if (upstream.writableLength > MaxBacklog) {
+                    this.cut(through, 'That MUD stopped reading.');
+                    return;
+                }
                 if (mud.length) {
                     upstream.write(mud);
                 }

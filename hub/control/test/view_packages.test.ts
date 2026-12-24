@@ -13,7 +13,7 @@ import { zip, unzip } from '../src/zip.ts';
 import { actOf as actOf0 } from '../web/view_api.js';
 
 const actOf = actOf0 as (kind: string, op?: string) => string | null;
-import { MostTried, packageHash, readViewManifest, TriedMs, ViewPackages, viewFileHeaders, viewTheme } from '../src/view_packages.ts';
+import { MostTried, MostTriedEach, packageHash, readViewManifest, TriedMs, ViewPackages, viewFileHeaders, viewTheme } from '../src/view_packages.ts';
 
 const manifest = (more: Record<string, unknown> = {}) => JSON.stringify({ name: 'Top down', words: 'The room from above.', version: '1.0', view: ['1.0'], runtime: ['canvas2d'], acts: ['move'], ...more });
 const files = (more: Record<string, string> = {}) => ({ 'view.json': manifest(), 'index.html': '<!doctype html><script type="module" src="view.js"></script>', 'view.js': 'export {};', ...more });
@@ -154,13 +154,28 @@ describe("a view's package", () => {
         const hashes: string[] = [];
         for (let i = 0; i < MostTried + 5; i++) {
             now += 1000;
-            const p = views.tryZip('did:plc:ana', zipOf(files({ 'n.txt': String(i) })));
+            const p = views.tryZip(`did:plc:p${i}`, zipOf(files({ 'n.txt': String(i) })));
             assert.ok('hash' in p);
             hashes.push(p.hash);
         }
         assert.equal(views.get(hashes[0]!), null);
         assert.ok(views.get(hashes.at(-1)!));
-        assert.ok(views.list('did:plc:ana').length <= MostTried);
+        assert.ok(hashes.filter(h => views.get(h)).length <= MostTried);
+    });
+
+    it(`keeps ${MostTriedEach} of one person's, their oldest going first, and nobody else's for it`, () => {
+        let now = 0;
+        const views = new ViewPackages({ now: () => now });
+        const tried = (did: string, n: string) => {
+            now += 1000;
+            const p = views.tryZip(did, zipOf(files({ 'n.txt': n })));
+            assert.ok('hash' in p);
+            return p.hash;
+        };
+        const bens = tried('did:plc:ben', 'ben');
+        const anas = Array.from({ length: MostTriedEach + 3 }, (_, i) => tried('did:plc:ana', String(i)));
+        assert.ok(views.get(bens));
+        assert.deepEqual(anas.map(h => !!views.get(h)), anas.map((_, i) => i >= 3));
     });
 
     it('is served under its own policy: its own files alone, no network, sandboxed, framed by this hub alone', () => {

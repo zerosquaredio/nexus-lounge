@@ -10,6 +10,7 @@
 //  Until the hub's terms cover assets (hub plan §5.2), only the BBSes in
 //  assets.boardArt are taken.
 
+import { wholeWithin } from './net.ts';
 import { request } from 'node:http';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,6 +35,8 @@ import { ratingOf } from './listing.ts';
 //  the font the web terminal draws with, in its release
 export const FontInRelease = 'fonts/pc/cp437-8x16.psf';
 const FetchMs = 10_000;
+//  and for a whole file, however slowly it comes (net.ts wholeWithin)
+const WholeMs = 5 * 60_000;
 
 //  what a BBS may offer: its splash screen, and its emblem for the map
 export type ArtKind = 'splash' | 'emblem';
@@ -551,6 +554,7 @@ function fetchAt(config: HubConfig, maxBytes: number) {
                     res.on('error', reject);
                 }
             );
+            wholeWithin(req, WholeMs, () => new Error('took too long'));
             req.on('timeout', () => req.destroy(new Error('no answer in time')));
             req.on('error', reject);
             req.end();

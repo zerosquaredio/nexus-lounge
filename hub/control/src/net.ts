@@ -4,6 +4,7 @@
 //  limits on size and time.
 
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import type { ClientRequest } from 'node:http';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
 import { HubError } from './errors.ts';
@@ -24,6 +25,19 @@ function v4Private(ip: string): boolean {
     );
 }
 
+//  An IPv6 address's eight groups, however it's written; null if it isn't one
+export function ipv6Groups(ip: string): number[] | null {
+    if (6 !== isIP(ip)) {
+        return null;
+    }
+    const plain = ip.split('%')[0]!.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, a, b, c, d) => ((+a << 8) | +b).toString(16) + ':' + ((+c << 8) | +d).toString(16));
+    const [left = '', right] = plain.split('::');
+    const read = (s: string) => (s ? s.split(':').map(x => parseInt(x, 16)) : []);
+    const a = read(left);
+    const b = undefined === right ? [] : read(right);
+    return undefined === right ? a : [...a, ...Array<number>(8 - a.length - b.length).fill(0), ...b];
+}
+
 //  Is this address on the public internet?
 export function isPublicAddress(ip: string): boolean {
     const kind = isIP(ip);
@@ -31,22 +45,33 @@ export function isPublicAddress(ip: string): boolean {
         return !v4Private(ip);
     }
     if (6 === kind) {
-        const lower = ip.toLowerCase();
-        const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-        if (mapped) {
-            return !v4Private(mapped[1] as string);
+        const g = ipv6Groups(ip);
+        if (!g) {
+            return false;
         }
-        return !(
-            '::' === lower ||
-            '::1' === lower ||
-            /^f[cd]/.test(lower) || //  unique local
-            /^fe[89ab]/.test(lower) || //  link local
-            /^ff/.test(lower) || //  multicast
-            lower.startsWith('64:ff9b:') || //  NAT64, could reach private v4
-            lower.startsWith('2001:db8:')
-        );
+        const v4 = (hi: number, lo: number) => !v4Private([hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
+        //  an IPv4 address inside: mapped (::ffff:a.b.c.d, however it's
+        //  written) or 6to4 (2002:)
+        if (g.slice(0, 5).every(n => 0 === n) && 0xffff === g[5]) {
+            return v4(g[6]!, g[7]!);
+        }
+        if (0x2002 === g[0]) {
+            return v4(g[1]!, g[2]!);
+        }
+        //  what's given out as public is 2000::/3; not its documentation
+        //  (2001:db8::) and Teredo (2001:0::) parts
+        return 0x2000 === (g[0]! & 0xe000) && !(0x2001 === g[0] && (0x0db8 === g[1] || 0 === g[1]));
     }
     return false;
+}
+
+//  A request's own timeout is for silence: a server sending a byte now and
+//  then would hold it, and whatever waits for it, for days. This ends it
+//  after |ms|, whatever it sends
+export function wholeWithin(req: ClientRequest, ms: number, why: () => Error): void {
+    const timer = setTimeout(() => req.destroy(why()), ms);
+    timer.unref();
+    req.on('close', () => clearTimeout(timer));
 }
 
 type LookupCallback = (
@@ -175,6 +200,7 @@ export const fetchPublicJson: JsonFetcher = (url, options = {}) => {
                 res.on('error', reject);
             }
         );
+        wholeWithin(req, 3 * timeoutMs, () => new HubError('fetch', `${url}: took too long`));
         req.on('timeout', () => req.destroy(new HubError('fetch', `${url}: timed out`)));
         req.on('error', reject);
         req.end();

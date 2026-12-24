@@ -1948,3 +1948,17 @@ it("the hub's words in the reader's language (H39): the header, the frame and pa
     const meEn = await call('GET', '/me', { cookie });
     assert.match(meEn.body, /<button>Sign out<\/button>/);
 });
+
+describe('the session over https', () => {
+    it("is believed only from the name no other site can set: a board's page can't plant one", async () => {
+        const plain = await signedIn();
+        const token = plain.split('=')[1]!;
+        const https = { 'X-Forwarded-Proto': 'https' };
+        const planted = await call('GET', '/bbs', { cookie: `hub_session=${token}`, headers: https });
+        assert.equal(planted.status, 303);
+        assert.equal(planted.location, '/signin');
+        assert.equal((await call('GET', '/bbs', { cookie: `__Host-hub_session=${token}`, headers: https })).status, 200);
+        //  whichever comes last
+        assert.equal((await call('GET', '/bbs', { cookie: `__Host-hub_session=${token}; hub_session=planted`, headers: https })).status, 200);
+    });
+});

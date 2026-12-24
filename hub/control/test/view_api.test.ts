@@ -2,6 +2,7 @@
 //  may ask of its page, written down in one place; the hub's own 3D view
 //  given that alone, and using nothing else
 
+import { MapScript } from '../src/map_page.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -85,6 +86,10 @@ describe('the view API', () => {
         assert.match(code, /frame\.setAttribute\('sandbox', 'allow-scripts allow-pointer-lock'\);/);
         assert.doesNotMatch(code, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals/);
         assert.match(code, /frame\.setAttribute\('allow', 'fullscreen; xr-spatial-tracking; gamepad'\);/);
+        //  what an act is, is its kind: a $type in its body is dropped (it
+        //  won over the kind checked, and a view that only moves could build)
+        assert.match(code, /const \{ \$type: _, \.\.\.body \} = /);
+        assert.match(MapScript, /if \('\$type' !== k\) \{ m\[k\] = fields\[k\]; \}/);
         //  one fetch, of a hub file by hash, checked first
         assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
         assert.match(code, /const AssetRe = \/\^\\\/\(\?:assets\|node\\\/files\)\\\/\[0-9a-f\]\{64\}\$\/;/);

@@ -8,6 +8,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
+import { HubError } from './errors.ts';
 import { hashToken, newToken } from './tokens.ts';
 
 export const CallbackPath = '/oauth/callback';
@@ -179,50 +180,80 @@ export class SignIn {
         return { metadata: client.clientMetadata, jwks: client.jwks };
     }
 
-    //  Where to send the browser to approve. The handle is kept only to
-    //  greet them by it afterwards.
-    async start(handle: string): Promise<string> {
+    //  Where to send the browser to approve. The handle only finds their
+    //  account's server: who they are is asked once they are back (finish).
+    //  |browser|: a secret this browser keeps, which must come back with it
+    async start(handle: string, browser: string): Promise<string> {
         const client = await this.getClient();
-        const url = await client.authorize(handle, { scope: 'atproto', state: JSON.stringify({ handle }) });
+        const url = await client.authorize(handle, { scope: 'atproto', state: JSON.stringify({ browser: hashToken(browser) }) });
         return url.toString();
     }
 
     //  As start(), for someone who gives no handle ("Sign in with
     //  Bluesky"): they approve at |server| (site.signInServer), as whichever
     //  account they are signed in to there
-    async startAt(server: string): Promise<string> {
+    async startAt(server: string, browser: string): Promise<string> {
         const client = await this.getClient();
-        const url = await client.authorize(server, { scope: 'atproto', state: '{}' });
+        const url = await client.authorize(server, { scope: 'atproto', state: JSON.stringify({ browser: hashToken(browser) }) });
         return url.toString();
     }
 
-    //  The browser came back: who it is
-    async finish(params: URLSearchParams): Promise<Identity> {
+    //  The browser came back: who it is. The handle is the account's own,
+    //  checked both ways (null if it doesn't check out), never the one they
+    //  typed: an account's server may let them approve as another account
+    //  than that, and the handle said who the hub's root admin was
+    //  (2026-12-24). |browser|: the secret this browser was given at the
+    //  start; without the right one, someone else began this sign-in, and
+    //  would have had them signed in as themselves
+    async finish(params: URLSearchParams, browser: string | undefined): Promise<Identity> {
         const client = await this.getClient();
         const { session, state } = await client.callback(params);
-        let handle: string | null = null;
-        try {
-            const parsed = JSON.parse(state ?? '{}') as { handle?: unknown };
-            handle = 'string' === typeof parsed.handle ? parsed.handle.replace(/^@/, '').toLowerCase() : null;
-        } catch {
-            handle = null;
-        }
         const did = session.did;
-        //  no handle given: the account's own, checked both ways (null if
-        //  it doesn't check out)
-        if (!handle) {
-            try {
-                const info = await client.identityResolver.resolve(did);
-                handle = 'handle.invalid' === info.handle ? null : info.handle.toLowerCase();
-            } catch {
-                handle = null;
-            }
+        let began: unknown;
+        try {
+            began = (JSON.parse(state ?? '{}') as { browser?: unknown }).browser;
+        } catch {
+            began = null;
         }
+        const same = !!browser && began === hashToken(browser);
+        const handle = same ? await this.handleOf(did).catch(() => null) : null;
         //  identity is all the hub needs: give the AT session back
         await session
             .signOut()
             .catch(() => this.db.prepare('DELETE FROM oauth_session WHERE did = ?').run(did));
+        if (!same) {
+            throw new HubError('signin', 'this browser did not begin that sign-in');
+        }
         return { did, handle };
+    }
+
+    //  The handle |did| holds now, checked both ways; null if none that
+    //  checks out. Throws if it can't be asked
+    async handleOf(did: string): Promise<string | null> {
+        const client = await this.getClient();
+        const info = await client.identityResolver.resolve(did);
+        return 'handle.invalid' === info.handle ? null : info.handle.toLowerCase();
+    }
+
+    //  The handles kept for people, asked again: one given up, or never
+    //  theirs, is forgotten; one that can't be asked just now is left
+    async recheckHandles(): Promise<number> {
+        const rows = this.db.prepare('SELECT did, handle FROM profile WHERE handle IS NOT NULL UNION SELECT did, handle FROM web_session WHERE handle IS NOT NULL').all() as { did: string; handle: string }[];
+        let changed = 0;
+        for (const { did, handle } of rows) {
+            let is: string | null;
+            try {
+                is = await this.handleOf(did);
+            } catch {
+                continue;
+            }
+            if (is !== handle.toLowerCase()) {
+                this.db.prepare('UPDATE profile SET handle = ? WHERE did = ?').run(is, did);
+                this.db.prepare('UPDATE web_session SET handle = ? WHERE did = ?').run(is, did);
+                changed++;
+            }
+        }
+        return changed;
     }
 
     //  The hub's own browser session: a random token, of which only a hash

@@ -239,6 +239,9 @@ export interface ViewPackagesDeps {
 //  How long a tried package is kept, and how many at most
 export const TriedMs = 6 * 60 * 60_000;
 export const MostTried = 50;
+//  and for one person, and in memory altogether (they're held unpacked)
+export const MostTriedEach = 2;
+export const MostTriedBytes = 256 * 1024 * 1024;
 
 export class ViewPackages {
     private packages = new Map<string, ViewPackage>();
@@ -313,7 +316,6 @@ export class ViewPackages {
         if ('problem' in got) {
             return got;
         }
-        this.prune();
         const hash = packageHash(files);
         const had = this.packages.get(hash);
         if (had) {
@@ -322,20 +324,28 @@ export class ViewPackages {
             }
             return had;
         }
+        this.prune(did, got.bytes);
         const p: ViewPackage = { hash, manifest: got.manifest, files, bytes: got.bytes, ...got.theme, source: 'tried', triedBy: did, until: this.now() + TriedMs };
         this.packages.set(hash, p);
         return p;
     }
 
-    //  Tried packages past their time let go, and the oldest past MostTried
-    private prune(): void {
-        const tried = [...this.packages.values()].filter(p => 'tried' === p.source).sort((a, b) => (a.until ?? 0) - (b.until ?? 0));
+    //  Room made for one of |did|'s, |bytes| big: tried packages past their
+    //  time let go, then their own oldest past MostTriedEach, then the
+    //  oldest of anyone's past MostTried or MostTriedBytes
+    private prune(did: string, bytes: number): void {
         const now = this.now();
-        tried.forEach((p, i) => {
-            if ((p.until ?? 0) < now || i < tried.length - (MostTried - 1)) {
-                this.packages.delete(p.hash);
-            }
-        });
+        let tried = [...this.packages.values()].filter(p => 'tried' === p.source).sort((a, b) => (a.until ?? 0) - (b.until ?? 0));
+        const drop = (gone: ViewPackage[]) => {
+            gone.forEach(p => this.packages.delete(p.hash));
+            tried = tried.filter(p => !gone.includes(p));
+        };
+        drop(tried.filter(p => (p.until ?? 0) < now));
+        const own = tried.filter(p => did === p.triedBy);
+        drop(own.slice(0, Math.max(0, own.length - (MostTriedEach - 1))));
+        while (tried.length && (tried.length > MostTried - 1 || tried.reduce((n, p) => n + p.bytes, bytes) > MostTriedBytes)) {
+            drop([tried[0]!]);
+        }
     }
 
     get(hash: string): ViewPackage | null {

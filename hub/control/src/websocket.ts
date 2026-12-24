@@ -11,6 +11,8 @@ const Guid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 //  the most a client may send in one frame; it has little to say
 export const MaxClientFrame = 4096;
 const PingMs = 30_000;
+//  the most a peer may leave unread before its pings go unanswered
+const MaxUnread = 1024 * 1024;
 const SilentMs = 75_000;
 const ClosingMs = 2_000;
 
@@ -122,6 +124,16 @@ export function acceptWebSocket(
     }, PingMs);
     pinger.unref();
 
+    //  a fault over one message closes this one connection: uncaught here,
+    //  it would stop the hub
+    const heard1 = (tell: () => void) => {
+        try {
+            tell();
+        } catch (e) {
+            console.error(`websocket: ${(e as Error).stack ?? e}`);
+            close(1011, 'something went wrong');
+        }
+    };
     const read = (chunk: Buffer) => {
         buffer = Buffer.concat([buffer, chunk]);
         while (open && buffer.length >= 2) {
@@ -167,17 +179,21 @@ export function acceptWebSocket(
                 case 8:
                     return close(payload.length >= 2 ? payload.readUInt16BE(0) : 1000);
                 case 9:
+                    //  one who pings and never reads: not answered for ever
+                    if (socket.writableLength > MaxUnread) {
+                        return close(1008, 'not reading');
+                    }
                     write(10, payload);
                     break;
                 case 1:
                     if (b0 & 0x80) {
                         const text = payload.toString('utf8');
-                        listeners.forEach(l => l(text));
+                        heard1(() => listeners.forEach(l => l(text)));
                     }
                     break;
                 case 2:
                     if (b0 & 0x80) {
-                        byteListeners.forEach(l => l(payload));
+                        heard1(() => byteListeners.forEach(l => l(payload)));
                     }
                     break;
                 case 0:

@@ -982,7 +982,8 @@ ${RoomSoundJs}
     function send(kind, fields) {
         if (!ws || 1 !== ws.readyState || !base) { return; }
         var m = { $type: base + '.' + kind };
-        for (var k in fields) { m[k] = fields[k]; }
+        //  (its kind is what was asked: a view's fields can't make it another)
+        for (var k in fields) { if ('$type' !== k) { m[k] = fields[k]; } }
         ws.send(JSON.stringify(m));
     }
     //  where the viewer stands, if they are in the world

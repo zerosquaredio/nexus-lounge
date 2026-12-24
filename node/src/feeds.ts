@@ -6,6 +6,8 @@
 //  out, never guessed at.
 
 export const MaxItems = 20;
+//  and the most read of one, or of what comes before them
+const MaxItemText = 64 * 1024;
 export const MaxTitle = 200;
 export const MaxLink = 600;
 
@@ -38,7 +40,9 @@ function decode(text: string): string {
 
 //  An element's text: CDATA as it is, the rest decoded, any markup inside
 //  (an HTML title, escaped or not) taken out, and spaces collapsed
-function textOf(inner: string, max: number): string {
+function textOf(given: string, max: number): string {
+    //  no title is longer: taking tags out of a long run of < took minutes
+    const inner = given.slice(0, 8192);
     let out = '';
     const re = /<!\[CDATA\[([^]*?)\]\]>/g;
     let at = 0;
@@ -57,14 +61,35 @@ function textOf(inner: string, max: number): string {
 
 //  The first element called |name| (any prefix) in |xml|, its inside
 function element(xml: string, name: string): string | null {
-    //  not a self-closing one (an RSS item's <atom:link ... /> is no <link>)
-    const m = new RegExp(`<(?:[A-Za-z0-9_-]+:)?${name}(?:\\s[^>]*)?(?<!/)>([^]*?)</(?:[A-Za-z0-9_-]+:)?${name}\\s*>`).exec(xml);
-    return m ? m[1]! : null;
+    //  not a self-closing one (an RSS item's <atom:link ... /> is no <link>);
+    //  its end looked for once, so that openings never closed take no time
+    const open = new RegExp(`<(?:[A-Za-z0-9_-]{1,40}:)?${name}(?:\\s[^<>]*)?(?<!/)>`).exec(xml);
+    if (!open) {
+        return null;
+    }
+    const rest = xml.slice(open.index + open[0].length);
+    const end = new RegExp(`</(?:[A-Za-z0-9_-]{1,40}:)?${name}\\s{0,20}>`).exec(rest);
+    return end ? rest.slice(0, end.index) : null;
 }
 
 //  Each element called |name|, its whole text
 function elements(xml: string, name: string): string[] {
-    return [...xml.matchAll(new RegExp(`<${name}(?:\\s[^>]*)?>[^]*?</${name}\\s*>`, 'g'))].map(m => m[0]);
+    //  (each looked for from the last one's end, and none past one never
+    //  closed: a hostile feed made of openings took minutes; nor more of one
+    //  than any real one is)
+    const out: string[] = [];
+    for (let at = 0; out.length < MaxItems; ) {
+        const from = xml.indexOf(`<${name}`, at);
+        const to = from < 0 ? -1 : xml.indexOf(`</${name}`, from);
+        if (to < 0) {
+            break;
+        }
+        at = to + name.length + 2;
+        if (/[\s>]/.test(xml[from + name.length + 1] ?? '')) {
+            out.push(xml.slice(from, Math.min(to, from + MaxItemText)) + `</${name}>`);
+        }
+    }
+    return out;
 }
 
 function linkOf(raw: string | null, base: string): string | null {
@@ -101,7 +126,7 @@ export function parseFeed(text: string, url: string): Feed {
         throw new FeedError("not an RSS or Atom feed");
     }
     if (atom) {
-        const head = text.split(/<entry[\s>]/)[0] ?? '';
+        const head = (text.split(/<entry[\s>]/, 1)[0] ?? '').slice(0, MaxItemText);
         const items = elements(text, 'entry')
             .slice(0, MaxItems)
             .map(entry => {
@@ -118,7 +143,7 @@ export function parseFeed(text: string, url: string): Feed {
         return { title: textOf(element(head, 'title') ?? '', MaxTitle), items };
     }
     const channel = element(text, 'channel') ?? text;
-    const head = channel.split(/<item[\s>]/)[0] ?? '';
+    const head = (channel.split(/<item[\s>]/, 1)[0] ?? '').slice(0, MaxItemText);
     const items = elements(text, 'item')
         .slice(0, MaxItems)
         .map(item => ({

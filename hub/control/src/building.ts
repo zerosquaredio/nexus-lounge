@@ -37,6 +37,7 @@ import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places
 import { DefaultHeight, DefaultPhysics, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { BoardItems, DefaultItems, facingOf, FeatureNameRe, FillEffects, FillMoves, findGate, HandHeight, MaxInset, passable, placesOf, TextRules, ThrowMaxSpeed, turningOf, type Gate, type GateFill, type Turning, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
 import { stepStation } from './stations.ts';
 import { AwayMs, legAt, LooseThings, ReachM, resetIn, ResetTimes, type Loose, type PlayLeg } from './carrying.ts';
@@ -1257,7 +1258,14 @@ export class Building {
     private modes = new Map<string, string>();
     //  what a command reads and writes: the real store, or the builder's
     //  draft over it, for as long as the command runs
-    private sp: Space;
+    //  What the edit at hand works in: a draft, or the store. Each has its
+    //  own for as long as it runs, waits included: kept in one field, an
+    //  edit that waited (reading its line) went on in another's space, and
+    //  a draft's edit could land in the place itself (2026-12-24)
+    private within = new AsyncLocalStorage<Space>();
+    private get sp(): Space {
+        return this.within.getStore() ?? this.store;
+    }
 
     //  built things away from home (§10): where each lies, or who holds it
     loose: LooseThings;
@@ -1368,7 +1376,6 @@ export class Building {
     constructor(deps: BuildingDeps) {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
-        this.sp = deps.store;
         this.loose = new LooseThings(deps.store.db);
         this.resets = new ResetTimes(deps.store.db);
         //  its partitions stop walking (web/partition.js)
@@ -1898,13 +1905,10 @@ export class Building {
         }
         const draft = found?.data ?? null;
         if (found && draft) {
-            const prev = this.sp;
             const placesBefore = stableKey(draft.places);
-            this.sp = new DraftSpace(this.store, draft);
             try {
-                return await this.apply(did, name, rest, input, this.draftPlace(real), lang, units, t, true);
+                return await this.within.run(new DraftSpace(this.store, draft), () => this.apply(did, name, rest, input, this.draftPlace(real), lang, units, t, true));
             } finally {
-                this.sp = prev;
                 if (!(draft.editors ?? []).includes(did)) {
                     draft.editors = [...(draft.editors ?? []), did];
                 }
@@ -4484,10 +4488,8 @@ export class Building {
             if (!real) {
                 continue;
             }
-            const prev = this.sp;
-            this.sp = new DraftSpace(this.store, d);
             this.featuresOnce = new Map(); //  as entities()
-            try {
+            this.within.run(new DraftSpace(this.store, d), () => {
                 const place = this.draftPlace(real);
                 const shapes = new Map<string, Place | null>();
                 const shapeOf = (id: string): Place | null => {
@@ -4526,10 +4528,8 @@ export class Building {
                         }),
                     ...added,
                 ];
-            } finally {
-                this.featuresOnce = null;
-                this.sp = prev;
-            }
+            });
+            this.featuresOnce = null;
         }
         return { ...state, entities };
     }
@@ -6254,9 +6254,7 @@ export class Building {
             if (!this.sees(did, d)) {
                 continue;
             }
-            const prev = this.sp;
-            this.sp = new DraftSpace(this.store, d);
-            try {
+            this.within.run(new DraftSpace(this.store, d), () => {
                 const drafted = this.draftPlace(real);
                 const spots = this.layoutFor(drafted).spots;
                 for (const e of drafted.exits) {
@@ -6264,9 +6262,7 @@ export class Building {
                         out.push({ ...e, ...(spots[`exit:${e.name}`] ? { at: spots[`exit:${e.name}`] } : {}) });
                     }
                 }
-            } finally {
-                this.sp = prev;
-            }
+            });
         }
         return out;
     }

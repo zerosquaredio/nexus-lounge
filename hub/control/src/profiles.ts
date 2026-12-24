@@ -106,6 +106,10 @@ export class Profiles {
     //  is the one they signed in with, kept only to show it
     signedIn(identity: { did: string; handle: string | null }): Profile {
         const at = this.now().toISOString();
+        //  a handle is one account's: whoever had it before gave it up
+        if (identity.handle) {
+            this.db.prepare('UPDATE profile SET handle = NULL WHERE handle = ? COLLATE NOCASE AND did <> ?').run(identity.handle, identity.did);
+        }
         this.db
             .prepare(
                 `INSERT INTO profile (did, handle, created_at, signed_in_at) VALUES (?, ?, ?, ?)

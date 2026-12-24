@@ -1048,10 +1048,16 @@ interface Accessor {
 //  indices and its values each in a buffer view without a stride, inside
 //  it, on their boundary; the indices read, each above the last and below
 //  the accessor's own count
-function sparseHolds(sparse: Json, total: number, element: number, views: View[], bin: Buffer): void {
+//  (|read|: how many indices so far, all accessors together: many may name
+//  the same ones, so they're held to what the file could hold side by side)
+function sparseHolds(sparse: Json, total: number, element: number, views: View[], bin: Buffer, read: { sparse: number }): void {
     const count = whole(sparse.count, "a sparse accessor's count");
     if (count < 1 || count > total) {
         refuse('a sparse accessor of more changes than elements');
+    }
+    read.sparse += count;
+    if (read.sparse > bin.length) {
+        refuse('sparse accessors with more changes than the model has bytes to hold them');
     }
     const indices = objectOf(sparse.indices, "a sparse accessor's indices");
     const values = objectOf(sparse.values, "a sparse accessor's values");
@@ -1279,6 +1285,7 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         return { def, offset, length, stride };
     });
 
+    const read = { sparse: 0 };
     const accessors: Accessor[] = accessorDefs.map(def => {
         //  sparse (H43: avatars' shape keys come so, from VRoid and
         //  Blender): its few changed elements, by their indices; with no
@@ -1300,7 +1307,7 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         }
         const element = elementBytes(unit!, def.type, width!);
         if (undefined !== def.sparse) {
-            sparseHolds(objectOf(def.sparse, "an accessor's sparse entry"), count, element, views, bin);
+            sparseHolds(objectOf(def.sparse, "an accessor's sparse entry"), count, element, views, bin, read);
         }
         if (undefined === def.bufferView) {
             //  all its other elements zeros: nothing in the file to read

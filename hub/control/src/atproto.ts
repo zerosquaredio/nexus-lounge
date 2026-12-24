@@ -100,6 +100,9 @@ export function atClient(fetchJson: JsonFetcher, relay: string): AtClient {
             const pds = await this.resolvePds(did);
             const out: { rkey: string; cid: string; value: unknown }[] = [];
             let cursor: string | undefined;
+            //  a server may give a cursor for ever: only so many pages, and
+            //  none after an empty one or the same cursor again
+            let pages = 0;
             do {
                 const q = new URLSearchParams({ repo: did, collection, limit: '100', ...(cursor ? { cursor } : {}) });
                 const reply = obj(
@@ -112,8 +115,9 @@ export function atClient(fetchJson: JsonFetcher, relay: string): AtClient {
                         out.push({ rkey: uri.split('/').pop() ?? '', cid: rec.cid, value: rec.value });
                     }
                 }
-                cursor = 'string' === typeof reply.cursor && reply.cursor ? reply.cursor : undefined;
-            } while (cursor && out.length < max);
+                const next = 'string' === typeof reply.cursor && reply.cursor && Array.isArray(reply.records) && reply.records.length ? reply.cursor : undefined;
+                cursor = next === cursor ? undefined : next;
+            } while (cursor && out.length < max && ++pages < 2 + Math.ceil(max / 25));
             return out.slice(0, max);
         },
 

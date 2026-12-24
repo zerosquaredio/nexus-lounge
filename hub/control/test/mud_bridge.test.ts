@@ -57,6 +57,14 @@ describe('the line editor', () => {
         assert.deepEqual(e.fromTerminal(b('hi')).term, b('hi'));
     });
 
+    it('passes a long telnet command on, and refuses one longer than any real one', () => {
+        const e = new LineEditor();
+        assert.equal(e.fromTerminal(b(IAC, SB, 201, 'x'.repeat(3000), IAC, SE)).mud.length, 3005);
+        const flood = new LineEditor();
+        flood.fromTerminal(b(IAC, SB, 201));
+        assert.throws(() => flood.fromTerminal(Buffer.alloc(16_000, 0x61)), /too long/);
+    });
+
     it("passes the terminal's telnet answers on at once, whole, mid-line too", () => {
         const e = new LineEditor();
         e.fromTerminal(b('ab'));

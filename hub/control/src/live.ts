@@ -1451,7 +1451,7 @@ export class Live {
                 if (refused) {
                     this.notice(v, refused);
                 }
-            });
+            }, e => this.notice(v, (e as Error).message));
             return;
         }
         if (`${this.nsid}.at` !== message?.$type || !v.did) {

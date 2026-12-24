@@ -5,6 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
+import { wholeWithin } from './net.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -62,6 +63,8 @@ export const ListGapMs = 10_000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
 const FetchMs = 15_000;
+//  and for a whole file, however slowly it comes (net.ts wholeWithin)
+const WholeMs = 5 * 60_000;
 
 export interface NodeFile {
     node: string;
@@ -896,6 +899,7 @@ export function fetchThroughNode(
                     res.on('error', reject);
                 }
             );
+            wholeWithin(req, WholeMs, () => new Error('took too long'));
             req.on('timeout', () => req.destroy(new Error('no answer in time')));
             req.on('error', reject);
             req.end();
