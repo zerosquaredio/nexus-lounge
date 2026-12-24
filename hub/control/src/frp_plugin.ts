@@ -24,8 +24,6 @@ function refuse(reason: string): Decision {
     return { reject: true, reject_reason: reason };
 }
 
-//  The operations the hub's frps config sends us
-export const Ops = ['Login', 'NewProxy', 'CloseProxy', 'Ping'] as const;
 
 //  NewProxy fields a BBS's proxy may carry. Any other field with a value
 //  (load-balancing groups, HTTP auth, host rewriting, routing by user,

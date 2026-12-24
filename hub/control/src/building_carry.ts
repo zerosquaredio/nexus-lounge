@@ -2,6 +2,7 @@
 //  play, not building, so it is in no draft and asks no right to build.
 
 import { outlineOf } from '../web/room_shape.js';
+import { Limiter } from './limiter.ts';
 import { type Furniture, furnitureOfSeat, furnitureSeatAt } from './board_places.ts';
 import { Building } from './building.ts';
 import {
@@ -34,7 +35,7 @@ export class BuildingCarry {
     //  what happens to built things, for whatever listens (§10.10)
     private thingListeners: ((e: ThingEvent) => void)[] = [];
     //  each person's throws in the last minute
-    private throws = new Map<string, number[]>();
+    private throws = new Limiter(ThrowsPerMinute, 60_000, () => this.b.now());
     onThing(listener: (e: ThingEvent) => void): void {
         this.thingListeners.push(listener);
     }
@@ -55,7 +56,7 @@ export class BuildingCarry {
     }
 
     //  each thing's reactions in the last minute
-    private reactedAt = new Map<string, number[]>();
+    private reacted = new Limiter(ReactionsPerMinute, 60_000, () => this.b.now());
 
     //  A thing's reactions to what happened to it (§10.10, 10e): its own
     //  play changed (colour, glow, size), or a line said in its place.
@@ -79,13 +80,9 @@ export class BuildingCarry {
         if (!list.length) {
             return;
         }
-        const minute = this.b.now() - 60_000;
-        const times = (this.reactedAt.get(i.id) ?? []).filter(x => x > minute);
-        if (times.length >= ReactionsPerMinute) {
+        if (!this.reacted.allow(i.id)) {
             return;
         }
-        times.push(this.b.now());
-        this.reactedAt.set(i.id, times);
         const place = this.b.deps.world.place(this.b.loose.get(i.id)?.place ?? raw.place);
         for (const x of list) {
             const now = this.b.loose.get(i.id)?.play?.attrs ?? {};
@@ -915,13 +912,9 @@ export class BuildingCarry {
             op = input.op;
         }
         //  so many a minute
-        const minute = this.b.now() - 60_000;
-        const mine = (this.throws.get(did) ?? []).filter(x => x > minute);
-        if (mine.length >= ThrowsPerMinute) {
+        if (!this.throws.allow(did)) {
             return r('carry.throw.limit');
         }
-        mine.push(this.b.now());
-        this.throws.set(did, mine);
         const s = world.where.get(did)!;
         const me = world.whereNow(s);
         const { physics: roomPhysics, box } = world.physicsIn(place.id);

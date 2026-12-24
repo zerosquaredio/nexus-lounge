@@ -67,7 +67,6 @@ export interface ClaimRefusal {
     why: string;
 }
 
-type Json = Record<string, unknown>;
 const text = (v: unknown, max: number): string | null =>
     'string' === typeof v && v.trim() && PrintableRe.test(v) ? v.trim().slice(0, max) : null;
 

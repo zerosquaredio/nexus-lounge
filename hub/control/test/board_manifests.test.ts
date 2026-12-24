@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { TunnelAnswer } from '../src/tunnel_fetch.ts';
 import { makeConfig } from '../src/config.ts';
 import { BoardFiles, fileOrBlob } from '../src/board_files.ts';
 import { BoardManifests, manifestFiles } from '../src/board_manifests.ts';
@@ -57,7 +58,7 @@ function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean
                 fetched.push(sha256);
                 const body = served.get(sha256);
                 if (!body || body.length > max) {
-                    throw new Error('the BBS answered 404');
+                    throw new TunnelAnswer('the BBS', 404);
                 }
                 return body;
             },

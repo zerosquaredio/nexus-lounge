@@ -4,7 +4,7 @@ import { atClient, type AtClient } from '../src/atproto.ts';
 import { type HubConfig } from '../src/config.ts';
 import { Directory } from '../src/directory.ts';
 import { accountEvent, AccountStatuses, checkAccounts } from '../src/account_status.ts';
-import { accountsUrl, AccountsInAddress, applyEvent, assetChange, readFrame, recordChange, refusal, streamUrl } from '../src/jetstream.ts';
+import { accountsUrl, AccountsInAddress, applyEvent, readFrame, recordChange, refusal, streamUrl } from '../src/jetstream.ts';
 import { pointsAtHub, sanitizeListing, sanitizeStatus } from '../src/listing.ts';
 import { fetchPublicJson, isPublicAddress } from '../src/net.ts';
 import { Registry } from '../src/registry.ts';
@@ -322,14 +322,6 @@ describe('following the network', () => {
         //  a status for an account with no listing
         assert.equal(applyEvent(directory, commit(Third, StatusNsid, 'create', { state: 'up' })), false);
         assert.equal(directory.entry(Third), null);
-    });
-
-    it("passes on changes to an account's art, and nothing else", () => {
-        const art = 'nexus.cyberspace.dev.asset.item';
-        assert.equal(assetChange(directory, { ...commit(Other, art, 'create', {}), commit: { collection: art, rkey: 'a'.repeat(64) } }), Other);
-        assert.equal(assetChange(directory, commit(Other, art, 'delete')), Other);
-        assert.equal(assetChange(directory, commit(Other, ListingNsid, 'create', listing())), null);
-        assert.equal(assetChange(directory, { did: Other, kind: 'identity' }), null);
     });
 
     it('says which kind of record changed, so only its readers read again', () => {

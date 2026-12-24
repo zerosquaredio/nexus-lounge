@@ -17,8 +17,7 @@
 //  offered to others (H43 decision 3).
 
 import { HubError } from './errors.ts';
-
-type Json = Record<string, unknown>;
+import type { Json } from './input.ts';
 
 //  the lists of the file an index may name
 export interface VrmCounts {

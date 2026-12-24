@@ -182,10 +182,6 @@ export const PageThemes: PageTheme[] = [
     },
 ];
 
-export function pageThemeById(id: string | undefined): PageTheme {
-    return PageThemes.find(v => v.id === id) ?? PageThemes[0]!;
-}
-
 function luminance(hex: string): number {
     const channel = (at: number) => {
         const v = parseInt(hex.slice(at, at + 2), 16) / 255;

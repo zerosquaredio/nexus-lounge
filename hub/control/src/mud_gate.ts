@@ -9,9 +9,11 @@
 //  (telnet's IAC sequences) is held and given to the MUD first, so GMCP and
 //  the rest still work. A wrong key, or none in time, closes it.
 
-import { connect as netConnect, createServer as createNetServer, type Server as NetServer, type Socket } from 'node:net';
+import { createServer as createNetServer, type Server as NetServer, type Socket } from 'node:net';
 import { Duplex } from 'node:stream';
 import { createSecureContext, TLSSocket, type SecureContext, type SecureContextOptions } from 'node:tls';
+import { Limiter } from './limiter.ts';
+import { wayToMud } from './mud_connect.ts';
 import type { HubConfig } from './config.ts';
 import { MudKeyRe, type MudKey, type MudKeys } from './mud_keys.ts';
 
@@ -19,8 +21,6 @@ import { MudKeyRe, type MudKey, type MudKeys } from './mud_keys.ts';
 const MaxLine = 200;
 //  telnet's negotiation held before the key, at most
 const MaxHeld = 4096;
-//  frps's answer to the CONNECT, at most
-const MaxReply = 8192;
 //  wrong keys from one address in WrongWindowMs, then it waits
 export const MaxWrong = 10;
 const WrongWindowMs = 10 * 60_000;
@@ -224,8 +224,8 @@ export class MudGate {
     //  connections not yet through (waiting for a key or for the board)
     private waiting = new Set<Duplex>();
     private passed = new Set<Passed>();
-    private wrong = new Map<string, number[]>();
-    private recent = new Map<string, number[]>();
+    private wrong = new Limiter(MaxWrong, WrongWindowMs, () => this.now());
+    private recent = new Limiter(MaxPerMinute, 60_000, () => this.now());
     private timer: NodeJS.Timeout | null = null;
     //  what went wrong before a key, counted between rechecks and logged
     //  as one line: how a client that can't get through fails, without
@@ -266,18 +266,6 @@ export class MudGate {
         this.log(`before a key, since the last report: ${parts.join('; ')}`);
     }
 
-    //  Times in |map| for |address| within |windowMs|, pruned
-    private within(map: Map<string, number[]>, address: string, windowMs: number): number[] {
-        const now = this.now();
-        const times = (map.get(address) ?? []).filter(t => t > now - windowMs);
-        if (times.length) {
-            map.set(address, times);
-        } else {
-            map.delete(address);
-        }
-        return times;
-    }
-
     //  A client's connection, TLS already ended
     handle(client: Duplex, address: string): void {
         const say = (text: string): void => {
@@ -288,14 +276,11 @@ export class MudGate {
             this.tally('turned away: the gate was full');
             return say('The gate is full just now. Try again later.');
         }
-        const recent = this.within(this.recent, address, 60_000);
-        if (recent.length >= MaxPerMinute) {
+        if (!this.recent.allow(address)) {
             this.tally('turned away: too many connections from one address');
             return say('Too many connections from your address. Try again in a minute.');
         }
-        recent.push(this.now());
-        this.recent.set(address, recent);
-        if (this.within(this.wrong, address, WrongWindowMs).length >= MaxWrong) {
+        if (this.wrong.full(address)) {
             this.tally('turned away: too many wrong keys from one address');
             return say('Too many wrong keys from your address. Try again later.');
         }
@@ -350,9 +335,7 @@ export class MudGate {
         };
         const key = this.deps.keys.find(reader.key ?? '');
         if (!key) {
-            const wrong = this.within(this.wrong, address, WrongWindowMs);
-            wrong.push(this.now());
-            this.wrong.set(address, wrong);
+            this.wrong.add(address);
             const given = reader.key ?? '';
             this.tally(
                 !given
@@ -376,61 +359,23 @@ export class MudGate {
 
     //  On to the board's MUD through frps
     private through(client: Duplex, address: string, key: MudKey, reader: KeyReader, stopReading: () => void): void {
-        const { domain, mudClients } = this.deps.config;
-        const upstream = this.deps.connect ? this.deps.connect() : netConnect(mudClients.connectPort, '127.0.0.1');
-        const host = `${key.bbs}.${domain}`;
-        const auth = Buffer.from(`${key.portal}:`, 'utf8').toString('base64');
-        upstream.write(`CONNECT ${host}:4000 HTTP/1.1\r\nHost: ${host}:4000\r\nProxy-Authorization: Basic ${auth}\r\n\r\n`);
-        let reply = Buffer.alloc(0);
-        const fail = (text: string) => {
-            clearTimeout(timer);
-            upstream.destroy();
-            stopReading();
-            client.resume();
-            client.end(`\r\n${text}\r\n`);
-        };
-        const timer = setTimeout(
-            () => fail('That MUD didn\'t answer. Try again later.'),
-            this.deps.upstreamTimeoutMs ?? 10_000
-        );
-        const onError = () => fail('That MUD isn\'t taking MUD clients just now.');
-        upstream.on('error', onError);
         //  the client went: so does the way to the MUD
-        const gone = () => {
-            clearTimeout(timer);
-            upstream.destroy();
-        };
+        const gone = () => way.cancel();
         client.once('close', gone);
-        const onReply = (chunk: Buffer) => {
-            reply = Buffer.concat([reply, chunk]);
-            const end = reply.indexOf('\r\n\r\n');
-            if (end < 0) {
-                if (reply.length > MaxReply) {
-                    upstream.removeListener('data', onReply);
-                    fail('That MUD isn\'t taking MUD clients just now.');
-                }
-                return;
-            }
-            upstream.removeListener('data', onReply);
-            clearTimeout(timer);
-            if (!/^HTTP\/1\.[01] 200 /.test(reply.subarray(0, end).toString('latin1'))) {
-                return fail('That MUD isn\'t taking MUD clients just now.');
-            }
+        const through = (upstream: Duplex, first: Buffer) => {
             stopReading();
             client.removeListener('close', gone);
-            upstream.removeListener('error', onError);
             this.waiting.delete(client);
             const passed: Passed = { client, upstream, key };
             this.passed.add(passed);
             this.deps.keys.used(key.id);
             this.log(`${key.did} to ${key.bbs}/${key.portal} from ${address}`);
-            const after = reply.subarray(end + 4);
-            if (after.length) {
-                client.write(after);
-            }
-            const first = reader.forward();
             if (first.length) {
-                upstream.write(first);
+                client.write(first);
+            }
+            const typed = reader.forward();
+            if (typed.length) {
+                upstream.write(typed);
             }
             const close = () => {
                 if (this.passed.delete(passed)) {
@@ -444,7 +389,18 @@ export class MudGate {
             client.pipe(upstream);
             upstream.pipe(client);
         };
-        upstream.on('data', onReply);
+        const way = wayToMud(this.deps.config, {
+            name: key.bbs,
+            portal: key.portal,
+            connect: this.deps.connect,
+            timeoutMs: this.deps.upstreamTimeoutMs,
+            done: through,
+            fail: why => {
+                stopReading();
+                client.resume();
+                client.end(`\r\n${'silent' === why ? "That MUD didn't answer. Try again later." : "That MUD isn't taking MUD clients just now."}\r\n`);
+            },
+        });
     }
 
     //  Closes what was opened with key |id|, telling the player why
@@ -470,13 +426,6 @@ export class MudGate {
     //  in (a key removed by hubctl, someone taken off the room's list)
     recheck(): void {
         this.logFailed();
-        //  and the counts kept by address, of those not seen lately
-        for (const address of [...this.wrong.keys()]) {
-            this.within(this.wrong, address, WrongWindowMs);
-        }
-        for (const address of [...this.recent.keys()]) {
-            this.within(this.recent, address, 60_000);
-        }
         for (const p of [...this.passed]) {
             const key = this.deps.keys.get(p.key.id);
             if (!key) {

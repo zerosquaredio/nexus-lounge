@@ -11,14 +11,13 @@
 //  ECHO (a password). So between them the bridge is a line editor while
 //  the MUD isn't echoing, and passes keys straight through while it is.
 
-import { connect as netConnect } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { wayToMud } from './mud_connect.ts';
 import type { HubConfig } from './config.ts';
 import type { WsPeer } from './websocket.ts';
 
 const IAC = 255;
 const DONT = 254;
-const DO = 253;
 const WONT = 252;
 const WILL = 251;
 const SB = 250;
@@ -34,8 +33,6 @@ const CTRL_U = 0x15;
 export const MaxLine = 1000;
 //  the longest telnet command (window size, terminal type, GMCP) passed on
 const MaxCommand = 4096;
-//  frps's answer to the CONNECT, at most
-const MaxReply = 8192;
 //  the terminal this far behind (bytes not yet sent): it's dropped
 const MaxBacklog = 1 << 20;
 //  a paste, at most, in one message
@@ -228,6 +225,8 @@ export interface BridgeDeps {
 interface Through {
     peer: WsPeer;
     upstream: Duplex | null;
+    //  gives up getting there, before |upstream| is known
+    cancel: () => void;
     did: string;
     name: string;
     portal: string;
@@ -269,47 +268,15 @@ export class MudBridge {
             this.log(`${did} kept from ${name}/${portal}: ${shut}`);
             return say(shut);
         }
-        const through: Through = { peer, upstream: null, did, name, portal };
+        const through: Through = { peer, upstream: null, cancel: () => {}, did, name, portal };
         this.open.add(through);
         peer.onClose(() => {
             this.open.delete(through);
+            through.cancel();
             through.upstream?.destroy();
         });
-        const upstream = this.deps.connect ? this.deps.connect() : netConnect(mudClients.connectPort, '127.0.0.1');
-        through.upstream = upstream;
-        const host = `${name}.${this.deps.config.domain}`;
-        const auth = Buffer.from(`${portal}:`, 'utf8').toString('base64');
-        upstream.write(`CONNECT ${host}:4000 HTTP/1.1\r\nHost: ${host}:4000\r\nProxy-Authorization: Basic ${auth}\r\n\r\n`);
-        let reply = Buffer.alloc(0);
-        const fail = (text: string) => {
-            clearTimeout(timer);
-            upstream.destroy();
-            this.open.delete(through);
-            say(text);
-        };
-        const timer = setTimeout(() => fail("That MUD didn't answer. Try again later."), this.deps.upstreamTimeoutMs ?? 10_000);
-        const onError = () => fail("That MUD isn't connected to the hub just now.");
-        upstream.on('error', onError);
-        const onReply = (chunk: Buffer) => {
-            reply = Buffer.concat([reply, chunk]);
-            const end = reply.indexOf('\r\n\r\n');
-            if (end < 0) {
-                if (reply.length > MaxReply) {
-                    upstream.removeListener('data', onReply);
-                    fail("That MUD isn't connected to the hub just now.");
-                }
-                return;
-            }
-            upstream.removeListener('data', onReply);
-            clearTimeout(timer);
-            if (!/^HTTP\/1\.[01] 200 /.test(reply.subarray(0, end).toString('latin1'))) {
-                return fail("That MUD isn't connected to the hub just now.");
-            }
-            if (!peer.open) {
-                upstream.destroy();
-                return;
-            }
-            upstream.removeListener('error', onError);
+        const joined = (upstream: Duplex, first: Buffer) => {
+            through.upstream = upstream;
             this.log(`${did} to ${name}/${portal} from ${address}, in the browser`);
             const editor = new LineEditor();
             const toTerminal = (bytes: Buffer) => {
@@ -322,7 +289,7 @@ export class MudBridge {
                 }
                 peer.sendBytes(bytes);
             };
-            toTerminal(editor.fromMud(reply.subarray(end + 4)));
+            toTerminal(editor.fromMud(first));
             upstream.on('data', (chunk: Buffer) => toTerminal(editor.fromMud(chunk)));
             peer.onBytes(bytes => {
                 const { mud, term } = editor.fromTerminal(bytes);
@@ -348,13 +315,25 @@ export class MudBridge {
             upstream.on('error', close);
             upstream.on('close', close);
         };
-        upstream.on('data', onReply);
+        const way = wayToMud(this.deps.config, {
+            name,
+            portal,
+            connect: this.deps.connect,
+            timeoutMs: this.deps.upstreamTimeoutMs,
+            done: joined,
+            fail: why => {
+                this.open.delete(through);
+                say('silent' === why ? "That MUD didn't answer. Try again later." : "That MUD isn't connected to the hub just now.");
+            },
+        });
+        through.cancel = () => way.cancel();
     }
 
     private cut(t: Through, why: string): void {
         if (!this.open.delete(t)) {
             return;
         }
+        t.cancel();
         t.upstream?.destroy();
         t.peer.sendBytes(Buffer.from(`\r\n[${this.deps.config.domain}: ${why}]\r\n`, 'latin1'));
         t.peer.close(1000);

@@ -12,6 +12,7 @@
 //  so its files are kept keepDays from then (decision 6).
 
 import type { AtClient } from './atproto.ts';
+import { TunnelAnswer } from './tunnel_fetch.ts';
 import { fetchThroughTunnel } from './board_art.ts';
 import type { BoardFiles, FileKind, NamedFile } from './board_files.ts';
 import type { HubConfig } from './config.ts';
@@ -504,7 +505,7 @@ export class BoardManifests {
             } catch (e) {
                 //  a 404: not there yet (a board just started answers before
                 //  it's listed its files again), so tried again soon
-                const soon = /answered 404\b/.test((e as Error).message);
+                const soon = e instanceof TunnelAnswer && 404 === e.status;
                 notThere ||= soon;
                 this.follow.fail(key, soon);
                 this.log(`board files: ${bbs.name}'s ${f.kind} ${f.sha256.slice(0, 12)} not kept: ${(e as Error).message}${soon ? ' (tried again in a few minutes)' : ''}`);

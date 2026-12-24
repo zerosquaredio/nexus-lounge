@@ -14,6 +14,7 @@
 //  Replies go through the hub's strings (strings.ts) and units, in the
 //  builder's language and units.
 
+import { Limiter } from './limiter.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import type { BuildRights } from './build_rights.ts';
@@ -198,7 +199,7 @@ export class Building {
 
     deps: BuildingDeps;
     now: () => number;
-    edits = new Map<string, number[]>();
+    edits = new Limiter(Infinity, 60_000, () => this.now());
     last = new Map<string, string>();
     undos = new Map<string, Undo[]>();
     //  runs of edits not yet told to the room: by builder, place and draft
@@ -1157,13 +1158,6 @@ export class Building {
         }
         this.undos.set(key, list.filter((_, i) => i !== at));
         return r('build.undone', { place: place.title });
-    }
-
-    recent(did: string): number {
-        const since = this.now() - 60_000;
-        const list = (this.edits.get(did) ?? []).filter(x => x > since);
-        this.edits.set(did, list);
-        return list.length;
     }
 
     //  The solid stretches of a place's partitions, which stop walking

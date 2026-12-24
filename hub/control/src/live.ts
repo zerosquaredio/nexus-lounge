@@ -28,6 +28,7 @@
 //  are left out of their state, and nobody else's. Someone the hub's admin
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
+import { Limiter } from './limiter.ts';
 import type { BuildingState } from './building.ts';
 import type { BuiltEntity, EditReply } from './building_ops.ts';
 import { boardActedThrough, notThroughBoard, throughBoard } from './through_board.ts';
@@ -1044,8 +1045,8 @@ export class Live {
     //  when actions were used in the last minute, by whom (their DID) and
     //  on whose objects (the owner's id), for the limits of
     //  build_object_actions.md §5
-    private usedBy = new Map<string, number[]>();
-    private usedOn = new Map<string, number[]>();
+    private usedBy = new Limiter(Infinity, 60_000, () => this.now());
+    private usedOn = new Limiter(Infinity, 60_000, () => this.now());
     //  when each linked thing last changed, in the last BusyMs, for how
     //  busy its link is
     private changed = new Map<string, number[]>();
@@ -1675,16 +1676,14 @@ export class Live {
             return checked.refused;
         }
         const limits = this.sources.config.compute;
-        const mine = this.lastMinute(this.usedBy, actor);
-        const theirs = this.lastMinute(this.usedOn, object.owner);
-        if (mine.length >= limits.perPerson.actions) {
+        if (this.usedBy.full(actor, limits.perPerson.actions)) {
             return "You're doing that too often: try again in a minute.";
         }
-        if (theirs.length >= limits.perOwner.actions) {
+        if (this.usedOn.full(object.owner, limits.perOwner.actions)) {
             return `${object.title} and the objects beside it are busy: try again in a minute.`;
         }
-        mine.push(this.now());
-        theirs.push(this.now());
+        this.usedBy.add(actor);
+        this.usedOn.add(object.owner);
         //  a mob's program is told where whoever acts is, so it can come
         const at = object.mob ? this.sources.world?.where.get(actor) : undefined;
         const told = at ? { ...by, place: at.place } : by;
@@ -1694,19 +1693,6 @@ export class Live {
         }
         this.log(`live: ${actor} used ${object.title} (${object.id}): ${action.name}${refused ? `: not done: ${refused}` : ''}`);
         return refused;
-    }
-
-    //  The times in |m| under |key| within the last minute, kept
-    private lastMinute(m: Map<string, number[]>, key: string): number[] {
-        const since = this.now() - 60_000;
-        for (const [k, times] of m) {
-            if (!times.length || times[times.length - 1]! <= since) {
-                m.delete(k);
-            }
-        }
-        const recent = (m.get(key) ?? []).filter(t => t > since);
-        m.set(key, recent);
-        return recent;
     }
 
     //  An action done, said in its object's place when it declares a line

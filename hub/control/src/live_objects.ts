@@ -28,6 +28,7 @@
 
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { Limiter } from './limiter.ts';
 import { keepWhole, readKept } from './kept_files.ts';
 import type { BoardObjects, KeptObject, Look, OwnModel } from './board_objects.ts';
 import type { FileCredit } from './looks.ts';
@@ -193,7 +194,7 @@ export class LiveObjects {
     private started = false;
     private running = false;
     //  the runs each board's objects asked for, in the last minute
-    private woken = new Map<string, number[]>();
+    private woken = new Limiter(Infinity, 60_000, () => this.now());
     //  each object's runs, one at a time, and how many wait
     private chains = new Map<string, { last: Promise<unknown>; waiting: number }>();
     private lastAction = new Map<string, number>();
@@ -325,11 +326,10 @@ export class LiveObjects {
             for (const { o, s } of due) {
                 //  a run its program asked for, within its board's limit
                 if (s.nextAt > this.now()) {
-                    const runs = this.lastMinute(this.woken, o.bbs);
-                    if (runs.length >= this.settings.perOwner.wakes) {
+                    if (this.woken.full(o.bbs, this.settings.perOwner.wakes)) {
                         continue;
                     }
-                    runs.push(this.now());
+                    this.woken.add(o.bbs);
                 }
                 await this.update(o);
             }
@@ -337,19 +337,6 @@ export class LiveObjects {
             this.running = false;
             this.schedule();
         }
-    }
-
-    //  The times in |m| under |key| within the last minute, kept
-    private lastMinute(m: Map<string, number[]>, key: string): number[] {
-        const since = this.now() - 60_000;
-        for (const [k, times] of m) {
-            if (!times.length || times[times.length - 1]! <= since) {
-                m.delete(k);
-            }
-        }
-        const recent = (m.get(key) ?? []).filter(t => t > since);
-        m.set(key, recent);
-        return recent;
     }
 
     private stateOf(o: KeptObject): ObjectState {

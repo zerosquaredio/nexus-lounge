@@ -15,6 +15,7 @@
 //  live objects' state, so a restart leaves it where it was.
 
 import { existsSync, readFileSync } from 'node:fs';
+import { Limiter } from './limiter.ts';
 import { keepWhole } from './kept_files.ts';
 import type { KeptObject } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
@@ -255,7 +256,7 @@ export class Mobs {
     kept = new Map<string, Kept>();
     private lately = new Map<string, string[]>();
     private emoted = new Map<string, number>();
-    private roomEmotes = new Map<string, number[]>();
+    private roomEmotes = new Limiter(RoomEmotes, 60_000, () => this.now());
     private movers: ((m: MobMove) => void)[] = [];
     //  where each mob was kept out by a place's rule lately: id, then place
     //  and when, for its keeper to ask (access requests, stage 2)
@@ -321,10 +322,6 @@ export class Mobs {
 
     onEmote(listener: (id: string, place: string, text: string) => void): void {
         this.emoters.push(listener);
-    }
-
-    private stamp(): string {
-        return new Date(this.now()).toISOString();
     }
 
     mobs(): KeptObject[] {
@@ -800,13 +797,9 @@ export class Mobs {
         if (this.now() - (this.emoted.get(id) ?? -Infinity) < EmoteGapMs) {
             return 'too soon to emote again';
         }
-        const since = this.now() - 60_000;
-        const room = (this.roomEmotes.get(at.place) ?? []).filter(t => t > since);
-        if (room.length >= RoomEmotes) {
+        if (!this.roomEmotes.allow(at.place)) {
             return 'its place has had enough emotes this minute';
         }
-        room.push(this.now());
-        this.roomEmotes.set(at.place, room);
         this.emoted.set(id, this.now());
         const line = `${o.title} ${text}`;
         this.heard(at.place, line);

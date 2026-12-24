@@ -10,8 +10,7 @@
 //  Until the hub's terms cover assets (hub plan §5.2), only the BBSes in
 //  assets.boardArt are taken.
 
-import { wholeWithin } from './net.ts';
-import { request } from 'node:http';
+import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +27,6 @@ import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
 import { BoardFollower } from './follower.ts';
 import { LeafFilePath } from './rules.ts';
-import { answer, Protocols, ProtocolHeader, versionOf } from './protocols.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile } from './asset_record.ts';
 import { ratingOf } from './listing.ts';
@@ -36,8 +34,6 @@ import { ratingOf } from './listing.ts';
 //  the font the web terminal draws with, in its release
 export const FontInRelease = 'fonts/pc/cp437-8x16.psf';
 const FetchMs = 10_000;
-//  and for a whole file, however slowly it comes (net.ts wholeWithin)
-const WholeMs = 5 * 60_000;
 
 //  what a BBS may offer: its splash screen, and its emblem for the map
 export type ArtKind = 'splash' | 'emblem';
@@ -83,7 +79,6 @@ export interface Piece {
     credit: { author?: string; group?: string; note?: string };
 }
 
-type Json = Record<string, unknown>;
 //  text from outside, cleaned as the other kinds' is
 const str = (v: unknown, max: number): string | undefined => clean(v, max);
 
@@ -516,47 +511,6 @@ export function fontPath(config: HubConfig): string {
 export function fetchThroughTunnel(config: HubConfig, maxBytes = MaxAnsiBytes) {
     //  by its name in the leaf protocol (build_versioned_interfaces.md; the
     //  hub asks /assets/ no more since its step 5)
-    const get = fetchAt(config, maxBytes);
-    return (bbs: Bbs, sha256: string): Promise<Buffer> => get(bbs, `${LeafFilePath}?sha256=${sha256}`);
-}
-
-function fetchAt(config: HubConfig, maxBytes: number) {
-    return (bbs: Bbs, path: string): Promise<Buffer> =>
-        new Promise((resolve, reject) => {
-            const req = request(
-                {
-                    host: '127.0.0.1',
-                    port: config.tunnel.vhostHttpPort,
-                    path,
-                    headers: {
-                        Host: `${bbs.name}.${config.domain}`,
-                        'X-Forwarded-Proto': 'https',
-                        [ProtocolHeader]: answer('leaf', versionOf(Protocols.leaf.version)!),
-                    },
-                    timeout: FetchMs,
-                },
-                res => {
-                    if (200 !== res.statusCode) {
-                        res.resume();
-                        return reject(new Error(`the BBS answered ${res.statusCode}`));
-                    }
-                    const chunks: Buffer[] = [];
-                    let size = 0;
-                    res.on('data', (chunk: Buffer) => {
-                        size += chunk.length;
-                        if (size > maxBytes) {
-                            req.destroy(new Error('larger than it may be'));
-                            return;
-                        }
-                        chunks.push(chunk);
-                    });
-                    res.on('end', () => resolve(Buffer.concat(chunks)));
-                    res.on('error', reject);
-                }
-            );
-            wholeWithin(req, WholeMs, () => new Error('took too long'));
-            req.on('timeout', () => req.destroy(new Error('no answer in time')));
-            req.on('error', reject);
-            req.end();
-        });
+    const get = throughTunnel(config, { protocol: 'leaf', who: 'the BBS', silentMs: FetchMs });
+    return (bbs: Bbs, sha256: string): Promise<Buffer> => get(bbs.name, `${LeafFilePath}?sha256=${sha256}`, maxBytes);
 }

@@ -174,11 +174,6 @@ export function recordChange(directory: Directory, event: JetstreamEvent): { did
     return kind ? { did: event.did, kind } : null;
 }
 
-//  The account whose assets, live objects or rooms an event changes
-export function assetChange(directory: Directory, event: JetstreamEvent): string | null {
-    return recordChange(directory, event)?.did ?? null;
-}
-
 //  Why the stream refused to open |url|: it answers the same address over
 //  HTTP with its error, such as {"error": "CursorTooOld", ...}
 export async function refusal(url: string, get: typeof fetch = fetch): Promise<string | null> {

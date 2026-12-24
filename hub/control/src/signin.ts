@@ -4,24 +4,16 @@
 //  AT session out as soon as it knows the DID, so it holds no AT tokens.
 //  What it keeps is its own browser session.
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { hashToken, newToken } from './tokens.ts';
+import { clientDocument, isPublicClient, OAuthClient } from './oauth_client.ts';
 
 export const CallbackPath = '/oauth/callback';
 //  served by the site for a public client (an https:// address)
 export const ClientMetadataPath = '/oauth/client-metadata.json';
-export const JwksPath = '/oauth/jwks.json';
-export const SigningAlg = 'ES256';
-const StateMaxAgeMs = 60 * 60 * 1000;
 export const SessionDays = 7;
-
-//  The AT OAuth library is loaded only when someone signs in
-type Lib = typeof import('@atproto/oauth-client-node');
-type Client = InstanceType<Lib['NodeOAuthClient']>;
 
 export interface Identity {
     did: string;
@@ -35,139 +27,26 @@ export interface WebSession extends Identity {
     createdAt?: string;
 }
 
-//  The OAuth library's stores, in the registry's database. Sign-in and the
-//  hub's own account (hub_account.ts) share the state store; their sessions
-//  are kept apart, so signing someone in can never sign the hub's account
-//  out.
-export function oauthStore(
-    db: DatabaseSync,
-    name: 'oauth_state' | 'oauth_session' | 'hub_oauth_session',
-    keyColumn: 'key' | 'did'
-) {
-    return {
-        get(key: string) {
-            const row = db.prepare(`SELECT value FROM ${name} WHERE ${keyColumn} = ?`).get(key) as
-                { value: string } | undefined;
-            return row ? JSON.parse(row.value) : undefined;
-        },
-        set(key: string, value: unknown) {
-            if ('oauth_state' === name) {
-                db.prepare('DELETE FROM oauth_state WHERE created_at < ?').run(Date.now() - StateMaxAgeMs);
-                db.prepare(
-                    'INSERT OR REPLACE INTO oauth_state (key, value, created_at) VALUES (?, ?, ?)'
-                ).run(key, JSON.stringify(value), Date.now());
-            } else {
-                db.prepare(`INSERT OR REPLACE INTO ${name} (did, value) VALUES (?, ?)`).run(
-                    key,
-                    JSON.stringify(value)
-                );
-            }
-        },
-        del(key: string) {
-            db.prepare(`DELETE FROM ${name} WHERE ${keyColumn} = ?`).run(key);
-        },
-    };
-}
-
-//  On an https:// address the hub is a public client: account hosts fetch
-//  its metadata from the site, and it proves who it is with a signing key.
-//  On http://127.0.0.1 (development) it is a loopback client.
-export function isPublicClient(config: HubConfig): boolean {
-    return config.site.publicUrl.startsWith('https://');
-}
-
 export function clientMetadata(config: HubConfig) {
-    const base = config.site.publicUrl;
-    const redirectUri = `${base}${CallbackPath}`;
-    if (isPublicClient(config)) {
-        return {
-            client_id: `${base}${ClientMetadataPath}`,
-            client_name: config.domain,
-            client_uri: base,
-            redirect_uris: [redirectUri] as [string],
-            scope: 'atproto',
-            grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
-            response_types: ['code'] as ['code'],
-            application_type: 'web' as const,
-            token_endpoint_auth_method: 'private_key_jwt' as const,
-            token_endpoint_auth_signing_alg: SigningAlg,
-            dpop_bound_access_tokens: true,
-            jwks_uri: `${base}${JwksPath}` as `https://${string}`,
-        };
-    }
-    //  a loopback client is identified by its redirect URI and scope alone
-    return {
-        client_id: `http://localhost?redirect_uri=${encodeURIComponent(redirectUri)}&scope=atproto`,
-        redirect_uris: [redirectUri] as [string],
+    return clientDocument(config, {
+        metadataPath: ClientMetadataPath,
+        name: config.domain,
+        redirectUri: `${config.site.publicUrl}${CallbackPath}`,
         scope: 'atproto',
-        grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
-        response_types: ['code'] as ['code'],
-        token_endpoint_auth_method: 'none' as const,
-        application_type: 'native' as const,
-        dpop_bound_access_tokens: true,
-    };
+    });
 }
 
-//  The public client's signing key: read from its file, or made and saved
-//  there (readable by the hub's user only) on first start. Sign-in and the
-//  hub's own account (hub_account.ts) share it. Losing it means making a new
-//  one: sign-in keeps no AT sessions, but the hub's account would need
-//  connecting again.
-export async function loadSigningKey(lib: Lib, path: string) {
-    let text: string;
-    try {
-        text = await readFile(path, 'utf8');
-    } catch (e) {
-        if ('ENOENT' !== (e as NodeJS.ErrnoException).code) {
-            throw e;
-        }
-        const key = await lib.JoseKey.generate([SigningAlg], `hub-${Date.now()}`);
-        await mkdir(dirname(path), { recursive: true });
-        try {
-            await writeFile(path, JSON.stringify(key.privateJwk, null, 4), { mode: 0o600, flag: 'wx' });
-            return key;
-        } catch (e2) {
-            //  made by the other client in the meantime: use that one
-            if ('EEXIST' !== (e2 as NodeJS.ErrnoException).code) {
-                throw e2;
-            }
-            text = await readFile(path, 'utf8');
-        }
-    }
-    return lib.JoseKey.fromJWK(JSON.parse(text));
-}
-
-export class SignIn {
-    db: DatabaseSync;
-    config: HubConfig;
-    client: Promise<Client> | null = null;
+export class SignIn extends OAuthClient {
     now: () => number;
+    protected readonly sessions = 'oauth_session';
 
     constructor(db: DatabaseSync, config: HubConfig, now: () => number = Date.now) {
-        this.db = db;
-        this.config = config;
+        super(db, config);
         this.now = now;
     }
 
-    getClient(): Promise<Client> {
-        this.client ??= import('@atproto/oauth-client-node')
-            .then(
-                async lib =>
-                    new lib.NodeOAuthClient({
-                        clientMetadata: clientMetadata(this.config),
-                        keyset: isPublicClient(this.config)
-                            ? [await loadSigningKey(lib, this.config.site.signingKey)]
-                            : undefined,
-                        stateStore: oauthStore(this.db, 'oauth_state', 'key'),
-                        sessionStore: oauthStore(this.db, 'oauth_session', 'did'),
-                        requestLock: lib.requestLocalLock,
-                    })
-            )
-            .catch(e => {
-                this.client = null; //  try again next time
-                throw e;
-            });
-        return this.client;
+    protected document() {
+        return clientMetadata(this.config);
     }
 
     //  What the site serves for a public client: its metadata, and the
@@ -209,12 +88,7 @@ export class SignIn {
         const client = await this.getClient();
         const { session, state } = await client.callback(params);
         const did = session.did;
-        let began: unknown;
-        try {
-            began = (JSON.parse(state ?? '{}') as { browser?: unknown }).browser;
-        } catch {
-            began = null;
-        }
+        const { browser: began } = this.sentAlong(state);
         const same = !!browser && began === hashToken(browser);
         const handle = same ? await this.handleOf(did).catch(() => null) : null;
         //  identity is all the hub needs: give the AT session back

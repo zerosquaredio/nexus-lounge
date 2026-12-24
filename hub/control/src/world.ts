@@ -21,7 +21,7 @@
 //  from the world store (world_store.ts) since H36's step 1.
 
 import type { HubConfig } from './config.ts';
-import { ballHit, CompassWalls, isSphere, lowOf, outlineOf, Shapes, type CompassWall } from '../web/room_shape.js';
+import { type CompassWall, CompassWalls, isSphere, lowOf, outlineOf, Shapes } from '../web/room_shape.js';
 import { blockHit, type Block } from '../web/partition.js';
 import { headingOf } from '../web/own_walk.js';
 import { houseRulesOf, MaxHouseRules } from './house_rules.ts';

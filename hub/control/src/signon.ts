@@ -25,6 +25,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { Limiter } from './limiter.ts';
 import type { HubConfig } from './config.ts';
 import { hashToken } from './tokens.ts';
 import { NoGrants, type Granted } from './access.ts';
@@ -84,7 +85,7 @@ export class SignOn {
     config: HubConfig;
     now: () => number;
     waiting = new Map<string, Waiting>();
-    made = new Map<string, number[]>();
+    private made = new Limiter(TicketsPerMinute, 60_000, () => this.now());
     //  boards that said, in their latest presence report, that they take
     //  sign-on (atProto.hub.signOn)
     takes = new Set<string>();
@@ -135,13 +136,9 @@ export class SignOn {
         }
         const now = this.now();
         this.prune(now);
-        const recent = (this.made.get(who.did) ?? []).filter(t => t > now - 60_000);
-        if (recent.length >= TicketsPerMinute || this.waiting.size >= MaxWaiting) {
-            this.made.set(who.did, recent);
+        if (this.waiting.size >= MaxWaiting || !this.made.allow(who.did)) {
             return null;
         }
-        recent.push(now);
-        this.made.set(who.did, recent);
         const ticket = randomBytes(32).toString('base64url');
         this.waiting.set(hashToken(ticket), {
             did: who.did,
@@ -236,11 +233,6 @@ export class SignOn {
         for (const [key, w] of this.waiting) {
             if (w.expiresAt <= now) {
                 this.waiting.delete(key);
-            }
-        }
-        for (const [did, times] of this.made) {
-            if (!times.some(t => t > now - 60_000)) {
-                this.made.delete(did);
             }
         }
     }

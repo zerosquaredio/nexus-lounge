@@ -280,7 +280,6 @@ export const placeIdOf = (bbs: string, id: string) => `${bbs}.${id}`;
 //  Its chat room: #b- and a short hash, as a room name is short
 export const roomOf = (placeId: string) => `#b-${createHash('sha256').update(placeId).digest('hex').slice(0, 16)}`;
 
-type Json = Record<string, unknown>;
 //  text from outside: without control or direction characters, trimmed;
 //  null when longer than |max| or empty (and |empty| not allowed)
 const text = fits;

@@ -106,7 +106,6 @@ export const HubKeeper = 'hub';
 
 type Named = NamedFile;
 
-type Json = Record<string, unknown>;
 //  text from outside: trimmed, cut short, and without control or direction
 //  characters
 const str = (v: unknown, max: number): string | undefined => clean(v, max);

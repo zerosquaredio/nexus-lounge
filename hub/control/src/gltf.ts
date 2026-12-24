@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { crc32, inflateSync } from 'node:zlib';
 import { HubError } from './errors.ts';
 import { cleanVrm, VrmExtensions, type VrmTerms } from './vrm.ts';
+import type { Json } from './input.ts';
 
 export interface ModelBudget {
     fileBytes: number; //  the whole file
@@ -212,8 +213,6 @@ export interface CheckedModel {
     sha256: string; //  of cleaned, in hex
     measured: ModelFigures;
 }
-
-type Json = Record<string, unknown>;
 
 const GlbMagic = 0x46546c67; //  "glTF"
 const ChunkJson = 0x4e4f534a; //  "JSON"

@@ -1,36 +1,71 @@
-//  Limits by key and time (a person's or an address's tries in an hour),
-//  in memory
+//  At most so many in a while, each person, address or place apart: in
+//  memory, and forgotten once the while is over
 
-//  A few attempts per address or account in a window, in memory
 export class Limiter {
-    hits = new Map<string, number[]>();
+    private readonly times = new Map<string, number[]>();
     private swept = -Infinity;
-    max: number;
-    windowMs: number;
-    now: () => number;
+    private readonly max: number;
+    private readonly windowMs: number;
+    private readonly now: () => number;
+
     constructor(max: number, windowMs: number, now: () => number) {
         this.max = max;
         this.windowMs = windowMs;
         this.now = now;
     }
+
+    //  One more by |key|, if there is room for it
     allow(key: string): boolean {
-        const since = this.now() - this.windowMs;
-        //  keys not heard from lately let go, or anyone could fill this
-        if (this.hits.size > 5000 && this.now() - this.swept > Math.min(this.windowMs, 60_000)) {
-            this.swept = this.now();
-            for (const [k, times] of this.hits) {
-                if (!times.some(t => t > since)) {
-                    this.hits.delete(k);
-                }
-            }
-        }
-        const recent = (this.hits.get(key) ?? []).filter(t => t > since);
-        if (recent.length >= this.max) {
-            this.hits.set(key, recent);
+        if (this.full(key)) {
             return false;
         }
-        recent.push(this.now());
-        this.hits.set(key, recent);
+        this.add(key);
         return true;
+    }
+
+    //  Whether |key| has had its share; |max|: where a setting says it
+    full(key: string, max = this.max): boolean {
+        return this.count(key) >= max;
+    }
+
+    //  How many |key| has had lately
+    count(key: string): number {
+        const since = this.now() - this.windowMs;
+        const had = this.times.get(key);
+        const recent = had?.filter(t => t > since) ?? [];
+        if (!recent.length) {
+            this.times.delete(key);
+        } else if (recent.length !== had!.length) {
+            this.times.set(key, recent);
+        }
+        return recent.length;
+    }
+
+    //  One counted, room or not
+    add(key: string): void {
+        this.sweep();
+        const had = this.times.get(key);
+        if (had) {
+            had.push(this.now());
+        } else {
+            this.times.set(key, [this.now()]);
+        }
+    }
+
+    //  Those not heard from lately let go, or anyone could fill this
+    private sweep(): void {
+        const now = this.now();
+        if (this.times.size < 500 || now - this.swept < Math.min(this.windowMs, 60_000)) {
+            return;
+        }
+        this.swept = now;
+        for (const key of [...this.times.keys()]) {
+            this.count(key);
+        }
+    }
+
+    //  how many are remembered
+    get size(): number {
+        return this.times.size;
     }
 }

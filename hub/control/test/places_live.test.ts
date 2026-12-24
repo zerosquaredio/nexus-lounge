@@ -15,7 +15,6 @@ import { checkDef, checkSpace } from './lexicon_check.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
-const Since = '2026-01-01T00:00:00.000Z';
 
 function setup() {
     const config = draftConfig({

@@ -15,10 +15,9 @@
 //  Development (http://127.0.0.1): a loopback client, the browser coming
 //  back to 127.0.0.1:<hubAccount.callbackPort>, where the command waits.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
-import { isPublicClient, JwksPath, loadSigningKey, oauthStore, SigningAlg } from './signin.ts';
+import { clientDocument, isPublicClient, OAuthClient } from './oauth_client.ts';
 import { HubPermissionSet, isFinal, recordNames } from './nsids.ts';
 
 //  the loopback client's, on the command's own port
@@ -26,9 +25,6 @@ export const HubAccountCallbackPath = '/callback';
 //  the public client's, served by the site
 export const HubAccountMetadataPath = '/oauth/hub-account/client-metadata.json';
 export const HubAccountWebCallbackPath = '/oauth/hub-account/callback';
-
-type Lib = typeof import('@atproto/oauth-client-node');
-type Client = InstanceType<Lib['NodeOAuthClient']>;
 
 export interface HubAccountInfo {
     did: string;
@@ -71,37 +67,12 @@ export function hubAccountRedirectUri(config: HubConfig): string {
 }
 
 export function hubAccountMetadata(config: HubConfig) {
-    const redirectUri = hubAccountRedirectUri(config);
-    const scope = hubAccountScope(config);
-    if (isPublicClient(config)) {
-        const base = config.site.publicUrl;
-        return {
-            client_id: `${base}${HubAccountMetadataPath}`,
-            client_name: `${config.domain}: the hub's own account`,
-            client_uri: base,
-            redirect_uris: [redirectUri] as [string],
-            scope,
-            grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
-            response_types: ['code'] as ['code'],
-            application_type: 'web' as const,
-            token_endpoint_auth_method: 'private_key_jwt' as const,
-            token_endpoint_auth_signing_alg: SigningAlg,
-            dpop_bound_access_tokens: true,
-            jwks_uri: `${base}${JwksPath}` as `https://${string}`,
-        };
-    }
-    //  a loopback client is identified by its redirect URI and scope alone,
-    //  so the control plane, restoring the session, must build the same
-    return {
-        client_id: `http://localhost?redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scope)}`,
-        redirect_uris: [redirectUri] as [string],
-        scope,
-        grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
-        response_types: ['code'] as ['code'],
-        token_endpoint_auth_method: 'none' as const,
-        application_type: 'native' as const,
-        dpop_bound_access_tokens: true,
-    };
+    return clientDocument(config, {
+        metadataPath: HubAccountMetadataPath,
+        name: `${config.domain}: the hub's own account`,
+        redirectUri: hubAccountRedirectUri(config),
+        scope: hubAccountScope(config),
+    });
 }
 
 //  An error from the account's server, with its HTTP status
@@ -127,35 +98,11 @@ export interface RecordWriter {
     listKeys(collection: string): Promise<string[]>;
 }
 
-export class HubAccount implements RecordWriter {
-    db: DatabaseSync;
-    config: HubConfig;
-    client: Promise<Client> | null = null;
+export class HubAccount extends OAuthClient implements RecordWriter {
+    protected readonly sessions = 'hub_oauth_session';
 
-    constructor(db: DatabaseSync, config: HubConfig) {
-        this.db = db;
-        this.config = config;
-    }
-
-    getClient(): Promise<Client> {
-        this.client ??= import('@atproto/oauth-client-node')
-            .then(
-                async lib =>
-                    new lib.NodeOAuthClient({
-                        clientMetadata: hubAccountMetadata(this.config),
-                        keyset: isPublicClient(this.config)
-                            ? [await loadSigningKey(lib, this.config.site.signingKey)]
-                            : undefined,
-                        stateStore: oauthStore(this.db, 'oauth_state', 'key'),
-                        sessionStore: oauthStore(this.db, 'hub_oauth_session', 'did'),
-                        requestLock: lib.requestLocalLock,
-                    })
-            )
-            .catch(e => {
-                this.client = null; //  try again next time
-                throw e;
-            });
-        return this.client;
+    protected document() {
+        return hubAccountMetadata(this.config);
     }
 
     //  A public client's metadata, served by the site; null for a loopback
@@ -193,13 +140,8 @@ export class HubAccount implements RecordWriter {
     async finish(params: URLSearchParams): Promise<HubAccountInfo> {
         const client = await this.getClient();
         const { session, state } = await client.callback(params);
-        let handle: string | null = null;
-        try {
-            const parsed = JSON.parse(state ?? '{}') as { handle?: unknown };
-            handle = 'string' === typeof parsed.handle ? parsed.handle.replace(/^@/, '').toLowerCase() : null;
-        } catch {
-            handle = null;
-        }
+        const sent = this.sentAlong(state).handle;
+        const handle = 'string' === typeof sent ? sent.replace(/^@/, '').toLowerCase() : null;
         const previous = this.did();
         if (previous && previous !== session.did) {
             await this.revoke(previous);

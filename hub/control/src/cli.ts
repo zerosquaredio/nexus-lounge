@@ -17,7 +17,7 @@ import { galleryPath, readGallery } from './gallery.ts';
 import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
-import { isPublicClient } from './signin.ts';
+import { isPublicClient } from './oauth_client.ts';
 import { ObservedStatus } from './observed.ts';
 import { loadConfig, type HubConfig } from './config.ts';
 import { HubError } from './errors.ts';

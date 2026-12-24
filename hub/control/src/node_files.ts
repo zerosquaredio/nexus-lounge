@@ -5,10 +5,9 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
-import { wholeWithin } from './net.ts';
+import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
 import { join } from 'node:path';
 import { parseAnsi } from './ansi.ts';
 import { MaxImageSide } from './assets.ts';
@@ -18,7 +17,7 @@ import { checkHere, type ModelCheck } from './model_check.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { isDid, LeafFilePath, NodePath } from './rules.ts';
-import { answer, negotiate, offered, Protocols, ProtocolHeader, versionOf, versionText } from './protocols.ts';
+import { negotiate, offered, versionText } from './protocols.ts';
 import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
@@ -64,8 +63,6 @@ export const ListGapMs = 10_000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
 const FetchMs = 15_000;
-//  and for a whole file, however slowly it comes (net.ts wholeWithin)
-const WholeMs = 5 * 60_000;
 
 export interface NodeFile {
     node: string;
@@ -864,47 +861,5 @@ export function fetchThroughNode(
     //  answer can't be taken, if it can't
     spoke: (header: string | string[] | undefined) => string | null = () => null
 ) {
-    return (node: string, path: string, maxBytes: number): Promise<Buffer> =>
-        new Promise((resolve, reject) => {
-            const req = request(
-                {
-                    host: '127.0.0.1',
-                    port: config.tunnel.vhostHttpPort,
-                    path,
-                    headers: {
-                        Host: `${node}.${config.domain}`,
-                        'X-Forwarded-Proto': 'https',
-                        [ProtocolHeader]: answer('node', versionOf(Protocols.node.version)!),
-                    },
-                    timeout: FetchMs,
-                },
-                res => {
-                    const refused = 200 === res.statusCode ? spoke(res.headers[ProtocolHeader.toLowerCase()]) : null;
-                    if (refused) {
-                        res.resume();
-                        return reject(new Error(refused));
-                    }
-                    if (200 !== res.statusCode) {
-                        res.resume();
-                        return reject(new Error(`the node answered ${res.statusCode}`));
-                    }
-                    const chunks: Buffer[] = [];
-                    let size = 0;
-                    res.on('data', (chunk: Buffer) => {
-                        size += chunk.length;
-                        if (size > maxBytes) {
-                            req.destroy(new Error('larger than it may be'));
-                            return;
-                        }
-                        chunks.push(chunk);
-                    });
-                    res.on('end', () => resolve(Buffer.concat(chunks)));
-                    res.on('error', reject);
-                }
-            );
-            wholeWithin(req, WholeMs, () => new Error('took too long'));
-            req.on('timeout', () => req.destroy(new Error('no answer in time')));
-            req.on('error', reject);
-            req.end();
-        });
+    return throughTunnel(config, { protocol: 'node', who: 'the node', silentMs: FetchMs, spoke });
 }

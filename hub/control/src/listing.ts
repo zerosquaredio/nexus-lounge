@@ -36,8 +36,6 @@ export interface Status {
     updatedAt: string | null;
 }
 
-type Json = Record<string, unknown>;
-
 
 //  one line of plain text (or several, when |multiline|): control and
 //  direction characters removed, length capped

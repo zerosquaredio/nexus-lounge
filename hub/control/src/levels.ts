@@ -16,18 +16,12 @@
 export const Levels = ['text', 'ansi', 'map', '3d-low', '3d'] as const;
 export type Level = (typeof Levels)[number];
 export const ThreeDLevels = ['3d-low', '3d'] as const;
-export type ThreeDLevel = (typeof ThreeDLevels)[number];
 
 //  how a file was made at its level: by a person, or drafted by a tool and
 //  looked over by its author. What the hub makes itself is the hub's, and
 //  never said so in a manifest
 export const Mades = ['hand', 'checked'] as const;
 export type Made = (typeof Mades)[number];
-
-export type Family = 'words' | 'flat' | '3d';
-export function familyOf(level: Level): Family {
-    return 'text' === level ? 'words' : 'ansi' === level || 'map' === level ? 'flat' : '3d';
-}
 
 export function isLevel(v: unknown): v is Level {
     return 'string' === typeof v && (Levels as readonly string[]).includes(v);

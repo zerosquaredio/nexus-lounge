@@ -22,7 +22,8 @@ import { PageThemes } from './page_themes.ts';
 import {
     everyoneBody, EveryonePath, PlacesPath, PlacesScript, PlacesScriptPath, placesBody as yourPlacesBody,
 } from './places_page.ts';
-import { CallbackPath, ClientMetadataPath, JwksPath, SessionDays } from './signin.ts';
+import { CallbackPath, ClientMetadataPath, SessionDays } from './signin.ts';
+import { JwksPath } from './oauth_client.ts';
 import { PortalRe } from './signon.ts';
 import { BeganCookie, cookies, LibraryPath, ThemeScript } from './site_http.ts';
 import { type Answered, NotMine, type Visit } from './site_visit.ts';

@@ -47,8 +47,6 @@ export const RestSpeed = 0.05;
 //  a flight's longest, however it goes
 export const MaxFlightMs = 60_000;
 
-type Json = Record<string, unknown>;
-
 //  |v|, a place's "physics" from the settings, checked; |where| names it
 export function physicsOf(v: unknown, where: string): Physics {
     if (undefined === v) {
@@ -94,6 +92,7 @@ export function physicsOf(v: unknown, where: string): Physics {
 }
 
 import { ballHit, inBall, isSphere, outlineOf, type Shape } from '../web/room_shape.js';
+import type { Json } from './input.ts';
 
 export interface Vec {
     x: number;

@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } fr
 import { join } from 'node:path';
 import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
-import { budgetForLevel, checkGlb, LightBudget, type CheckedModel, type ModelFigures } from './gltf.ts';
+import { budgetForLevel, type CheckedModel, checkGlb, type ModelFigures } from './gltf.ts';
 import { modelSize } from './model_bounds.ts';
 import { classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';

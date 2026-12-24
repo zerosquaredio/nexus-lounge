@@ -4,7 +4,7 @@
 import { VgaFontPath } from './art_html.ts';
 import { chatDomain, ChatSecretEnv } from './chat.ts';
 import { FrpsAdminPasswordEnv, type HubConfig } from './config.ts';
-import { BbsExactPaths, BbsPrefixPaths, LeafFilePath, NodeLocations, NodePath, OddPathRe2 } from './rules.ts';
+import { BbsExactPaths, BbsPrefixPaths, LeafFilePath, NodeLocations, OddPathRe2 } from './rules.ts';
 import { answer, Protocols, versionOf } from './protocols.ts';
 import { HandOffPath } from './signon.ts';
 import { voiceHost } from './voice.ts';

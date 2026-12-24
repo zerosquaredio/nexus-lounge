@@ -15,7 +15,6 @@ export const VoiceFileRows = 510;
 export const VoiceFileWidth = 256;
 export const VoiceFileBytes = VoiceFileRows * VoiceFileWidth * 4;
 export const VoiceMediaType = 'application/x-kokoro-voice';
-export const VoiceExtension = '.kokoro';
 //  real voices' numbers lie within about ±3.2; anything well beyond isn't one
 const MostValue = 8;
 
@@ -25,8 +24,6 @@ export const FileVoiceRe = /^f:[0-9a-f]{64}$/;
 export const fileVoiceId = (sha256: string): string => `f:${sha256}`;
 export const isFileVoice = (name: string): boolean => FileVoiceRe.test(name);
 export const shaOfVoice = (name: string): string => name.slice(2);
-//  where a listener's page fetches it
-export const VoiceFilePath = '/voice/file/';
 
 //  Why |body| isn't a voice file, or null
 export function checkVoiceFile(body: Buffer): string | null {

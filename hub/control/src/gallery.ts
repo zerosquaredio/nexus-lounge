@@ -16,6 +16,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import Hjson from 'hjson';
 import { HubError } from './errors.ts';
+import type { Json } from './input.ts';
 
 //  the format this reads, and its limits (§3)
 export const GalleryFormat = 1;
@@ -104,7 +105,6 @@ export interface Gallery {
     files: string[];
 }
 
-type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => null !== v && 'object' === typeof v && !Array.isArray(v);
 const Control = /[\u0000-\u001f\u007f]/;
 const Colour = /^#[0-9a-fA-F]{6}$/;

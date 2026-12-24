@@ -164,7 +164,7 @@ export class BuildingApply {
         const thingsHere = this.b.thingsIn(place.id).length;
         if ('build' === name) {
             const who = owns ? 'build.status.owner' : builds ? 'build.status.builder' : 'build.status.not';
-            const text = `${t(who, { place: placeName })} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.b.recent(did)) })}`;
+            const text = `${t(who, { place: placeName })} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.b.edits.count(did)) })}`;
             const reply = said(who, drafting ? `${text} ${t('draft.status.on', { place: placeName })}` : text);
             //  where edits would go: the draft open here, the place itself,
             //  or a new draft if there's room for one
@@ -183,10 +183,10 @@ export class BuildingApply {
             return this.b.undo(did, place, t);
         }
         //  every edit counts against the minute's limit
-        if (HubActor !== did && this.b.recent(did) >= limits.editsPerMinute) {
+        if (HubActor !== did && this.b.edits.full(did, limits.editsPerMinute)) {
             return r('build.limit.edits', { max: limits.editsPerMinute });
         }
-        this.b.edits.set(did, [...(this.b.edits.get(did) ?? []), this.b.now()]);
+        this.b.edits.add(did);
         const here = world.whereNow(standing);
         const parsed = 'line' in input ? await this.b.parsing.parse(did, name, rest, place, units, t) : input.op;
         if (isReply(parsed)) {

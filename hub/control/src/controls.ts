@@ -87,8 +87,6 @@ export const MaxControlsBytes = 3000;
 //  KeyboardEvent.code: letters, digits and names, as browsers give them
 const CodeRe = /^[A-Za-z0-9]{1,24}$/;
 
-type Json = Record<string, unknown>;
-
 //  |raw|, a person's controls as JSON text, checked; throws a HubError
 //  saying what's wrong
 export function controlsOf(raw: string): Controls {
