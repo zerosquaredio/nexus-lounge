@@ -795,6 +795,8 @@ test('the library (build_looks_content.md decisions 4 and 11): names with number
         assert.deepEqual([chosen.floor!.sha256, chosen.floor!.metres], [oak.sha256, 1.5]);
         assert.equal(chosen.wall, undefined, 'a variant it lacks: the hub\'s (none here)');
         assert.equal(world.libraryLook('oak', 1), null, 'a picture is no model');
+        //  a place's scene, a model, is its room
+        assert.equal(world.place(null, undefined, { scene: { name: 'armchair', n: 1 } }).room!.sha256, looks.library().find(l => 'armchair' === l.name)!.variants[0]!.sha256);
         //  a model's height (H46): drawn so tall whatever its file, on its look
         const tall = looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.7, 1.1, 0.7)] }], nodes: [{ mesh: 0 }] }), { words: 'a tall armchair', heightCm: 140, credit, by: 'hubctl', reviewed: true });
         assert.equal(tall.heightCm, 140);

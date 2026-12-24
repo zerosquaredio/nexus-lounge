@@ -186,6 +186,8 @@ export interface ZoneEntity {
     //  builders chose them (their looks are in |looks|)
     floor?: { name: string; n: number };
     walls?: { name: string; n: number };
+    //  its own model from the library, in place of both (its look: looks.room)
+    scene?: { name: string; n: number };
     //  the colour behind it in 3D, where its builders chose one
     sky?: string;
     //  false: no grid drawn in 3D, where its builders turned it off
@@ -729,10 +731,11 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 ...furnished(s, p),
                 ...(offered.get(zoneId(p.id))?.length ? { stations: offered.get(zoneId(p.id))! } : {}),
                 ...(offeredScreens.get(zoneId(p.id))?.length ? { screens: offeredScreens.get(zoneId(p.id))! } : {}),
-                ...lookMap(s.looks?.place(p.owner ?? null, p.own, { ...(p.floor ? { floor: p.floor } : {}), ...(p.walls ? { walls: p.walls } : {}) })),
+                ...lookMap(s.looks?.place(p.owner ?? null, p.own, { ...(p.floor ? { floor: p.floor } : {}), ...(p.walls ? { walls: p.walls } : {}), ...(p.scene ? { scene: p.scene } : {}) })),
                 //  its builders' floor and walls, by name (looks step c)
                 ...(p.floor ? { floor: p.floor } : {}),
                 ...(p.walls ? { walls: p.walls } : {}),
+                ...(p.scene ? { scene: p.scene } : {}),
                 ...(p.sky ? { sky: p.sky } : {}),
                 ...(false === p.grid ? { grid: false as const } : {}),
                 ...(false === p.tint ? { tint: false as const } : {}),

@@ -91,6 +91,7 @@ export const Commands = [
     'disconnect',
     'floor',
     'walls',
+    'scene',
     'sky',
     'grid',
     'tint',
@@ -127,7 +128,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -360,7 +361,8 @@ export interface EditOp {
     //  sleep clips) wakes: near (as someone comes near) or
     //  room (while anyone is in the room)
     wakes?: string;
-    //  for surface: the floor or the walls (with look and variant), or
+    //  for surface: the floor, the walls or the scene, the place's own
+    //  model in place of both (with look and variant), or
     //  the sky (with colour: a name or #rrggbb, empty or none for none),
     //  or the grid or the walls' tint (with colour: on or off); for
     //  library: the names suiting a floor, a wall or a kind (with name:
@@ -769,8 +771,10 @@ const Done = new Set([
     'build.facts.look',
     'build.floor.set',
     'build.walls.set',
+    'build.scene.set',
     'build.floor.none',
     'build.walls.none',
+    'build.scene.none',
     'build.sky.set',
     'build.sky.none',
     'build.grid.on',
@@ -2024,9 +2028,9 @@ export class Building {
             return r('build.items.set', words(next));
         }
         //  what the library has (decision 11's "?"): anyone may ask
-        const asking = 'line' in input ? ('floor' === name || 'walls' === name) && /\?\s*$/.test(rest) : 'library' === input.op.op;
+        const asking = 'line' in input ? ('floor' === name || 'walls' === name || 'scene' === name) && /\?\s*$/.test(rest) : 'library' === input.op.op;
         if (asking) {
-            const ask = 'line' in input ? { suits: 'floor' === name ? 'floor' : 'wall', name: unquote(rest.replace(/\?\s*$/, '')).trim().toLowerCase() } : { suits: input.op.suits ?? '', name: (input.op.name ?? '').trim().toLowerCase() };
+            const ask = 'line' in input ? { suits: 'floor' === name ? 'floor' : 'scene' === name ? 'room' : 'wall', name: unquote(rest.replace(/\?\s*$/, '')).trim().toLowerCase() } : { suits: input.op.suits ?? '', name: (input.op.name ?? '').trim().toLowerCase() };
             return this.librarySaid(did, ask.suits, ask.name, t);
         }
         const builds = this.deps.rights.mayBuild(me, place.id);
@@ -2782,7 +2786,7 @@ export class Building {
                     }, `${which} ${said}`);
                     return r(`build.${which}.${said}`, { place: placeName });
                 }
-                if ('floor' !== which && 'walls' !== which) {
+                if ('floor' !== which && 'walls' !== which && 'scene' !== which) {
                     return r('build.usage.floor');
                 }
                 const name = (op.look ?? '').trim().toLowerCase();
@@ -2794,8 +2798,8 @@ export class Building {
                     }, `${which} as the hub's`);
                     return r(`build.${which}.none`, { place: placeName });
                 }
-                const picked = this.deps.library?.(name, op.variant, 'picture', did) ?? null;
-                if (!picked || !picked.suits.includes('floor' === which ? 'floor' : 'wall')) {
+                const picked = this.deps.library?.(name, op.variant, 'scene' === which ? 'model' : 'picture', did) ?? null;
+                if (!picked || !picked.suits.includes('floor' === which ? 'floor' : 'scene' === which ? 'room' : 'wall')) {
                     return r(`build.${which}.unknown`, { name, n: picked ? 0 : (op.variant ?? 0) });
                 }
                 await this.changePlaces(did, place, raw => ({ ...raw, [which]: { name: picked.name, n: picked.n } }), `${which}: ${picked.name} ${picked.n}`);
@@ -3539,8 +3543,9 @@ export class Building {
                 return { op: 'facts', thing: found.thing.id, look: m[1]!, ...(m[2] ? { variant: Number(m[2]) } : {}) };
             }
             case 'floor':
-            case 'walls': {
-                //  /floor NAME [N], /walls NAME [N], none for the hub's (the
+            case 'walls':
+            case 'scene': {
+                //  /floor NAME [N], /walls NAME [N], /scene NAME [N], none for the hub's (the
                 //  "?" forms are answered before here)
                 const m = /^(.+?)(?:\s+(\d{1,2}))?$/.exec(unquote(rest).trim());
                 if (!m) {

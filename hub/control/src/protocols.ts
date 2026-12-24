@@ -128,8 +128,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  zone's start (where people come in who come by no door or gate,
         //  and the way they face: start, with at and facing, or remove), and
         //  its dynamic (boards with no spot of their own stand there:
-        //  dynamic, with on; board, with name and at, or remove, fixes one)
-        version: '1.42',
+        //  dynamic, with on; board, with name and at, or remove, fixes one);
+        //  1.43: a zone's scene (its own model from the library in place of
+        //  its floor and walls: surface scene, with look and variant)
+        version: '1.43',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

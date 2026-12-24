@@ -405,8 +405,8 @@
         "surface": {
           "type": "string",
           "maxLength": 8,
-          "knownValues": ["floor", "walls", "sky"],
-          "description": "For surface: which, chosen with look and variant (1.11); sky with colour, a name or #rrggbb, or none for the viewer's own background (1.25)."
+          "knownValues": ["floor", "walls", "scene", "sky"],
+          "description": "For surface: which, chosen with look and variant (1.11; scene, a model of the whole place in place of both, 1.43); sky with colour, a name or #rrggbb, or none for the viewer's own background (1.25)."
         },
         "suits": {
           "type": "string",

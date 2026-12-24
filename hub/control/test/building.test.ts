@@ -1511,6 +1511,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         const library = [
             { name: 'table', about: 'a table', suits: ['decoration'], kind: 'model' as const, default: 1, variants: [{ n: 1, words: 'wooden' }] },
             { name: 'wood', about: 'boards', suits: ['floor'], kind: 'picture' as const, default: 1, variants: [{ n: 1, words: 'warm oak strips' }, { n: 2, words: 'pale pine boards' }] },
+            { name: 'street', about: 'a street', suits: ['room'], kind: 'model' as const, default: 1, variants: [{ n: 1, words: 'an old street' }] },
             { name: 'plaster', about: 'plaster', suits: ['wall'], kind: 'picture' as const, default: 1, variants: [{ n: 1, words: 'smooth white plaster' }] },
         ];
         building.deps.library = (name, n, kind = 'model') => {
@@ -1533,6 +1534,13 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(world.place('garden')!.floor, { name: 'wood', n: 2 }, 'the world has it at once');
         assert.match(await building.say(Ana, '/walls plaster'), /walls are now smooth white plaster \(plaster 1\)/);
         assert.deepEqual(raw().walls, { name: 'plaster', n: 1 });
+        //  a model of the whole place, in place of both (space 1.43)
+        assert.match(await building.say(Ana, '/scene ?'), /for room: street/);
+        assert.match(await building.say(Ana, '/scene table'), /no scene "table"/, 'a model that suits no place');
+        assert.match(await building.say(Ana, '/scene street'), /The Garden is now an old street \(street 1\)/);
+        assert.deepEqual(world.place('garden')!.scene, { name: 'street', n: 1 });
+        assert.match(await building.say(Ana, '/scene none'), /its own floor and walls again/);
+        assert.equal(world.place('garden')!.scene, undefined);
         //  a wall's on a floor, a model, a number it lacks: refused
         assert.match(await building.say(Ana, '/floor plaster'), /no floor "plaster"/);
         assert.match(await building.say(Ana, '/floor table'), /no floor "table"/);
@@ -1608,7 +1616,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.42', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.43', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });
@@ -1620,7 +1628,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light, partition or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

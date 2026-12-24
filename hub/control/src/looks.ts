@@ -1311,13 +1311,13 @@ export class WorldLooks {
     //  A place's own looks: a board's room's own model and sound (|own|, by
     //  hash, from its record: decision 11), over its owner board's, over
     //  the hub's
-    place(owner: string | null, own?: RoomOwn, chosen?: { floor?: { name: string; n: number }; walls?: { name: string; n: number } }): Record<string, LookRef> {
+    place(owner: string | null, own?: RoomOwn, chosen?: { floor?: { name: string; n: number }; walls?: { name: string; n: number }; scene?: { name: string; n: number } }): Record<string, LookRef> {
         const out: Record<string, LookRef> = {};
         for (const slot of PlaceSlots) {
-            //  its builders' floor and walls from the library (looks step c),
-            //  over everything
-            const pick = 'floor' === slot ? chosen?.floor : 'wall' === slot ? chosen?.walls : undefined;
-            const picked = pick ? this.libraryLook(pick.name, pick.n, 'picture') : null;
+            //  its builders' floor, walls and scene from the library (looks
+            //  step c), over everything
+            const pick = 'floor' === slot ? chosen?.floor : 'wall' === slot ? chosen?.walls : 'room' === slot ? chosen?.scene : undefined;
+            const picked = pick ? ('room' === slot ? this.libraryLook(pick.name, pick.n, 'model', 'room') : this.libraryLook(pick.name, pick.n, 'picture')) : null;
             if (picked) {
                 out[slot] = picked;
                 continue;

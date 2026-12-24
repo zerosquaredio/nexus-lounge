@@ -9,8 +9,8 @@
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
 //      [--thin MATERIAL=SHARE ...] [--thin-error E] [--thin-keep-seams MATERIAL ...]
-//      [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round]]
-//      [--viewer-still] [--pad-pictures MATERIAL ...] [--strap-behind Z] [--strap-above Y]
+//      [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round][,whole]]
+//      [--viewer-still] [--outdoors] [--pad-pictures MATERIAL ...] [--strap-behind Z] [--strap-above Y]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -86,7 +86,10 @@
 //             is, in metres as fitted: X its middle, UP its bottom above
 //             the floor, WIDTH and HEIGHT; Z the depth that belongs at
 //             the wall, if some of it goes behind, seen through the
-//             opening as through a hole; "round" for a ring's
+//             opening as through a hole; "round" for a ring's; "whole"
+//             for a frame that stands out of doors, drawn whole behind too
+//  --outdoors for a place's own model that is its ground and sky, not a
+//             room: lit by the sun
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
@@ -114,7 +117,7 @@ import { apply, blend, multiply } from '../../src/cutdown_vrm.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--glow MATERIAL=#RRGGBB[:GAIN]] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round]] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--glow MATERIAL=#RRGGBB[:GAIN]] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round][,whole]] [--viewer-still] [--outdoors] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -829,20 +832,24 @@ if (opens) {
 const opening = option('--opening')[0];
 if (opening) {
     const parts = opening.split(',').map(s => s.trim());
-    const round = 'round' === parts.at(-1);
-    const [x, up, width, height, z, ...more] = (round ? parts.slice(0, -1) : parts).map(Number);
+    const round = parts.includes('round');
+    const whole = parts.includes('whole');
+    const [x, up, width, height, z, ...more] = parts.filter(p => 'round' !== p && 'whole' !== p).map(Number);
     const all = [x, up, width, height, z ?? 0] as number[];
     if (more.length || !all.every(Number.isFinite) || up! < 0 || !(width! > 0) || !(height! > 0)) {
-        console.error('--opening is X,UP,WIDTH,HEIGHT[,Z][,round], in metres');
+        console.error('--opening is X,UP,WIDTH,HEIGHT[,Z][,round][,whole], in metres');
         process.exit(2);
     }
-    scene.setExtras({ ...(scene.getExtras() ?? {}), opening: { width, height, x, up, ...(undefined === z ? {} : { z }), ...(round ? { round } : {}) } });
+    scene.setExtras({ ...(scene.getExtras() ?? {}), opening: { width, height, x, up, ...(undefined === z ? {} : { z }), ...(round ? { round } : {}), ...(whole ? { whole } : {}) } });
     console.log(`opening: ${width} by ${height} m${round ? ', round' : ''}${undefined === z ? '' : `, at the wall from ${z}`}`);
 }
 
 //  shown still at first where viewers would turn it (the models pages'
 //  stage): a projector whose globe turns by itself, kept in the scene's
 //  extras as viewerSpin: false
+if (args.includes('--outdoors')) {
+    scene.setExtras({ ...(scene.getExtras() ?? {}), outdoors: true });
+}
 if (args.includes('--viewer-still')) {
     scene.setExtras({ ...(scene.getExtras() ?? {}), viewerSpin: false });
     console.log('viewers: still at first');
@@ -917,9 +924,10 @@ const before = sceneBounds(scene);
 const size = before.max.map((v, i) => v - before.min[i]!);
 const scale = height ? Number(height) / (size[1] || 1) : length ? Number(length) / (Math.max(size[0]!, size[2]!) || 1) : 1;
 holder.setScale([scale, scale, scale]);
-//  standing on the floor, in the middle
+//  standing on the floor, in the middle (a place's ground and sky stays where
+//  it was made: its floor is at 0, whatever lies lower)
 const after = sceneBounds(scene);
-holder.setTranslation([-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
+holder.setTranslation(args.includes('--outdoors') ? [0, 0, 0] : [-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
 const done = sceneBounds(scene);
 console.log(`size ${done.max.map((v, i) => (v - done.min[i]!).toFixed(3)).join(' by ')} m (x, y, z)`);
 

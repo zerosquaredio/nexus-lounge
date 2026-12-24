@@ -119,6 +119,7 @@ describe('gates: a frame fitted round its opening (web/space_gates.js)', () => {
         assert.ok(f.scale.z * 4 <= 1 + 1e-6);
         near(frameFit(box, { ...gate, inset: 1 }, null).behind, 1 - 0.03);
         assert.equal(openingOf({ opening: { width: 0, height: 2 } }), null);
+        assert.equal(openingOf({ opening: { width: 1, height: 2, whole: true } })!.whole, true, 'a frame that stands out of doors');
         assert.equal(openingOf({}), null);
     });
 });

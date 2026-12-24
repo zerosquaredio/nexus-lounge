@@ -4293,6 +4293,7 @@ ${RoomSoundJs}
             }
             //  the place's floor and walls from the library (looks step c)
             var pictures = (building.library || []).filter(function (l) { return 'picture' === l.kind; });
+            var scenes = (building.library || []).filter(function (l) { return 'model' === l.kind; });
             if (pictures.length) {
                 var sb = html('button', 'Floor & walls');
                 sb.type = 'button';
@@ -4311,13 +4312,16 @@ ${RoomSoundJs}
             if (surfacesOpen && pictures.length) {
                 var zone = shownZone();
                 surfBox.appendChild(html('h3', 'This place’s floor, walls and sky'));
-                [['floor', 'floor', 'Floor'], ['walls', 'wall', 'Walls']].forEach(function (x) {
-                    var lib = pictures.filter(function (l) { return (l.suits || []).indexOf(x[1]) >= 0; });
+                [['floor', 'floor', 'Floor'], ['walls', 'wall', 'Walls'], ['scene', 'room', 'Scene']].forEach(function (x) {
+                    //  (a scene: a model in place of both, so nothing to
+                    //  choose where the library has none)
+                    var lib = ('scene' === x[0] ? scenes : pictures).filter(function (l) { return (l.suits || []).indexOf(x[1]) >= 0; });
                     var cur = zone && zone[x[0]];
+                    if ('scene' === x[0] && !lib.length && !cur) { return; }
                     var wrap = html('label', x[2] + ' ', 'surface');
                     var nameSel = document.createElement('select');
-                    nameSel.title = 'The ' + x[0] + ' by name';
-                    [['', 'the hub’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).forEach(function (o) {
+                    nameSel.title = 'scene' === x[0] ? 'A model of the whole place, in place of its floor and walls' : 'The ' + x[0] + ' by name';
+                    [['', 'scene' === x[0] ? 'none' : 'the hub’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).forEach(function (o) {
                         var op = html('option', o[1]);
                         op.value = o[0];
                         if (o[0] === (cur ? cur.name : '')) { op.selected = true; }

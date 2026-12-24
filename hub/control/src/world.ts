@@ -212,6 +212,9 @@ export interface Place {
     //  (build_looks_content.md decision 6): over the hub's own looks
     floor?: SurfacePick;
     walls?: SurfacePick;
+    //  its own model from the library (build_hub_areas.md §8), drawn at its
+    //  middle in place of its floor and walls: a street, a furnished room
+    scene?: SurfacePick;
     //  the colour behind it in the 3D view, #rrggbb, where its builders
     //  chose one (a white room's white, above its walls): the viewer's own
     //  background where it doesn't say
@@ -720,6 +723,7 @@ export function placesOf(config: HubConfig): Place[] {
         };
         const floor = surface(p.floor, 'floor');
         const walls = surface(p.walls, 'walls');
+        const scene = surface(p.scene, 'scene');
         if (undefined !== p.sky && ('string' !== typeof p.sky || !/^(#[0-9a-f]{6}|stars)$/.test(p.sky))) {
             throw bad(`${id}'s sky is a colour, "#rrggbb" in lower case, or "stars"`);
         }
@@ -908,6 +912,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(Object.keys(features).length ? { features } : {}),
             ...(floor ? { floor } : {}),
             ...(walls ? { walls } : {}),
+            ...(scene ? { scene } : {}),
             ...(undefined !== p.sky ? { sky: p.sky as string } : {}),
             ...(false === p.grid ? { grid: false as const } : {}),
             ...(false === p.tint ? { tint: false as const } : {}),

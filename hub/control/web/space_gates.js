@@ -12,7 +12,8 @@
 //  |x| its middle, |up| its bottom, above the model's floor at 0 (a ring
 //  on a plinth: the model stands on the floor, and only the ring is filled),
 //  |z| the depth that belongs at the wall: all behind that is seen through
-//  the opening, as through a hole.
+//  the opening, as through a hole; `whole`: the frame stands out of doors
+//  (a rocket whose hatch is the opening) and is drawn whole, behind too.
 
 import { Box3, CircleGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Vector3 } from '../vendor/three/build/three.module.js';
 
@@ -35,7 +36,7 @@ export function openingOf(extras) {
     if (!o || 'object' !== typeof o || !(o.width > 0) || !(o.height > 0)) {
         return null;
     }
-    return { width: o.width, height: o.height, x: plain(o.x), up: Math.max(0, plain(o.up) || 0), z: plain(o.z), round: true === o.round };
+    return { width: o.width, height: o.height, x: plain(o.x), up: Math.max(0, plain(o.up) || 0), z: plain(o.z), round: true === o.round, whole: true === o.whole };
 }
 
 //  How |box| ({ min, max }, a model as made) is fitted round gate |g|:

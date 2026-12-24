@@ -364,6 +364,10 @@ const OutdoorSun = 1.6;
 const IndoorSun = 0.25;
 const OutdoorSky = 0.9;
 const IndoorSky = 0.3;
+//  At the simpler details, with no sun nor reflections: the one light there
+//  is, and that of a place drawn as out of doors by day
+const PlainLight = 2.2;
+const PlainDaylight = 4.6;
 const IndoorReflections = 0.4;
 //  a room's lamps (lampsIn): the parts of its models that glow and are no
 //  bigger than this a side, as lights, the biggest few
@@ -1034,7 +1038,7 @@ class View3D {
         this.scene = new Scene();
         this.scene.background = new Color(this.colours.bg);
         this.showBackdrop();
-        this.hemi = new HemisphereLight(0xffffff, 0x404060, 2.2);
+        this.hemi = new HemisphereLight(0xffffff, 0x404060, PlainLight);
         this.scene.add(this.hemi);
         this.applyDetail(false);
         this.camera = new PerspectiveCamera(65, 1.5, 0.1, 400);
@@ -2798,6 +2802,11 @@ class View3D {
                 this.flipbooks.add(book);
             }
             if (lampsInto) {
+                //  a place's own model that says it's out of doors (its ground
+                //  and sky, not a room): lit by the sun and the sky
+                if (shell && true === extras.outdoors) {
+                    this.lightAs(false, true);
+                }
                 this.lampsIn(model, lampsInto);
             }
             //  casting the sun's shadows, at Standard and Full; a room's
@@ -3032,7 +3041,8 @@ class View3D {
         if (pane) {
             cut(pane);
         }
-        if (far || frame.behind < 0.02) {
+        //  (one that stands whole, out of doors, has no wall to be behind)
+        if (far || frame.behind < 0.02 || (opening && opening.whole)) {
             return;
         }
         fill.overHole();
@@ -3392,17 +3402,7 @@ class View3D {
         //  (the floor, hidden, is still where one clicks to walk)
         //  (a room with its own shell is indoors: the sun from above lit less)
         if (!far) {
-            this.indoors = !!looks.room;
-            if (this.sun) {
-                this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
-            }
-            if (this.hemi && this.shadows()) {
-                this.hemi.intensity = this.indoors ? IndoorSky : OutdoorSky;
-            }
-            this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
-            if (this.shadows()) {
-                this.scene.environment = this.environmentHere();
-            }
+            this.lightAs(!!looks.room);
             //  its lamps, found again as its models come
             this.lampsWanted = [];
             this.lampLights = [];
@@ -6428,7 +6428,7 @@ class View3D {
             pmrem.dispose();
         }
         this.scene.environment = lit ? this.environmentHere() : null;
-        this.hemi.intensity = lit ? (this.indoors ? IndoorSky : OutdoorSky) : 2.2;
+        this.hemi.intensity = this.skyLight();
         this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
         if (lit && !this.sun) {
             this.sun = new DirectionalLight(0xffffff, OutdoorSun);
@@ -6458,6 +6458,31 @@ class View3D {
             }
             this.movers.clear();
             this.redrawRoom();
+        }
+    }
+
+    //  How strong the light from above is, at this detail and in this place
+    skyLight() {
+        if (this.shadows()) {
+            return this.indoors ? IndoorSky : OutdoorSky;
+        }
+        return this.daylight ? PlainDaylight : PlainLight;
+    }
+
+    //  Lit as |indoors| or out of doors: the sun, the sky and what's
+    //  reflected; |daylight|, a place whose own model is the open air
+    lightAs(indoors, daylight = false) {
+        this.indoors = indoors;
+        this.daylight = daylight;
+        if (this.sun) {
+            this.sun.intensity = indoors ? IndoorSun : OutdoorSun;
+        }
+        if (this.hemi) {
+            this.hemi.intensity = this.skyLight();
+        }
+        this.scene.environmentIntensity = indoors ? IndoorReflections : 1;
+        if (this.shadows()) {
+            this.scene.environment = this.environmentHere();
         }
     }
 
