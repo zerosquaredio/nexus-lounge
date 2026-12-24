@@ -31,7 +31,9 @@ export interface TunnelAsk {
 }
 
 export function throughTunnel(config: Pick<HubConfig, 'domain' | 'tunnel'>, ask: TunnelAsk) {
-    return (name: string, path: string, maxBytes: number): Promise<Buffer> =>
+    //  |heldMs|: how long the other end was asked to hold the question, on
+    //  top of the silence it's allowed
+    return (name: string, path: string, maxBytes: number, heldMs = 0): Promise<Buffer> =>
         new Promise((resolve, reject) => {
             const req = request(
                 {
@@ -43,7 +45,7 @@ export function throughTunnel(config: Pick<HubConfig, 'domain' | 'tunnel'>, ask:
                         'X-Forwarded-Proto': 'https',
                         [ProtocolHeader]: answer(ask.protocol, versionOf(Protocols[ask.protocol].version)!),
                     },
-                    timeout: ask.silentMs,
+                    timeout: ask.silentMs + heldMs,
                 },
                 res => {
                     const refused = 200 === res.statusCode ? ask.spoke?.(res.headers[ProtocolHeader.toLowerCase()]) : null;

@@ -97,7 +97,7 @@ export interface NodeFilesDeps {
     //  the model checker (model_check.ts); on this thread, if none
     check?: ModelCheck;
     //  a node's path, through its tunnel (tests stand one in)
-    fetch?: (node: string, path: string, maxBytes: number) => Promise<Buffer>;
+    fetch?: (node: string, path: string, maxBytes: number, heldMs?: number) => Promise<Buffer>;
 }
 
 export class NodeFiles {
@@ -155,11 +155,12 @@ export class NodeFiles {
 
     //  by its name in the node and leaf protocols (the old paths went in
     //  step 5 of build_versioned_interfaces.md)
-    private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
-        return this.fetchOne(node, NodeFiles.xrpcOf(path) ?? path, max);
+    //  (|heldMs|: how long the node was asked to hold the question)
+    private fetchVia(node: string, path: string, max: number, heldMs = 0): Promise<Buffer> {
+        return this.fetchOne(node, NodeFiles.xrpcOf(path) ?? path, max, heldMs);
     }
 
-    private fetchOne(node: string, path: string, max: number): Promise<Buffer> {
+    private fetchOne(node: string, path: string, max: number, heldMs: number): Promise<Buffer> {
         //  the version of the node protocol the node answered with, kept
         //  for the admin's Versions page ("0.0" when it named none)
         const spoke = (header: string | string[] | undefined): string | null => {
@@ -173,7 +174,7 @@ export class NodeFiles {
                     : "it doesn't say which version of the node protocol it speaks: it needs an update (see /protocol)"
                 : null;
         };
-        return (this.deps.fetch ?? fetchThroughNode(this.deps.config, spoke))(node, path, max);
+        return (this.deps.fetch ?? fetchThroughNode(this.deps.config, spoke))(node, path, max, heldMs);
     }
 
     //  ---- lists ----
@@ -361,19 +362,19 @@ export class NodeFiles {
     }
 
     //  Its screens' programs' values, once newer than |since| (node 1.2),
-    //  the node holding the question at most 10 s (within the hub's wait)
+    //  the node holding the question at most 10 s
     //  (|watched|: the screens someone is in a room with, which alone run;
     //  null says nothing, and all run)
     async watchScreens(node: string, since: number, watched: string[] | null = null, wait = 10_000): Promise<unknown> {
         const named = null === watched ? '' : `&watched=${encodeURIComponent(watched.join(','))}`;
-        const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=${wait}${named}`, 256 * 1024);
+        const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=${wait}${named}`, 256 * 1024, wait);
         return JSON.parse(body.toString('utf8'));
     }
 
     //  Whether |node|'s list changed since |since| (its seq; -1 for now),
     //  the node holding the question up to |wait| ms (watchFiles, 1.6)
     async watchFiles(node: string, since: number, wait = 25_000): Promise<unknown> {
-        const body = await this.fetchVia(node, `${NodePath}changes.json?since=${since}&wait=${wait}`, 4096);
+        const body = await this.fetchVia(node, `${NodePath}changes.json?since=${since}&wait=${wait}`, 4096, wait);
         return JSON.parse(body.toString('utf8'));
     }
 
