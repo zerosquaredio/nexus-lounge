@@ -141,6 +141,10 @@ export class HubCuts {
     private readonly index: Map<string, Entry>;
     private readonly queue: Job[] = [];
     private readonly packing = new Set<string>();
+    //  copies seen on the disk lately: asked for with every look, whenever
+    //  anyone moves, so not looked for there each time
+    private there = new Set<string>();
+    private thereSince = 0;
     private readonly waiting = new Set<string>();
     private running = false;
 
@@ -214,7 +218,7 @@ export class HubCuts {
         }
         if (e) {
             e.at = this.now();
-            if (!('sha256' in e) || !existsSync(join(this.dir, e.sha256))) {
+            if (!('sha256' in e) || !this.isThere(e.sha256)) {
                 return null;
             }
             if (undefined === e.bytes) {
@@ -231,6 +235,23 @@ export class HubCuts {
             void this.next();
         }
         return null;
+    }
+
+    //  whether a copy is on the disk, looked for again after a minute
+    private isThere(sha256: string): boolean {
+        const now = this.now();
+        if (now - this.thereSince >= 60_000 || now < this.thereSince) {
+            this.there.clear();
+            this.thereSince = now;
+        }
+        if (this.there.has(sha256)) {
+            return true;
+        }
+        const is = existsSync(join(this.dir, sha256));
+        if (is) {
+            this.there.add(sha256);
+        }
+        return is;
     }
 
     //  A copy made before copies were packed: packed now
@@ -369,6 +390,7 @@ export class HubCuts {
         for (const f of kept) {
             if (/^[0-9a-f]{64}(\.gz)?$/.test(f) && !named.has(f.slice(0, 64))) {
                 rmSync(join(this.dir, f), { force: true });
+                this.there.delete(f);
             }
         }
     }

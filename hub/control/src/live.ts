@@ -63,6 +63,7 @@ export const LivePath = '/space/live';
 export const LiveVersion = 1;
 const TickMs = 2_000;
 const PokeMs = 100;
+const SlowStateMs = 150;
 //  a viewer this far behind is dropped; reconnecting starts afresh
 const MaxBacklog = 1024 * 1024;
 const MaxViewers = 1000;
@@ -1252,6 +1253,8 @@ export class Live {
         return did ? this.sources.presence.moderation.muted(did) : new Set();
     }
 
+    private slowSaid = -Infinity;
+
     tick(): void {
         for (const v of [...this.viewers]) {
             if (!v.allowed()) {
@@ -1264,7 +1267,15 @@ export class Live {
             return;
         }
         const before = this.state;
+        const began = performance.now();
         const next = this.busy(before, buildState(this.sources, this.visits()));
+        //  every step anyone takes waits for this: said, once in ten
+        //  minutes at most, when it's slow enough to be felt
+        const took = performance.now() - began;
+        if (took > SlowStateMs && this.now() - this.slowSaid > 600_000) {
+            this.slowSaid = this.now();
+            this.log(`live: the world took ${Math.round(took)} ms to work out (${next.entities.length} things): moving will lag`);
+        }
         const shared = diffState(before, next);
         this.state = next;
         const seq = this.seq + 1;

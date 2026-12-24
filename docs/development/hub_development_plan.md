@@ -1181,6 +1181,17 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | What works now | Most of the hub's pages already do without scripts; the map, chat, places' controls and listening pages don't |
 | The hard part | Signing in: the AT account's own sign-in page may need scripts, which the hub can't change. To try first. If it does, a one-time code made on another device and typed here, or looking round without speaking where a hub lets visitors in |
 
+### H53. Moving at once, however far the hub
+
+| | |
+|---|---|
+| Implements | The owner's report (2026-12-24): seconds between a key and moving, and running sideways after a turn; and their question, how others deal with it |
+| What was wrong | Every change of way had the hub work the whole world out again before anyone saw it, 250 to 340 ms on the public hub: each thing's sentence read every thing in its place from the database again (so the cost grew with the square of a place's things, and the Old Street added a big one), and each look's light copies were looked for on the disk (twice as many since the Medium copies). Turning asks for up to ten a second, so they queued |
+| Fixed | Each place read once a round (`Building.featuresOnce`), copies looked for once a minute (`HubCuts.isThere`): 744 ms to 45 over the same walk on the test hub. A round over 150 ms is logged |
+| How others do it | Games keep the server in charge, and hide the wait: **one's own moves are drawn at once** and put right when the server's word comes, each move numbered so the page knows which the answer covers (client-side prediction and reconciliation: Gambetta's "Fast-Paced Multiplayer", Valve's Source engine); **others** are drawn a little behind and smoothed; only **what changed** is sent (Source's delta snapshots); and each person gets only **what's near them** (areas of interest; Second Life's regions) |
+| What we have | The hub in charge; only changes sent; others smooth, since a walk is a line and a speed every view works out alike, not a stream of positions |
+| To build, in order | 1. **One's own moves at once**: the page works out the walk as the hub will (the same formula; walls and partitions too), numbers it, and eases to the hub's answer where they differ. Then neither a slow hub nor a long line is felt. 2. **A step changes only its walker**: the hub brings up to date that one person, not the world; the whole round stays every two seconds and for edits. 3. **Only what's near**: each viewer sent their place, those seen through its gates, and the map's outline of the rest, once there are enough people or places to matter |
+
 ### H24. Compute (later)
 
 | | |

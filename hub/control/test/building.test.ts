@@ -161,6 +161,31 @@ describe('building in text (step 3a)', () => {
         assert.match(await building.say(Ana, '/move armchair to the moon'), /nothing here called "the moon"/);
     });
 
+    it('reads the world as few times for many things as for one: it is worked out at every step anyone takes', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        const reads = () => {
+            const was = store.instances.bind(store);
+            let n = 0;
+            store.instances = (place?: string) => (n++, was(place));
+            const seen = building.entities();
+            store.instances = was;
+            return { n, seen };
+        };
+        await building.say(Ana, '/make seat "armchair" by the east wall');
+        const one = reads();
+        for (let i = 0; i < 12; i++) {
+            await building.say(Ana, `/make seat "stool ${i}"`);
+        }
+        const many = reads();
+        assert.equal(many.seen.length, 13);
+        assert.equal(many.n, one.n);
+        //  and what changed since is there the next time
+        await building.say(Ana, '/rename armchair "throne"');
+        assert.ok(reads().seen.some(e => 'throne' === e.title));
+    });
+
     it('digs a place with the way back, resizes, and the world has it at once', async () => {
         const { building, world, store } = made();
         world.enter(Ana);

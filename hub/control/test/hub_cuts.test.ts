@@ -312,6 +312,21 @@ test("copies of models no longer served are let go once unwanted for a week", as
     }
 });
 
+test("a copy gone from the disk is noticed within a minute, not looked for with every look", async () => {
+    const s = setup();
+    try {
+        s.cuts.low(Source, 'object', () => Body);
+        await s.cuts.idle();
+        const { sha256 } = s.cuts.low(Source, 'object', () => Body)!;
+        rmSync(join(s.dir, sha256));
+        assert.ok(s.cuts.low(Source, 'object', () => Body), 'not looked for again yet');
+        s.clock.now += 60_000;
+        assert.equal(s.cuts.low(Source, 'object', () => Body), null);
+    } finally {
+        s.done();
+    }
+});
+
 test('one for Medium too, after the light ones; none for a person; each kept packed as well, and let go with it', async () => {
     const s = setup();
     try {

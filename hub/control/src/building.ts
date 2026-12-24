@@ -1499,8 +1499,21 @@ export class Building {
         return this.deps.store;
     }
 
-    //  The things builders made, as the live model shows them
+    //  The things builders made, as the live model shows them. Worked out
+    //  whenever anyone moves, so what each place has is read once for them
+    //  all, not again for each thing's sentence
     entities(lang = 'en'): BuiltEntity[] {
+        this.featuresOnce = new Map();
+        try {
+            return this.entitiesNow(lang);
+        } finally {
+            this.featuresOnce = null;
+        }
+    }
+
+    private featuresOnce: Map<Place, Feature[]> | null = null;
+
+    private entitiesNow(lang: string): BuiltEntity[] {
         const out: BuiltEntity[] = [];
         const loose = new Map(this.loose.all().map(l => [l.id, l]));
         for (const i of this.store.instances()) {
@@ -4473,6 +4486,7 @@ export class Building {
             }
             const prev = this.sp;
             this.sp = new DraftSpace(this.store, d);
+            this.featuresOnce = new Map(); //  as entities()
             try {
                 const place = this.draftPlace(real);
                 const shapes = new Map<string, Place | null>();
@@ -4513,6 +4527,7 @@ export class Building {
                     ...added,
                 ];
             } finally {
+                this.featuresOnce = null;
                 this.sp = prev;
             }
         }
@@ -6074,6 +6089,16 @@ export class Building {
     //  ---- places
 
     featuresIn(place: Place): Feature[] {
+        const had = this.featuresOnce?.get(place);
+        if (had) {
+            return had;
+        }
+        const found = this.featuresNow(place);
+        this.featuresOnce?.set(place, found);
+        return found;
+    }
+
+    private featuresNow(place: Place): Feature[] {
         const layout = this.layoutFor(place);
         const things = this.thingsIn(place.id).map(i => ({ id: i.id, title: String(i.data.title ?? ''), at: i.data.at as Point }));
         return featuresOf(place.size, layout?.spots ?? {}, place.features ?? {}, things);
