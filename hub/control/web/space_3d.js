@@ -2043,6 +2043,19 @@ class View3D {
                 }
                 m.group.add(deck);
             }
+            //  their size is taken when what they're drawn as changes, and
+            //  now and then as they sit or crouch: measuring everyone each
+            //  time anyone moves cost more than all else done here
+            let drawnAs = 0;
+            m.group.traverse(o => {
+                drawnAs += o.isMesh ? o.id : 0;
+            });
+            const now = performance.now();
+            if (deck.userData.drawnAs === drawnAs && now < deck.userData.measureAt) {
+                continue;
+            }
+            deck.userData.drawnAs = drawnAs;
+            deck.userData.measureAt = now + 1000 + Math.random() * 500;
             if (deck.userData.hip) {
                 //  placed each frame, with their hips (bobDecks), just
                 //  outside them: half as wide as they're drawn, in their

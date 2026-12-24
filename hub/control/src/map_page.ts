@@ -960,9 +960,8 @@ ${RoomSoundJs}
                 ((message.put || {})[k] || []).forEach(function (x) { state[k].set(x.id, x); });
                 ((message.remove || {})[k] || []).forEach(function (id) { state[k].delete(id); });
             });
-            //  the thing selected as it is now (made, turned, renamed), unless
-            //  one is typing in its panel
-            if (selected && !buildPanel.contains(document.activeElement)) { fillPanel(); }
+            //  the thing selected as it is now (made, turned, renamed)
+            panelStale = true;
         } else if (/\.notice$/.test(message.$type) && 'string' === typeof message.text) {
             //  the hub's answer to this viewer alone ("There's no exit…")
             setStatus(clip(message.text, 200));
@@ -976,7 +975,7 @@ ${RoomSoundJs}
             return;
         }
         if (ownWalk) { ownWalk.heard(standing(), hubNow()); }
-        draw();
+        if (fresh) { draw(); } else { drawSoon(); }
         //  after a dropped line: a key let go of meanwhile was never told,
         //  nor one pressed. (Standing still before and now: nothing to say)
         if (fresh) {
@@ -1262,7 +1261,48 @@ ${RoomSoundJs}
         var held = heldFocus();
         try { fn(); } finally { giveFocusBack(held); }
     }
-    function draw() { keepingFocus(drawAll); }
+    function draw() {
+        clearTimeout(drawLater);
+        drawLater = 0;
+        drawnAt = performance.now();
+        keepingFocus(drawAll);
+    }
+    //  What the hub says is drawn a frame later, all that came by then at
+    //  once: with people walking about, it says something every few
+    //  milliseconds. The 3D view hears each frame; the flat map, the lists
+    //  and the panels, only so often (|DrawMs|, and less beside a view,
+    //  where nobody watches the map for how one walks). A page nobody
+    //  looks at has no frames, so a timer stands in (the lists and the
+    //  sounds go on)
+    var DrawMs = 50, BesideMs = 150, NoFrameMs = 250;
+    var soonFrame = 0, soonTimer = 0, drawLater = 0, drawnAt = 0, panelStale = false;
+    function drawSoon() {
+        if (soonFrame) { return; }
+        soonFrame = requestAnimationFrame(soonCome);
+        soonTimer = setTimeout(soonCome, NoFrameMs);
+    }
+    function soonCome() {
+        cancelAnimationFrame(soonFrame);
+        clearTimeout(soonTimer);
+        soonFrame = 0;
+        if (!state) { return; }
+        var wait = drawnAt + (threeD || viewing ? BesideMs : DrawMs) - performance.now();
+        if (wait <= 0) { return drawHeard(); }
+        tellViews();
+        if (!drawLater) { drawLater = setTimeout(drawHeard, wait); }
+    }
+    function drawHeard() {
+        drawLater = 0;
+        if (!state) { return; }
+        //  (its panel, unless one is typing in it)
+        if (panelStale && selected && !buildPanel.contains(document.activeElement)) { fillPanel(); }
+        panelStale = false;
+        draw();
+    }
+    //  the views on the page (3D, or one someone made) told of the change
+    function tellViews() {
+        drawn.forEach(function (fn) { try { fn(); } catch (err) { /* the view's own */ } });
+    }
     //  the map's labels as the mode says (all of them while building)
     function syncMapLabels() {
         svg.setAttribute('data-labels', building && building.on ? 'all' : labelsMode);
@@ -1610,7 +1650,7 @@ ${RoomSoundJs}
         if (zone) { drawNear(zone, at, here); }
         drawList(p);
         showBy();
-        drawn.forEach(function (fn) { try { fn(); } catch (err) { /* the 3D view's own */ } });
+        tellViews();
         showSwitch();
         updateObject();
         placeNodeMark();
@@ -3422,14 +3462,20 @@ ${RoomSoundJs}
         //  while something walks, drawn again each frame
         if (moving) { walkOn(); }
     }
+    //  (not while the map is hidden, and beside a view only so often: all
+    //  of its marks are made again each time)
     function walkOn() {
-        if (frame) { return; }
-        frame = requestAnimationFrame(function () {
+        if (frame || !mapSeen()) { return; }
+        var next = function () {
             frame = 0;
-            var z = shownZone();
-            if (z && z.layout && nearLayer && nearLayer.parentNode) { drawPlaced(z); }
-        });
+            var z = state && shownZone();
+            if (z && z.layout && nearLayer && nearLayer.parentNode && mapSeen()) { drawPlaced(z); }
+        };
+        frame = threeD || viewing ? setTimeout(next, BesideMs) : requestAnimationFrame(next);
     }
+    //  whether the flat map is on show: always, but beside a view only in
+    //  the text panel, where one wants it (placeMap)
+    function mapSeen() { return !(threeD || viewing) || (layout.map && layout.text); }
     //  People who stand near something: by it, a name beside each
     function drawNear(zone, at, here) {
         if (zone.layout) { return drawPlaced(zone); }
