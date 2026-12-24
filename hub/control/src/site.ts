@@ -50,14 +50,12 @@
 //  POST /bbs/remove
 //  POST /signout
 
-import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
 import { SweepMs, type Voice } from './voice.ts';
-import { checkVoiceFile, isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
+import { isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type SpeechVoice, type VoiceWords } from './voice_words.ts';
-import { ChatScript, ChatScriptPath, VgaFontPath } from './chat_page.ts';
 import { libraryFiles, NodeTerminals, type TerminalView } from './node_terminals.ts';
 import { Live, LivePath, linksOf, MaxSpoken, type Entity, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf } from './strings.ts';
@@ -68,35 +66,19 @@ import { boardActedThrough } from './through_board.ts';
 import { Building, playsOf } from './building.ts';
 import { Drafts } from './drafts.ts';
 export type LivePicture = PersonEntity['picture'];
-import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
-import { pgnOf } from './chess_game.ts';
-import { controlsBody, ControlsPath, ControlsScript, ControlsScriptPath } from './controls_page.ts';
-import { listenBody, ListenPath, ListenScript, ListenScriptPath, NearPath } from './listen_page.ts';
-import { MapScript, MapScriptPath } from './map_page.ts';
-import { describeSubject, isPersonId, Moderation, parseSubject, withActor } from './moderation.ts';
-import {
-    AdminActPath, AdminAgainPath, AdminViews, CarriedFields, confirmBody, needsConfirm, pathOf, staleBody,
-    viewOf as adminViewOf, type AdminAct, type AdminWhat,
-} from './admin_page.ts';
-import { Access, askName, roomBoardOf, isBoardAsk, offeredAsks, takesMudClients } from './access.ts';
-import { MudKeys, MudPagePath } from './mud_keys.ts';
-import { WhoScript, WhoScriptPath } from './moderation_page.ts';
-import { EveryonePath, everyoneBody, PlacesPath, placesBody as yourPlacesBody, PlacesScript, PlacesScriptPath } from './places_page.ts';
-import { MapPagePath, SpaceScript, SpaceScriptPath } from './space_page.ts';
+import { type LiveObjects } from './live_objects.ts';
+import { Access, takesMudClients } from './access.ts';
+import { MudKeys } from './mud_keys.ts';
 import { screensByZone, stationsByZone, type RoomScreen, type RoomStation } from './stations.ts';
 import { NodeScreens } from './node_screens.ts';
 import { bytesWords, NodeStats } from './node_stats.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { AbuseReports } from './abuse.ts';
-import { artJson, ArtJsonPath, artPageBody, ArtPath, modelPageBody } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
-import { DrawingModels, modelPagePolicy, viewerFile, ViewerStyle, VoiceWorkers } from './model_files.ts';
-import { LookPreviews, PreviewFilePath, PreviewPath } from './look_preview.ts';
-import { gridText, parseAnsi } from './ansi.ts';
-import { AtkinsonPaths, ThemeChoicePath, OldThemeChoicePath, PageThemes } from './page_themes.ts';
-import { MaxThemeName, Themes, themeFromForm, valuesOf } from './themes.ts';
-import { BoardThemePath, ThemeDeletePath, themeEditor, ThemePath, ThemeScriptPath } from './theme_page.ts';
+import { LookPreviews, PreviewPath } from './look_preview.ts';
+import { ThemeChoicePath, OldThemeChoicePath } from './page_themes.ts';
+import { Themes } from './themes.ts';
 import type { AssetLibrary } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import type { Orbits } from './orbits.ts';
@@ -105,30 +87,26 @@ import { type MemberAssets } from './member_assets.ts';
 import { type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
 import { modelBytes } from './levels.ts';
-import type { HubLooks, LibraryCredit, WorldLooks } from './looks.ts';
-import { DeckPath } from './deck_page.ts';
-import { arrangeByGalleries, galleryNameOrder, keptFromGallery } from './gallery_pages.ts';
-import { filesSource, readGallery } from './gallery.ts';
+import type { HubLooks, WorldLooks } from './looks.ts';
+import { galleryNameOrder } from './gallery_pages.ts';
 import type { HubGalleries, KeptGallery } from './library_import.ts';
-import { ModelsChooser, ModelsPath, folderHeadings, modelChoices } from './models_page.ts';
-import { LookPath } from './look_page.ts';
 import { libraryOf } from './looks.ts';
 import { plain } from './input.ts';
 import { type ModelCheck } from './model_check.ts';
 import type { BoardArt } from './board_art.ts';
 import type { NodeFiles } from './node_files.ts';
-import { esc, page } from './html.ts';
-import { MudPort, type Bbs, type Registry } from './registry.ts';
+import { page } from './html.ts';
+import { type Bbs, type Registry } from './registry.ts';
 import type { AtClient } from './atproto.ts';
 import { Directory } from './directory.ts';
-import { lookOptionsOf, MaxLookHeight, MinLookHeight, Profiles } from './profiles.ts';
+import { Profiles } from './profiles.ts';
 import { PlaceSound } from './place_sound.ts';
 import { BuildBans, EntryBans, entryBanText, PlaceBans, SoundBans } from './sound_bans.ts';
 import { AdminPowers, defaultHubWide, powersOf, type HubPowers } from './hub_powers.ts';
 import { HouseRules } from './house_rules.ts';
 import { YourData } from './your_data.ts';
 import { Presence, type DoorAccess } from './presence.ts';
-import { isDid, labelForHost } from './rules.ts';
+import { labelForHost } from './rules.ts';
 import { World, type Place } from './world.ts';
 import type { Point } from './space.ts';
 import { entrancePlace } from './mud_leaf.ts';
@@ -140,26 +118,18 @@ import { dirname as dirOf, join as joinPath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DefaultViewLimits, ViewPackages, ViewPath, ViewProtocol, viewFileHeaders, type ViewPackage } from './view_packages.ts';
 import { SpaceNowFile, SpaceNowWriter } from './space_now.ts';
-import { HubAccountMetadataPath, HubAccountWebCallbackPath, type HubAccountInfo } from './hub_account.ts';
-import {
-    CallbackPath,
-    ClientMetadataPath,
-    JwksPath,
-    SessionDays,
-    type Identity,
-    type WebSession,
-} from './signin.ts';
-import { newToken } from './tokens.ts';
-import { PortalRe, SignOn, SignOnPath, SignOnScript, SignOnScriptPath } from './signon.ts';
-import { MudPlayPath, mudClientConfig, mudPlayPath, mudPolicy, WebTermPath, type WebTerm } from './webterm.ts';
+import { type HubAccountInfo } from './hub_account.ts';
+import { type Identity, type WebSession } from './signin.ts';
+import { SignOn, SignOnPath, SignOnScript, SignOnScriptPath } from './signon.ts';
+import { type WebTerm } from './webterm.ts';
 import { MaxPaste, MudBridge } from './mud_bridge.ts';
 import { acceptWebSocket, isUpgrade } from './websocket.ts';
 import { Limiter } from './limiter.ts';
 import type { SiteContext } from './site_context.ts';
+import { NotMine, type Visit } from './site_visit.ts';
 import {
-    AtkinsonFonts, BeganCookie, BeganSeconds, clientAddress, Cookie, cookies, countedAddress, HandleRe,
-    LeftLatelyMs, LibraryActPath, LibraryPath, LibraryUploadPath, MaxLeftLately, MaxSaidKept, readForm,
-    readRaw, SaidKeptMs, ThemeScript, VgaFont,
+    clientAddress, Cookie, cookies, LeftLatelyMs, LibraryUploadPath, MaxLeftLately, MaxSaidKept, readForm,
+    readRaw, SaidKeptMs,
 } from './site_http.ts';
 import {
     answer, BoardCalls, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, versionOf,
@@ -176,6 +146,11 @@ import { makeSignOnPages } from './site_signon.ts';
 import { makeCare } from './site_care.ts';
 import { makePlaceSound } from './site_sound.ts';
 import { makeVoice } from './site_voice.ts';
+import { makeForms } from './site_forms.ts';
+import { makeMyForms } from './site_forms_me.ts';
+import { makeBoardForms } from './site_forms_boards.ts';
+import { makeFileRoutes } from './site_files.ts';
+import { makePageRoutes } from './site_pages.ts';
 
 export interface SignInLike {
     //  |browser|: a secret this browser keeps till it is back (signin.ts)
@@ -429,7 +404,9 @@ export function createSite(deps: SiteDeps): Site {
         get now() { return now; },
         get strings() { return strings; },
         get secure() { return secure; },
+        get signinLimit() { return signinLimit; },
         get changeLimit() { return changeLimit; },
+        get themeLimit() { return themeLimit; },
         get profiles() { return profiles; },
         get themes() { return themes; },
         get voiceFiles() { return voiceFiles; },
@@ -443,6 +420,8 @@ export function createSite(deps: SiteDeps): Site {
         get heardHere() { return heardHere; },
         get houseRules() { return houseRules; },
         get stoppedAt() { return stoppedAt; },
+        get yourData() { return yourData; },
+        get yourDataLimit() { return yourDataLimit; },
         get presence() { return presence; },
         get access() { return access; },
         get mudKeys() { return mudKeys; },
@@ -456,9 +435,13 @@ export function createSite(deps: SiteDeps): Site {
         get worldStore() { return worldStore; },
         get world() { return world; },
         get buildRights() { return buildRights; },
+        get standings() { return standings; },
         get leftLately() { return leftLately; },
         get groups() { return groups; },
         get mobs() { return mobs; },
+        get stationsNow() { return stationsNow; },
+        get nodeStats() { return nodeStats; },
+        get terminalView() { return terminalView; },
         get building() { return building; },
         get inSetsNamed() { return inSetsNamed; },
         get boardPlaces() { return boardPlaces; },
@@ -466,6 +449,7 @@ export function createSite(deps: SiteDeps): Site {
         get hubPowers() { return hubPowers; },
         get mayModerate() { return mayModerate; },
         get maySilenceHub() { return maySilenceHub; },
+        get mudEntrances() { return mudEntrances; },
         get live() { return live; },
         get saidLines() { return saidLines; },
         get saidSeq() { return saidSeq; },
@@ -473,50 +457,111 @@ export function createSite(deps: SiteDeps): Site {
         get complaintLimit() { return complaintLimit; },
         get abuse() { return abuse; },
         get takesMud() { return takesMud; },
+        get adminGate() { return adminGate; },
         get adminLog() { return adminLog; },
         get boardHas() { return boardHas; },
         get adminNameOf() { return adminNameOf; },
+        get AdminDone() { return AdminDone; },
+        get adminPage() { return adminPage; },
+        get adminDo() { return adminDo; },
+        get abuseLimit() { return abuseLimit; },
+        get abuseDayLimit() { return abuseDayLimit; },
         get muteLimit() { return muteLimit; },
+        get useLimit() { return useLimit; },
         get redeemLimit() { return redeemLimit; },
+        get home() { return home; },
         get send() { return send; },
         get notFound() { return notFound; },
         get pageThemeOf() { return pageThemeOf; },
+        get themesListFor() { return themesListFor; },
         get pickable() { return pickable; },
+        get viewCookie() { return viewCookie; },
+        get viewBack() { return viewBack; },
+        get boardPieces() { return boardPieces; },
+        get boardModelGroups() { return boardModelGroups; },
+        get bbsTitle() { return bbsTitle; },
+        get objectPageFor() { return objectPageFor; },
         get redirect() { return redirect; },
+        get sessionCookie() { return sessionCookie; },
+        get keptCookie() { return keptCookie; },
+        get agreementText() { return agreementText; },
+        get landing() { return landing; },
+        get accountTooNew() { return accountTooNew; },
+        get roomRequestsPage() { return roomRequestsPage; },
+        get dashboard() { return dashboard; },
+        get registerPage() { return registerPage; },
         get pictureOf() { return pictureOf; },
+        get lookOffers() { return lookOffers; },
+        get lookPage() { return lookPage; },
+        get deckPage() { return deckPage; },
+        get profilePage() { return profilePage; },
         get blockedFrom() { return blockedFrom; },
         get spacePage() { return spacePage; },
+        get controlsHeaders() { return controlsHeaders; },
+        get meHeaders() { return meHeaders; },
+        get listenHeaders() { return listenHeaders; },
+        get spaceHeaders() { return spaceHeaders; },
         get spoke() { return spoke; },
         get xrpcReplies() { return xrpcReplies; },
+        get mayPreview() { return mayPreview; },
+        get previewPage() { return previewPage; },
+        get libraryPage() { return libraryPage; },
         get json() { return json; },
         get reply() { return reply; },
+        get signOnStart() { return signOnStart; },
+        get mudShut() { return mudShut; },
+        get mudUrl() { return mudUrl; },
+        get mudPage() { return mudPage; },
+        get nodeSection() { return nodeSection; },
         get nodeAskForm() { return nodeAskForm; },
         get saveLink() { return saveLink; },
+        get nodeCredentials() { return nodeCredentials; },
         get mudKeysSection() { return mudKeysSection; },
         get signOnHandOff() { return signOnHandOff; },
+        get sendScript() { return sendScript; },
+        get adminAct() { return adminAct; },
+        get roomReportsPage() { return roomReportsPage; },
         get panelFor() { return panelFor; },
+        get roomsOwned() { return roomsOwned; },
         get boardSysop() { return boardSysop; },
         get boardSay() { return boardSay; },
+        get roomOwnerAct() { return roomOwnerAct; },
         get moderateCommand() { return moderateCommand; },
+        get volumeFor() { return volumeFor; },
         get muteFor() { return muteFor; },
         get reportFrom() { return reportFrom; },
         get chatLabel() { return chatLabel; },
+        get chatPeople() { return chatPeople; },
         get peopleInRoom() { return peopleInRoom; },
+        get chatPage() { return chatPage; },
         get maySetSound() { return maySetSound; },
         get soundView() { return soundView; },
         get setPlaceSound() { return setPlaceSound; },
         get entryBanOf() { return entryBanOf; },
+        get elsewhereOf() { return elsewhereOf; },
         get mayBeKeptOut() { return mayBeKeptOut; },
         get soundBanOf() { return soundBanOf; },
         get softBanOf() { return softBanOf; },
         get mayLiftBan() { return mayLiftBan; },
+        get soundBanState() { return soundBanState; },
+        get placesData() { return placesData; },
+        get everyoneData() { return everyoneData; },
         get setSoundBan() { return setSoundBan; },
+        get voicePass() { return voicePass; },
+        get voiceNear() { return voiceNear; },
         get wordsFor() { return wordsFor; },
+        get voiceSaid() { return voiceSaid; },
         get setVoice() { return setVoice; },
+        get chatToken() { return chatToken; },
+        get credentials() { return credentials; },
+        get port() { return port; },
         get hubUrl() { return hubUrl; },
+        get sendTermFile() { return sendTermFile; },
         get sendTtf() { return sendTtf; },
         get sendFont() { return sendFont; },
         get footer() { return footer; },
+        get reportPage() { return reportPage; },
+        get accountDid() { return accountDid; },
     };
     const {
         send, notFound, pageThemeOf, themesListFor, pickable, viewCookie, viewBack, fromBoardPage, redirect,
@@ -554,6 +599,11 @@ export function createSite(deps: SiteDeps): Site {
         setSoundBan,
     } = makePlaceSound(site);
     const { voiceMayStay, voicePass, voiceNear, wordsFor, voiceSaid, setVoice, chatToken } = makeVoice(site);
+    const { spaceForms } = makeForms(site);
+    const { myForms } = makeMyForms(site);
+    const { boardForms } = makeBoardForms(site);
+    const { fileRoutes } = makeFileRoutes(site);
+    const { signInRoutes, spaceRoutes, myRoutes } = makePageRoutes(site);
     //  who may build where (build_rights.ts, H36 step 2)
     let buildRights: BuildRights | null = null;
     //  where people stood, kept across a restart (standings.ts)
@@ -1583,6 +1633,7 @@ export function createSite(deps: SiteDeps): Site {
             return json(res, 200, viewListing(tried));
         }
 
+        const visit: Visit = { req, res, url, path, token, who };
         if ('POST' === req.method) {
             //  forms are only accepted from the hub's own pages, but for the
             //  view menu, which BBSes' own pages on the hub show too
@@ -1594,956 +1645,19 @@ export function createSite(deps: SiteDeps): Site {
             }
             const form = await readForm(req);
 
-            //  "Continue as", on the hub's own page
-            if (path.startsWith(SignOnPath) && /^[a-z0-9-]{1,63}$/i.test(path.slice(SignOnPath.length))) {
-                return signOnStart(res, true, who, path.slice(SignOnPath.length), form.get('portal'), token);
+            if (NotMine !== (await spaceForms({ ...visit, form }))) {
+                return;
             }
-
-            if (AdminActPath === path || AdminAgainPath === path) {
-                const gate = adminGate(who);
-                const site = req.headers['sec-fetch-site'];
-                if ('hidden' === gate || (undefined !== site && 'same-origin' !== site)) {
-                    return send(res, 404, notFound(req, who ?? undefined));
-                }
-                if (AdminAgainPath === path) {
-                    signin.endSession(token);
-                    return redirect(res, '/signin', { 'Set-Cookie': sessionCookie('', 0) });
-                }
-                if ('stale' === gate) {
-                    return send(res, 403, page('Sign in again', staleBody(config.admins.freshHours), who!));
-                }
-                const what = form.get('what') as AdminWhat;
-                const act = form.get('act') as AdminAct;
-                const id = (form.get('id') ?? '').trim().slice(0, 200);
-                const view = adminViewOf(what);
-                if (needsConfirm(what, act, form) && 'yes' !== form.get('confirm')) {
-                    const reason = (form.get('reason') ?? '').slice(0, 300);
-                    const fields = Object.fromEntries(CarriedFields.map(f => [f, (form.get(f) ?? '').slice(0, 300)]));
-                    let says: string;
-                    if ('application' === what) {
-                        says = `Reject the application for ${id}? Its sysop sees it was turned down${
-                            reason ? `, with your reason: “${reason}”` : ''
-                        }, and may apply again.`;
-                    } else if ('grant' === what) {
-                        const n = Number(id);
-                        const g = Number.isInteger(n) ? access.grant(n) : null;
-                        says = g
-                            ? `Take back ${askName(g)} from ${g.bbs}? It loses it at once, and may ask for it again.`
-                            : `Take back grant #${id}?`;
-                    } else if ('room' === what) {
-                        says = `Refuse the room ${id}? Nobody but admins sees it until its system changes it.`;
-                    } else if ('ban' === what) {
-                        const systems = isDid(id) ? registry.leavesOf(id).map(b => b.name) : [];
-                        says = `Ban ${id} from the hub for good? ${
-                            systems.length
-                                ? `It removes ${systems.join(', ')} at once: their tunnels drop within a minute, and they can't be brought back. `
-                                : 'It runs no system here now. '
-                        }It can't register another${reason ? `. Your reason: “${reason}”` : ''}.`;
-                    } else if ('board' === what) {
-                        says = `Suspend ${id}? Its tunnel is cut within a minute and new ones are refused until you resume it. Its sysop sees that it's suspended${
-                            reason ? `, with your reason: “${reason}”` : ''
-                        }.`;
-                    } else {
-                        let whom = id;
-                        try {
-                            whom = describeSubject(parseSubject(id));
-                        } catch {
-                            //  said as typed; the act itself refuses it
-                        }
-                        says = `Block ${whom} from ${
-                            'room' === form.get('scope') ? 'the chat room' : 'the common space'
-                        } for good? They're told the hub's admin blocked them${
-                            reason ? `, and why: “${reason}”` : ''
-                        }. You can lift it here later.`;
-                    }
-                    return send(res, 200, page('Are you sure?', confirmBody(what, id, act, fields, says), who!));
-                }
-                try {
-                    const [done, x] = adminDo(who!, what, id, act, form);
-                    log(`admin page: ${who!.did} ${act} ${what} ${id}`);
-                    return redirect(res, `${pathOf(view)}?done=${done}&x=${encodeURIComponent(x)}`);
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return adminPage(res, who!, 400, { ok: false, text: e.message }, view);
-                    }
-                    throw e;
-                }
-            }
-
-            if ('/space/chat/token' === path) {
-                return chatToken(res, who);
-            }
-
-            //  a pass into the voice room of the place they stand in (voice.ts)
-            if ('/space/voice/pass' === path) {
-                return voicePass(res, who);
-            }
-            //  someone's sound off, or back on (§2f)
-            if ('/space/soundban' === path) {
-                return reply(res, setSoundBan(who, form));
-            }
-            //  a place's own sound, by those with the say over it (§2f)
-            if ('/space/place/sound' === path) {
-                return setPlaceSound(res, who, form);
-            }
-            //  a line said aloud, written down in the speaker's browser
-            if ('/space/voice/said' === path) {
-                return voiceSaid(res, who, form);
-            }
-            //  their choices about voice, from the chat's /voice
-            if ('/space/voice/settings' === path) {
-                if (!who) {
-                    return json(res, 401, { error: 'Sign in first.' });
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return json(res, 429, { error: 'Too many changes. Try again later.' });
-                }
-                const set = deps.voice ? setVoice(who.did, form) : null;
-                return set ? json(res, 200, set) : json(res, 400, { error: 'That was not understood.' });
-            }
-
-            //  a board's sysop decides the mobs asking into its rooms
-            //  (build_access_requests.md §3)
-            if ('/space/requests' === path) {
-                if (!who) {
-                    return redirect(res, '/signin');
-                }
-                const bbs = roomsOwned(who.did);
-                if (!bbs) {
-                    return send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
-                }
-                const done = (status: number, ok: boolean, text: string) => send(res, status, roomRequestsPage(who, bbs, { ok, text }));
-                if (!changeLimit.allow(who.did)) {
-                    return done(429, false, 'Too many changes. Try again later.');
-                }
-                const n = Number(form.get('id'));
-                const act = form.get('act');
-                const mine = (r: { area: string } | null) => !!r && roomBoardOf(r) === bbs;
-                try {
-                    return withActor(`web:${who.did}`, () => {
-                        if ('revoke' === act) {
-                            const g = Number.isInteger(n) ? access.grant(n) : null;
-                            if (!g || null === g.subject || !mine(g)) {
-                                return done(404, false, 'Not one of your rooms\' grants.');
-                            }
-                            access.revoke(n);
-                            return done(200, true, `Taken back: ${g.subject} may no longer visit.`);
-                        }
-                        const r = Number.isInteger(n) ? access.request(n) : null;
-                        if (!r || 'mob' !== r.kind || !mine(r)) {
-                            return done(404, false, 'Not a request into your rooms.');
-                        }
-                        if ('approve' === act) {
-                            access.approve(n);
-                            return done(200, true, `Let in: ${r.subject} may visit.`);
-                        }
-                        if ('decline' === act) {
-                            access.decline(n, form.get('reason') ?? '');
-                            return done(200, true, `Declined; its keeper sees it.`);
-                        }
-                        if ('invite' === act) {
-                            access.invite(n);
-                            return done(200, true, 'Its keeper may ask again now.');
-                        }
-                        return done(400, false, 'Let it visit, decline, take back or invite.');
-                    });
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return done(400, false, e.message);
-                    }
-                    throw e;
-                }
-            }
-
-            //  using a live object from its page (build_object_actions.md
-            //  §4): the same checks as from any view, then its program
-            const objectUse = /^\/objects\/([a-z0-9-]{1,63})\/([A-Za-z0-9._:~%-]{1,600})\/use$/.exec(path);
-            if (liveObjects && objectUse) {
-                let rkey = '';
-                try {
-                    rkey = decodeURIComponent(objectUse[2]!);
-                } catch {
-                    //  not found, below
-                }
-                const bbs = objectUse[1]!;
-                const object = liveObjects.deps.objects.objects().find(o => o.bbs === bbs && o.rkey === rkey);
-                if (!object) {
-                    return send(res, 404, page('Not found', '<p>No live object here.</p>'));
-                }
-                const back = liveObjectPage(object);
-                if (!who || !live) {
-                    return objectPageFor(res, 401, bbs, rkey, who, { notice: 'Sign in first.' });
-                }
-                if (!useLimit.allow(who.did)) {
-                    return objectPageFor(res, 429, bbs, rkey, who, { notice: 'Too many at once. Try again in a minute.' });
-                }
-                const action = (form.get('action') ?? '').slice(0, 24);
-                const args: Record<string, string> = {};
-                for (const [k, v] of form) {
-                    if (k.startsWith('arg.') && k.length <= 28 && '' !== v) {
-                        args[k.slice(4)] = v.slice(0, 400);
-                    }
-                }
-                const id = `object:${object.did}/${object.rkey}`;
-                const declared = liveObjects.entities().find(e => e.id === id)?.actions.find(a => a.name === action);
-                if (declared?.confirm && 'yes' !== form.get('confirmed')) {
-                    return objectPageFor(res, 200, bbs, rkey, who, { confirming: { action, args } });
-                }
-                const refused = await live.use(who.did, live.actorOf(who.did), id, action, args);
-                if (refused) {
-                    return objectPageFor(res, 409, bbs, rkey, who, { notice: refused });
-                }
-                log(`site: ${who.did} used ${object.bbs}'s ${object.title}: ${action}`);
-                return redirect(res, back);
-            }
-
-            if (ThemeChoicePath === path || OldThemeChoicePath === path) {
-                //  back to the page it came from, on this hub only
-                const to = viewBack(form.get('back') ?? '/');
-                let board: string | null = null;
-                try {
-                    board = labelForHost(new URL(to, config.site.publicUrl).host, config.domain);
-                } catch {
-                    board = null;
-                }
-                const view = themes.pageThemeFor(form.get('view'), who?.did ?? null, board);
-                if (!view) {
-                    return redirect(res, to);
-                }
-                //  kept with them too, when signed in, so it follows them
-                if (who) {
-                    themes.choose(who.did, view.id);
-                }
-                return redirect(res, to, { 'Set-Cookie': viewCookie(view.id) });
-            }
-
-            //  a typed moderation command from the chat page (H48)
-            if (moderation && world && '/space/moderate' === path) {
-                if (!who) {
-                    return json(res, 401, { error: 'Sign in first.' });
-                }
-                if (!presence?.mayJoin(who.did)) {
-                    return json(res, 403, { error: "You can't join this hub's common space." });
-                }
-                const text = form.get('text') ?? '';
-                if (text.length > 500) {
-                    return json(res, 400, { error: 'That is too long.' });
-                }
-                return reply(res, moderateCommand(who.did, form.get('command'), text));
-            }
-
-            if (moderation && world && '/space/admin' === path) {
-                if (!who) {
-                    return json(res, 401, { error: 'Sign in first.' });
-                }
-                if (!mayModerate(who.did)) {
-                    return json(res, 403, { error: "Only this hub's admins and moderators can do that." });
-                }
-                return reply(res, adminAct(who.did, form.get('person'), form.get('do'), form.get('for')));
-            }
-
-            if (moderation && boardPlaces && world && '/space/room' === path) {
-                if (!who) {
-                    return json(res, 401, { error: 'Sign in first.' });
-                }
-                if (!presence?.mayJoin(who.did)) {
-                    return json(res, 403, { error: "You can't join this hub's common space." });
-                }
-                return reply(res, roomOwnerAct(who.did, form.get('person'), form.get('do'), form.get('for')));
-            }
-
-            //  a curator's say on an upload, or its uploader withdrawing it
-            if (LibraryActPath === path && deps.hubLooks && buildRights) {
-                if (!who) {
-                    return redirect(res, '/signin');
-                }
-                const name = form.get('name') ?? '';
-                const n = Number(form.get('n'));
-                const act = form.get('act');
-                const found = deps.hubLooks.variant(name, n);
-                const curates = buildRights.curates({ did: who.did });
-                if (!found || !['review', 'withdraw'].includes(act ?? '') || ('review' === act ? !curates : !curates && found.variant.by !== who.did)) {
-                    return send(res, 403, libraryPage(who, "That isn't yours to do."), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
-                }
-                deps.hubLooks.reviewVariant(name, n, act as 'review' | 'withdraw');
-                log(`library: ${who.did} ${'review' === act ? 'reviewed' : 'withdrew'} "${name}" ${n}`);
-                building?.refreshAll();
-                return send(res, 200, libraryPage(who, `"${name}" ${n} ${'review' === act ? 'is in the library for everyone' : 'is withdrawn: kept where it was chosen, offered no more'}.`), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
-            }
-
-            if (moderation && ('/space/mute' === path || '/space/report' === path || '/space/volume' === path)) {
-                if (!who) {
-                    return json(res, 401, { error: 'Sign in first.' });
-                }
-                if (!presence?.mayJoin(who.did)) {
-                    return json(res, 403, {
-                        error: blockedFrom(who.did, 'space') ?? "You can't join this hub's common space.",
-                    });
-                }
-                if ('/space/volume' === path) {
-                    return volumeFor(res, who.did, form.get('person'), Number(form.get('volume')));
-                }
-                if ('/space/mute' === path) {
-                    const how = form.get('mute');
-                    return muteFor(res, who.did, form.get('person'), 'off' === how ? null : 'sound' === how ? 'sound' : 'all');
-                }
-                return reportFrom(res, who.did, form.get('person'), form.get('note'));
-            }
-
-            if ('/signin' === path) {
-                const handle = (form.get('handle') ?? '').trim().replace(/^@/, '');
-                //  "Sign in with Bluesky": no handle; they approve at the
-                //  sign-in server, as whoever they are signed in to there. A
-                //  handle typed wins (Enter in its box presses the first
-                //  button, which is this one)
-                if ('server' === form.get('via') && !handle && config.site.signInServer && signin.startAt) {
-                    if (agreementText() && 'yes' !== form.get('agree')) {
-                        return send(res, 400, landing('To sign in, tick the box to confirm.'));
-                    }
-                    if (!signinLimit.allow(countedAddress(req))) {
-                        return send(res, 429, landing('Too many sign-in attempts. Try again in a few minutes.'));
-                    }
-                    try {
-                        const browser = newToken();
-                        return redirect(res, await signin.startAt(config.site.signInServer, browser), { 'Set-Cookie': keptCookie(BeganCookie, browser, BeganSeconds) });
-                    } catch (e) {
-                        log(`signin start failed at ${config.site.signInServer}: ${(e as Error).message}`);
-                        return send(res, 400, landing("Couldn't start signing in. Please try again."));
-                    }
-                }
-                if (!HandleRe.test(handle) || handle.length > 253) {
-                    return send(
-                        res,
-                        400,
-                        landing('That doesn\'t look like a handle, such as "you.bsky.social".')
-                    );
-                }
-                if (agreementText() && 'yes' !== form.get('agree')) {
-                    return send(res, 400, landing('To sign in, tick the box to confirm.'));
-                }
-                if (!signinLimit.allow(countedAddress(req))) {
-                    return send(res, 429, landing('Too many sign-in attempts. Try again in a few minutes.'));
-                }
-                try {
-                    const browser = newToken();
-                    return redirect(res, await signin.start(handle, browser), { 'Set-Cookie': keptCookie(BeganCookie, browser, BeganSeconds) });
-                } catch (e) {
-                    log(`signin start failed for ${handle}: ${(e as Error).message}`);
-                    return send(
-                        res,
-                        400,
-                        landing(`Couldn't start signing in as ${handle}. Check the handle and try again.`)
-                    );
-                }
-            }
-
-            if ('/report' === path) {
-                const values = {
-                    bbs: (form.get('bbs') ?? '').trim().toLowerCase(),
-                    kind: form.get('kind') ?? '',
-                    details: form.get('details') ?? '',
-                    contact: form.get('contact') ?? '',
-                    asset: form.get('asset') ?? '',
-                };
-                const board = values.bbs ? registry.get(values.bbs) : null;
-                if (values.bbs && (!board || 'active' !== board.state)) {
-                    return send(res, 400, reportPage(who, values, 'Choose a system from the list.'));
-                }
-                //  someone signed in is counted by themselves, so that a flood
-                //  of others' reports doesn't shut them out
-                if (who ? !abuseLimit.allow(who.did) : !abuseLimit.allow(countedAddress(req)) || !abuseDayLimit.allow('hub')) {
-                    return send(
-                        res,
-                        429,
-                        reportPage(
-                            who,
-                            values,
-                            'Too many reports have come in; try again later, or write instead.'
-                        )
-                    );
-                }
-                try {
-                    const report = abuse.file({
-                        ...values,
-                        bbs: board?.name ?? null,
-                        reporter: who?.did ?? null,
-                    });
-                    log(`abuse: report ${report.id} about ${report.bbs ?? 'the hub'}`);
-                    return send(
-                        res,
-                        200,
-                        page(
-                            'Report sent',
-                            `<p>Thank you. Report ${report.id} has gone to this hub's admin.</p><p><a href="/">Back to the hub</a></p>`,
-                            who ?? undefined
-                        )
-                    );
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return send(res, 400, reportPage(who, values, e.message));
-                    }
-                    throw e;
-                }
-            }
-
-            if ('/signout' === path) {
-                signin.endSession(token);
-                chat?.sweep();
-                live?.tick();
-                return redirect(res, '/', { 'Set-Cookie': sessionCookie('', 0) });
-            }
-
             if (!who) {
                 return redirect(res, '/signin');
             }
 
-            if (presence && '/me/bbs' === path) {
-                const name = (form.get('bbs') ?? '').trim().toLowerCase();
-                const answer = form.get('answer');
-                if (
-                    ('confirmed' !== answer && 'denied' !== answer) ||
-                    !presence.memberships(who.did).some(m => m.bbs === name)
-                ) {
-                    return send(
-                        res,
-                        400,
-                        page('Not understood', '<p>That form was not understood.</p>', who)
-                    );
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles?.get(who.did) ?? profiles?.signedIn(who);
-                presence.answer(who.did, name, answer);
-                live?.poke();
-                log(`site: ${who.did} ${answer} ${name}`);
-                return redirect(res, '/me');
+            if (NotMine !== (await myForms({ ...visit, form, who }))) {
+                return;
             }
-
-            //  someone's key to a board's MUD (build_mud_clients.md)
-            if (MudPagePath === path) {
-                const name = (form.get('bbs') ?? '').trim().toLowerCase();
-                const portal = form.get('portal') ?? '';
-                const act = form.get('act');
-                if (!/^[a-z0-9-]{1,63}$/.test(name) || !PortalRe.test(portal) || ('make' !== act && 'remove' !== act)) {
-                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                if ('remove' === act) {
-                    const mine = mudKeys.mine(who.did, name, portal);
-                    if (mine) {
-                        mudKeys.remove(mine.id);
-                        log(`site: ${who.did} removed their MUD key for ${name}/${portal}`);
-                    }
-                    return redirect(res, 'me' === form.get('back') ? '/me' : mudUrl(name, portal));
-                }
-                if (mudShut(who.did, name, portal)) {
-                    return send(res, 403, mudPage(who, name, portal));
-                }
-                const { key } = mudKeys.make(who.did, name, portal);
-                log(`site: ${who.did} made a MUD key for ${name}/${portal}`);
-                return send(res, 200, mudPage(who, name, portal, key), { 'Cache-Control': 'no-store' });
+            if (NotMine !== (await boardForms({ ...visit, form, who }))) {
+                return;
             }
-
-            if (moderation && '/me/unmute' === path) {
-                const person = form.get('person');
-                if (isPersonId(person)) {
-                    moderation.unmute(who.did, person);
-                    live?.poke();
-                }
-                return redirect(res, '/me');
-            }
-
-            //  a theme of their own, saved or deleted (design pass step 5)
-            if (ThemePath === path || ThemeDeletePath === path) {
-                if (!themeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                if (ThemeDeletePath === path) {
-                    const gone = themes.remove(who.did, Number(form.get('id')));
-                    return send(res, gone ? 200 : 404, page('Themes', themesListFor(req, who, gone ? { ok: true, text: 'Deleted. Anyone who used it is back to the hub’s.' } : { ok: false, text: 'That isn’t one of your themes.' }), who));
-                }
-                const id = form.get('id') ? Number(form.get('id')) : null;
-                const got = themeFromForm(form, who.handle ? `@${who.handle}` : who.did);
-                const shared = '1' === form.get('shared');
-                const again = (problems: string[]) =>
-                    send(res, 400, page('Theme', themeEditor({ id, name: got.name, values: got.values, shared, problems }), who), controlsHeaders());
-                if (got.problems.length) {
-                    return again(got.problems);
-                }
-                const saved = themes.save(who.did, id, got.name, got.values, shared);
-                if ('string' === typeof saved) {
-                    return again([saved]);
-                }
-                return send(res, 200, page('Themes', themesListFor(req, who, { ok: true, text: `Saved “${got.name}”. Press Use to see the hub in it.` }), who));
-            }
-
-            //  the theme a board offers on its own pages, its owner's choice
-            if (BoardThemePath === path) {
-                const name = (form.get('name') ?? '').trim().toLowerCase();
-                const bbs = registry.system(name);
-                if (!bbs || bbs.sysopDid !== who.did) {
-                    return send(res, 404, dashboard(who, `You have no system called "${name}".`));
-                }
-                const raw = form.get('theme') ?? '';
-                const t = raw ? themes.get(Number(raw)) : null;
-                if (raw && (!t || !themes.mayUse(t, who.did, null))) {
-                    return send(res, 400, dashboard(who, 'That theme isn’t yours or shared.'));
-                }
-                themes.setBoardTheme(bbs.name, t ? t.id : null);
-                return redirect(res, '/bbs');
-            }
-
-            //  their controls (controls.ts), checked whole, or the defaults again
-            if (profiles && ControlsPath === path) {
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                try {
-                    profiles.setControls(who.did, 'yes' === form.get('reset') ? null : (form.get('controls') ?? ''));
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return send(res, 400, page('Controls', controlsBody(`<p class="error">${esc(e.message)}</p>`), who), controlsHeaders());
-                    }
-                    throw e;
-                }
-                return send(res, 200, page('Controls', controlsBody('<p class="ok">Saved. The map takes them when it next loads.</p>'), who), controlsHeaders());
-            }
-
-            if (profiles && deps.voice && '/me/voice' === path) {
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                if (!setVoice(who.did, form)) {
-                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
-                }
-                return redirect(res, '/me#voice');
-            }
-
-            if (profiles && '/me/signon' === path) {
-                const value = form.get('signon');
-                if ('on' !== value && 'off' !== value) {
-                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                profiles.setSignOn(who.did, 'on' === value);
-                return redirect(res, '/me');
-            }
-
-            if (profiles && '/me/picture' === path) {
-                const value = form.get('picture') ?? '';
-                const board = value.startsWith('board:') ? value.slice(6) : null;
-                if ('on' !== value && 'off' !== value && !board) {
-                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                if (board) {
-                    //  a portrait a board they confirmed offers for them
-                    const offered = deps.memberAssets?.forDid(who.did).some(c => c.bbs === board);
-                    if (!offered || 'confirmed' !== presence?.answerOf(who.did, board)) {
-                        return send(
-                            res,
-                            400,
-                            page('Not offered', `<p>${esc(board)} doesn't offer you a portrait you can use here.</p>`, who)
-                        );
-                    }
-                    profiles.setPortraitFrom(who.did, board);
-                    deps.pictures?.forget(who.did);
-                    live?.tick();
-                    return redirect(res, '/me');
-                }
-                profiles.setPicture(who.did, 'on' === value);
-                if ('off' === value) {
-                    deps.pictures?.forget(who.did);
-                }
-                live?.tick();
-                return redirect(res, '/me');
-            }
-
-            //  the deck they carry (resource_node.md §1.2)
-            if (profiles && DeckPath === path) {
-                const value = form.get('deck') ?? '';
-                const ok = 'auto' === value || 'none' === value || !!deps.worldLooks?.decks().some(d => d.name === value);
-                if (!ok) {
-                    return send(res, 400, page('Not offered', "<p>That deck isn't offered here.</p>", who));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                profiles.setDeckFrom(who.did, 'auto' === value ? null : value);
-                live?.tick();
-                return redirect(res, DeckPath);
-            }
-
-            //  how tall their look is drawn (null: as made)
-            if (profiles && '/me/height' === path) {
-                const given = (form.get('metres') ?? '').trim();
-                const metres = Number(given);
-                if ('as-made' !== given && !(Number.isFinite(metres) && metres * 100 >= MinLookHeight && metres * 100 <= MaxLookHeight)) {
-                    return send(res, 400, page('Not a height', `<p>A height here is from ${MinLookHeight / 100} to ${MaxLookHeight / 100} metres.</p><p><a href="/me">Back</a></p>`, who));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.setLookHeight(who.did, 'as-made' === given ? null : metres * 100);
-                live?.poke();
-                return redirect(res, '/me');
-            }
-            if (profiles && '/me/look' === path) {
-                const value = form.get('look') ?? '';
-                const ok =
-                    'auto' === value ||
-                    'hub' === value ||
-                    (value.startsWith('board:') && !!deps.worldLooks?.boardLook(value.slice(6), 'person') &&
-                        'confirmed' === presence?.answerOf(who.did, value.slice(6))) ||
-                    (value.startsWith('offer:') && !!deps.worldLooks?.offeredLook(value.slice(6)));
-                if (!ok) {
-                    return send(res, 400, page('Not offered', "<p>That look isn't offered to you here.</p>", who));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                //  what they chose of its options, where its page sent any:
-                //  "0,2,1", a choice for each option in order
-                const given = form.get('options');
-                const options = null === given || '' === given.trim() ? undefined : lookOptionsOf(given.split(',').map(n => Number(n.trim())));
-                if (null === options) {
-                    return send(res, 400, page('Not choices', "<p>Those aren't choices of a look's options.</p>", who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                profiles.setLookFrom(who.did, 'auto' === value ? null : value, options);
-                live?.tick();
-                return redirect(res, LookPath);
-            }
-
-            //  a resource node of one's own (build_resource_nodes.md)
-            if (profiles && path.startsWith('/me/node')) {
-                const own = registry.leavesOf(who.did).find(l => 'node' === l.kind && l.sysopDid === who.did) ?? null;
-                const fail = (status: number, text: string) =>
-                    send(
-                        res,
-                        status,
-                        '/me/node' === path ? registerPage(who, undefined, {}, text) : page('Your node', nodeSection(who, text), who)
-                    );
-                if (!config.nodes.enabled) {
-                    return fail(404, "This hub doesn't take resource nodes.");
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return fail(429, 'Too many changes. Try again later.');
-                }
-                const name = (form.get('name') ?? '').trim().toLowerCase();
-                if ('/me/node' === path) {
-                    const young = await accountTooNew(who.did, 'resource nodes');
-                    if (young) {
-                        return fail(403, young);
-                    }
-                    try {
-                        if (config.nodes.approval) {
-                            const app = registry.apply(name, who.did, null, {}, form.get('note') ?? '', 'node');
-                            new Moderation(registry.db).log('apply', app.name, `node, from ${who.did}`);
-                            log(`site: ${who.did} asked for the node ${app.name}`);
-                            return redirect(res, '/node');
-                        }
-                        const { bbs: node, token } = registry.add(name, who.did, null, {}, 'node');
-                        log(`site: ${who.did} registered the node ${node.name}`);
-                        return send(res, 200, nodeCredentials(who, node.name, token, true));
-                    } catch (e) {
-                        if (e instanceof HubError) {
-                            return fail(400, e.message);
-                        }
-                        throw e;
-                    }
-                }
-                if ('/me/node/withdraw' === path) {
-                    registry.withdraw(name, who.did);
-                    return redirect(res, '/node');
-                }
-                //  the same answer for "not yours" and "no such node"
-                if (!own || own.name !== name) {
-                    return fail(404, `You have no node called "${name}".`);
-                }
-                if ('/me/node/token' === path) {
-                    if ('active' !== own.state) {
-                        return fail(403, `${name} is suspended; ask the hub's admin.`);
-                    }
-                    const token = registry.rotateToken(name);
-                    log(`site: ${who.did} made a new token for the node ${name}`);
-                    return send(res, 200, nodeCredentials(who, name, token, false));
-                }
-                if ('/me/node/remove' === path) {
-                    registry.remove(name);
-                    log(`site: ${who.did} removed the node ${name}`);
-                    return redirect(res, '/node');
-                }
-                return fail(404, 'Nothing here.');
-            }
-
-            if (profiles && ('/me/presence' === path || '/me/forget' === path)) {
-                if ('/me/forget' === path) {
-                    profiles.remove(who.did);
-                    //  and where they stood in the world
-                    standings?.forget(who.did);
-                    world?.left.delete(who.did);
-                    //  their node goes with them (build_resource_nodes.md)
-                    for (const l of registry.leavesOf(who.did)) {
-                        if ('node' === l.kind && l.sysopDid === who.did) {
-                            registry.remove(l.name);
-                        }
-                    }
-                    for (const a of registry.applicationsFor(who.did, 'node')) {
-                        registry.withdraw(a.name, who.did);
-                    }
-                    deps.pictures?.forget(who.did);
-                    moderation?.forget(who.did);
-                    houseRules?.forget(who.did);
-                    //  the rest that is theirs to delete (H40); never bans,
-                    //  silences, keep-outs or reports
-                    yourData.forget(who.did);
-                    themes.forget(who.did);
-                    for (const k of mudKeys.list({ did: who.did })) {
-                        mudKeys.remove(k.id);
-                    }
-                    chat?.sweep();
-                    live?.tick();
-                    log(`site: ${who.did} removed their profile`);
-                    return redirect(res, '/', { 'Set-Cookie': sessionCookie('', 0) });
-                }
-                const value = form.get('presence');
-                if ('on' !== value && 'off' !== value) {
-                    return send(
-                        res,
-                        400,
-                        page('Not understood', '<p>That form was not understood.</p>', who)
-                    );
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
-                }
-                profiles.get(who.did) ?? profiles.signedIn(who);
-                profiles.setPresence(who.did, 'on' === value);
-                live?.poke();
-                return redirect(res, '/me');
-            }
-
-            if ('/bbs' === path) {
-                const values = {
-                    name: (form.get('name') ?? '').trim().toLowerCase(),
-                    webPort: form.get('webPort') ?? '',
-                    wsPort: form.get('wsPort') ?? '',
-                    bbsAccount: (form.get('bbsAccount') ?? '').trim(),
-                    note: form.get('note') ?? '',
-                    kind: 'mud' === form.get('kind') ? 'mud' : 'bbs',
-                    mudPort: form.get('mudPort') ?? '',
-                    portal: (form.get('portal') ?? '').trim().toLowerCase(),
-                };
-                if (!config.registration.open) {
-                    return send(res, 403, registerPage(who));
-                }
-                if ('yes' !== form.get('rating')) {
-                    return send(
-                        res,
-                        400,
-                        registerPage(who, "Confirm your system's rating to register it.", values)
-                    );
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, registerPage(who, 'Too many changes. Try again later.', values));
-                }
-                const tooNew = await accountTooNew(who.did);
-                if (tooNew) {
-                    return send(res, 403, registerPage(who, tooNew, values));
-                }
-                try {
-                    const mud = 'mud' === values.kind;
-                    const ports = mud
-                        ? { web: port(values.mudPort, MudPort) }
-                        : { web: port(values.webPort, 8080), ws: port(values.wsPort, 8810) };
-                    const kind = mud ? ('mud' as const) : ('bbs' as const);
-                    const portal = mud ? values.portal || null : null;
-                    const bbsDid = await accountDid(values.bbsAccount);
-                    if (config.registration.approval) {
-                        const app = registry.apply(values.name, who.did, bbsDid, ports, form.get('note') ?? '', kind, portal);
-                        new Moderation(registry.db).log('apply', app.name, `from ${who.did}${mud ? ', a MUD' : ''}`);
-                        log(`site: ${who.did} applied for ${app.name}`);
-                        return redirect(res, '/bbs');
-                    }
-                    const { bbs, token: bbsToken } = registry.add(values.name, who.did, bbsDid, ports, kind, portal);
-                    log(`site: ${who.did} registered ${bbs.name}`);
-                    return send(res, 200, credentials(who, bbs, bbsToken, true));
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return send(res, 400, registerPage(who, e.message, values));
-                    }
-                    throw e;
-                }
-            }
-
-            //  a sysop asks for something for their BBS, or withdraws that
-            //  (build_access_requests.md)
-            if ('/bbs/ask' === path || '/bbs/ask/withdraw' === path) {
-                const fail = (status: number, text: string) =>
-                    send(res, status, dashboard(who, undefined, {}, { ok: false, text }));
-                if (!changeLimit.allow(who.did)) {
-                    return fail(429, 'Too many changes. Try again later.');
-                }
-                try {
-                    if ('/bbs/ask/withdraw' === path) {
-                        const n = Number(form.get('id'));
-                        if (!Number.isInteger(n) || n < 1) {
-                            return fail(400, 'Not a request.');
-                        }
-                        const r = withActor(`web:${who.did}`, () => access.withdraw(n, who.did));
-                        log(`site: ${who.did} withdrew request #${n} for ${r.bbs}`);
-                        return redirect(res, '/bbs#access');
-                    }
-                    const name = (form.get('name') ?? '').trim().toLowerCase();
-                    const bbs = registry.get(name);
-                    //  the same answer for "not yours" and "no such BBS"
-                    if (!bbs || bbs.sysopDid !== who.did) {
-                        return fail(404, `You have no system called "${name}".`);
-                    }
-                    const what = form.get('what');
-                    if (!isBoardAsk(what)) {
-                        return fail(400, 'Ask for one of those listed.');
-                    }
-                    //  art is shown on the hub's terms (section 5a): its sysop says so
-                    if ('art' === what && 'yes' !== form.get('rights')) {
-                        return fail(400, 'To ask for its art, confirm it has the right to publish what it publishes, and lets the hub show it.');
-                    }
-                    const { request, already } = withActor(`web:${who.did}`, () =>
-                        access.ask(bbs, who.did, what, form.get('note') ?? '', w => boardHas(bbs.name, w), offeredAsks(config))
-                    );
-                    if (!already) {
-                        log(`site: ${who.did} asked for ${what} for ${bbs.name} (#${request.id})`);
-                    }
-                    return send(
-                        res,
-                        200,
-                        dashboard(who, undefined, {}, {
-                            ok: true,
-                            text: already
-                                ? `You asked for that already, on ${request.askedAt.slice(0, 10)}; it waits for the admins.`
-                                : `Asked. ${bbs.name}'s request waits for the hub's admins.`,
-                        })
-                    );
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return fail(400, e.message);
-                    }
-                    throw e;
-                }
-            }
-
-            //  a sysop asks a place to let one of their mobs visit
-            //  (build_access_requests.md §3)
-            if ('/bbs/ask-mob' === path) {
-                const answer = (status: number, ok: boolean, text: string) =>
-                    send(res, status, dashboard(who, undefined, {}, undefined, { ok, text }));
-                if (!changeLimit.allow(who.did)) {
-                    return answer(429, false, 'Too many changes. Try again later.');
-                }
-                const bbs = registry.get((form.get('bbs') ?? '').trim().toLowerCase());
-                const o = bbs && bbs.sysopDid === who.did ? mobs?.mobs().find(m => m.bbs === bbs.name && m.rkey === form.get('mob')) : null;
-                const place = world?.place(form.get('place') ?? '');
-                //  the same answer for "not yours" and "no such mob"
-                if (!bbs || !o || !mobs) {
-                    return answer(404, false, 'You have no such mob.');
-                }
-                if (!place) {
-                    return answer(404, false, 'There is no such place.');
-                }
-                try {
-                    const { request, already } = withActor(`web:${who.did}`, () =>
-                        access.askMob(bbs, o.rkey, who.did, place, form.get('note') ?? '', mobs.keptOut(place, o))
-                    );
-                    if (!already) {
-                        log(`site: ${who.did} asked for ${bbs.name}'s mob ${o.rkey} to visit ${place.id} (#${request.id})`);
-                    }
-                    const decides = place.owner ? `${place.owner}'s sysop` : "the hub's admins";
-                    return answer(
-                        200,
-                        true,
-                        already
-                            ? `You asked that already, on ${request.askedAt.slice(0, 10)}; it waits for ${decides}.`
-                            : `Asked. ${o.title}'s request waits for ${decides}.`
-                    );
-                } catch (e) {
-                    if (e instanceof HubError) {
-                        return answer(400, false, e.message);
-                    }
-                    throw e;
-                }
-            }
-
-            if ('/bbs/withdraw' === path) {
-                const name = (form.get('name') ?? '').trim().toLowerCase();
-                if (registry.withdraw(name, who.did)) {
-                    log(`site: ${who.did} withdrew the application for ${name}`);
-                }
-                return redirect(res, '/bbs');
-            }
-
-            if ('/bbs/rotate' === path || '/bbs/remove' === path || '/bbs/account' === path || '/bbs/entrance' === path) {
-                const name = (form.get('name') ?? '').trim().toLowerCase();
-                const bbs = registry.system(name);
-                //  the same answer for "not yours" and "no such BBS"
-                if (!bbs || bbs.sysopDid !== who.did) {
-                    return send(res, 404, dashboard(who, `You have no system called "${name}".`));
-                }
-                if ('active' !== bbs.state) {
-                    return send(res, 403, dashboard(who, `${name} is suspended; ask the hub's admin.`));
-                }
-                if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, dashboard(who, 'Too many changes. Try again later.'));
-                }
-                if ('/bbs/account' === path) {
-                    try {
-                        const did = await accountDid((form.get('bbsAccount') ?? '').trim());
-                        registry.setBbsDid(name, did);
-                        log(`site: ${who.did} set the account of ${name} to ${did ?? '(none)'}`);
-                        return redirect(res, '/bbs');
-                    } catch (e) {
-                        if (e instanceof HubError) {
-                            return send(res, 400, dashboard(who, e.message));
-                        }
-                        throw e;
-                    }
-                }
-                if ('/bbs/entrance' === path) {
-                    try {
-                        const e = registry.setEntrance(name, form.get('title') ?? '', form.get('description') ?? '');
-                        withActor(`web:${who.did}`, () => new Moderation(registry.db).log('mud-entrance', name, e.title));
-                        log(`site: ${who.did} set the entrance of ${name}`);
-                        mudEntrances();
-                        return redirect(res, '/bbs');
-                    } catch (e) {
-                        if (e instanceof HubError) {
-                            return send(res, 400, dashboard(who, e.message));
-                        }
-                        throw e;
-                    }
-                }
-                if ('/bbs/rotate' === path) {
-                    const fresh = registry.rotateToken(name);
-                    log(`site: ${who.did} rotated the token of ${name}`);
-                    return send(res, 200, credentials(who, bbs, fresh, false));
-                }
-                registry.remove(name);
-                log(`site: ${who.did} removed ${name}`);
-                return redirect(res, '/bbs');
-            }
-
             return send(res, 404, notFound(req));
         }
 
@@ -2573,945 +1687,18 @@ export function createSite(deps: SiteDeps): Site {
             );
         }
 
-        const fromBoards = ArtPath === path || ArtJsonPath === path ? boardPieces() : [];
-        const models = ArtPath === path ? boardModelGroups() : [];
-        if ((art || fromBoards.length || models.length) && ArtPath === path) {
-            return send(res, 200, page(art?.name ?? 'Art', artPageBody(art, fromBoards, models), who ?? undefined));
-        }
-
-        //  a chessboard's game, as a PGN file (build_object_actions.md §6.5)
-        const objectGame = /^\/objects\/([a-z0-9-]{1,63})\/([A-Za-z0-9._:~%-]{1,600})\/game\.pgn$/.exec(path);
-        if (liveObjects && objectGame) {
-            let rkey = '';
-            try {
-                rkey = decodeURIComponent(objectGame[2]!);
-            } catch {
-                //  not found, below
-            }
-            const object = liveObjects.deps.objects.objects().find(o => o.bbs === objectGame[1] && o.rkey === rkey);
-            const entity = object && liveObjects.entities().find(e => e.page === liveObjectPage(object));
-            const values = entity
-                ? 'chess' === entity.kind
-                    ? entity.values
-                    : entity.kinds.includes('chess')
-                      ? (entity.more.chess ?? {})
-                      : null
-                : null;
-            if (!object || !values || 'string' !== typeof values.history) {
-                return send(res, 404, page('Not found', '<p>No game here.</p>'));
-            }
-            const pgn = pgnOf(
-                values,
-                `${config.site.publicUrl}${liveObjectPage(object)}`,
-                entity!.updatedAt ? new Date(entity!.updatedAt) : null
-            );
-            res.writeHead(200, {
-                'Content-Type': 'application/x-chess-pgn; charset=utf-8',
-                'Content-Disposition': `attachment; filename="${object.rkey.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'game'}.pgn"`,
-                'Cache-Control': 'no-store',
-                'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
-            });
-            res.end(pgn);
+        if (NotMine !== (await fileRoutes(visit))) {
             return;
         }
-
-        //  a live object's page: what it shows, and its program and source
-        const objectPage = /^\/objects\/([a-z0-9-]{1,63})\/([A-Za-z0-9._:~%-]{1,600})$/.exec(path);
-        if (liveObjects && objectPage) {
-            let rkey = '';
-            try {
-                rkey = decodeURIComponent(objectPage[2]!);
-            } catch {
-                //  not found, below
-            }
-            return objectPageFor(res, 200, objectPage[1]!, rkey, who);
+        if (NotMine !== (await signInRoutes(visit))) {
+            return;
         }
-
-        //  a model's page: its picture, and the viewer when asked for
-        const modelPage = /^\/art\/([0-9a-f]{12})$/.exec(path);
-        if (boardModels && modelPage) {
-            const item = boardModels.byShortId(modelPage[1]!);
-            if (!item) {
-                return send(res, 404, page('Not found', '<p>No model here.</p>'));
-            }
-            return send(
-                res,
-                200,
-                page(item.name, modelPageBody(item, bbsTitle(item.bbs), 'text' === pageThemeOf(req).art), who ?? undefined),
-                { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) }
-            );
+        if (NotMine !== (await spaceRoutes(visit))) {
+            return;
         }
-
-        //  a voice file someone speaks in (voice_files.ts), for those who
-        //  hear them: by its hash, while chosen and not stopped
-        const voiceFile = deps.voice && deps.voiceWords ? /^\/voice\/file\/([0-9a-f]{64})$/.exec(path) : null;
-        if (voiceFile) {
-            const row = voiceFiles.get(voiceFile[1]!);
-            const body = !row || row.stopped
-                ? null
-                : 'node' === row.source
-                  ? await deps.nodeFiles?.openVoice(row.origin, row.sha256).catch(() => null)
-                  : (deps.boardManifests?.voiceBytes(row.sha256) ?? null);
-            if (!body || checkVoiceFile(body)) {
-                return send(res, 404, notFound(req));
-            }
-            res.writeHead(200, {
-                'Content-Type': 'application/octet-stream',
-                'Content-Length': String(body.length),
-                'Cache-Control': 'private, max-age=3600',
-                'X-Content-Type-Options': 'nosniff',
-                'Cross-Origin-Resource-Policy': 'same-origin',
-            });
-            return void res.end('HEAD' === req.method ? undefined : body);
+        if (NotMine !== (await myRoutes(visit))) {
+            return;
         }
-
-        //  the files spoken lines are written down with (voice_words.ts),
-        //  where the admin installed them: big, so from disk; each fixed by
-        //  its recorded hash, so kept a week
-        const wordsFile = deps.voice && deps.voiceWords ? /^\/voice\/((?:engine|models)\/[\w./-]+)$/.exec(path) : null;
-        if (wordsFile) {
-            const f = deps.voiceWords!.file(wordsFile[1]!);
-            if (!f) {
-                return send(res, 404, notFound(req));
-            }
-            const headers = {
-                'Cache-Control': 'public, max-age=604800',
-                ETag: f.etag,
-                'X-Content-Type-Options': 'nosniff',
-                'Cross-Origin-Resource-Policy': 'same-origin',
-            };
-            if (req.headers['if-none-match'] === f.etag) {
-                res.writeHead(304, headers);
-                return void res.end();
-            }
-            res.writeHead(200, { ...headers, 'Content-Type': f.type, 'Content-Length': String(f.size) });
-            if ('HEAD' === req.method) {
-                return void res.end();
-            }
-            const stream = createReadStream(f.path);
-            stream.on('error', () => res.destroy());
-            return void stream.pipe(res);
-        }
-
-        //  satellites' orbits (H50 step 2, orbits.ts), where the admin turned
-        //  them on: the elements the hub fetched, for each view to work out
-        //  where each satellite is
-        if (deps.orbits && live && '/space/orbits.json' === path && ('GET' === req.method || 'HEAD' === req.method)) {
-            const f = deps.orbits.file();
-            const headers = { 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' };
-            if (req.headers['if-none-match'] === f.etag) {
-                res.writeHead(304, headers);
-                return void res.end();
-            }
-            res.writeHead(200, { ...headers, 'Content-Type': 'application/json', 'Content-Length': String(f.body.length) });
-            return void res.end('HEAD' === req.method ? undefined : f.body);
-        }
-
-        //  the Earth's pictures from NASA's EPIC (H50, epic.ts), where the
-        //  admin turned them on: the list, with where each was taken from,
-        //  and each picture kept, by name
-        if (deps.epic && live && '/space/epic.json' === path && ('GET' === req.method || 'HEAD' === req.method)) {
-            const f = deps.epic.file();
-            const headers = { 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' };
-            if (req.headers['if-none-match'] === f.etag) {
-                res.writeHead(304, headers);
-                return void res.end();
-            }
-            res.writeHead(200, { ...headers, 'Content-Type': 'application/json', 'Content-Length': String(f.body.length) });
-            return void res.end('HEAD' === req.method ? undefined : f.body);
-        }
-        const epicPicture = deps.epic && live && ('GET' === req.method || 'HEAD' === req.method) ? /^\/space\/epic\/(epic_1b_\d{14})\.jpg$/.exec(path) : null;
-        if (epicPicture) {
-            const body = deps.epic!.picture(epicPicture[1]!);
-            if (!body) {
-                res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-                return void res.end('Not found');
-            }
-            //  a picture never changes once taken
-            res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': String(body.length), 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' });
-            return void res.end('HEAD' === req.method ? undefined : body);
-        }
-
-        //  the model page's scripts, and the 3D view's (build_3d_view.md):
-        //  the hub's own and its copies of three.js and satellite.js
-        if (
-            ((boardModels || deps.nodeFiles || live || deps.lookPreviews) && (path.startsWith('/web/') || path.startsWith('/vendor/three/') || path.startsWith('/vendor/satellite/'))) ||
-            //  voice's, where it's on (voice.ts)
-            (deps.voice && (path.startsWith('/voice/') || path.startsWith('/vendor/livekit/')))
-        ) {
-            const script = viewerFile(path);
-            if (!script) {
-                return send(res, 404, notFound(req));
-            }
-            const headers = {
-                'Cache-Control': 'no-cache',
-                ETag: script.etag,
-                'X-Content-Type-Options': 'nosniff',
-                'Cross-Origin-Resource-Policy': 'same-origin',
-            };
-            if (req.headers['if-none-match'] === script.etag) {
-                res.writeHead(304, headers);
-                return void res.end();
-            }
-            res.writeHead(200, {
-                ...headers,
-                'Content-Type': script.type,
-                'Content-Length': String(script.body.length),
-                //  the worker that writes down speech: its own policy, as a
-                //  page's (a worker takes the policy its script comes with):
-                //  the hub's scripts, WebAssembly, and the hub's address alone
-                ...(VoiceWorkers.includes(path) ? { 'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; connect-src 'self'` } : {}),
-            });
-            return void res.end('HEAD' === req.method ? undefined : script.body);
-        }
-
-        if ((art || fromBoards.length) && ArtJsonPath === path) {
-            return json(res, 200, artJson(art, fromBoards));
-        }
-
-        if (VgaFontPath === path && VgaFont) {
-            return sendFont(req, res);
-        }
-        //  Atkinson Hyperlegible, a theme's font (design pass step 5)
-        if ((AtkinsonPaths.regular === path || AtkinsonPaths.bold === path) && AtkinsonFonts) {
-            return sendTtf(req, res, AtkinsonPaths.regular === path ? AtkinsonFonts.regular : AtkinsonFonts.bold);
-        }
-
-        //  a file is named by its hash, so it never changes: kept for a year,
-        //  and never run as a page
-        const asset = /^\/assets\/([0-9a-f]{64})$/.exec(path);
-        //  a model and its picture: from disk, never held in memory
-        const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? (boardModels?.file(asset[1]!) ?? deps.hubLooks?.file(asset[1]!) ?? deps.worldLooks?.file(asset[1]!) ?? null) : null;
-        if (onDisk) {
-            //  the hub's own copies are kept packed too (hub_cuts.ts)
-            const zipped = 'packed' in onDisk && 'string' === typeof onDisk.packed ? onDisk.packed : null;
-            const packed = zipped && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')) ? zipped : null;
-            const from = packed ?? onDisk.path;
-            let size: number;
-            try {
-                size = statSync(from).size;
-            } catch {
-                return send(res, 404, notFound(req));
-            }
-            res.writeHead(200, {
-                'Content-Type': onDisk.type,
-                'Content-Length': String(size),
-                ...(packed ? { 'Content-Encoding': 'gzip' } : {}),
-                ...(zipped ? { Vary: 'Accept-Encoding' } : {}),
-                //  a day, not art's year: a model taken down should not
-                //  linger long in caches between the hub and people
-                'Cache-Control': 'public, max-age=86400',
-                'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
-                'Cross-Origin-Resource-Policy': 'same-site',
-            });
-            if ('HEAD' === req.method) {
-                return void res.end();
-            }
-            const stream = createReadStream(from);
-            stream.on('error', () => res.destroy());
-            return void stream.pipe(res);
-        }
-        if ((art || boardArt) && asset) {
-            const file = art?.file(asset[1]!) ?? boardArt?.file(asset[1]!) ?? null;
-            if (!file) {
-                return send(res, 404, notFound(req));
-            }
-            res.writeHead(200, {
-                'Content-Type': file.type,
-                'Content-Length': String(file.body.length),
-                'Cache-Control': 'public, max-age=31536000, immutable',
-                'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
-                //  the hub's pages, and its BBSes' pages at their addresses (name.domain,
-                //  the same site), may show it; other sites may not
-                'Cross-Origin-Resource-Policy': 'same-site',
-            });
-            return void res.end('HEAD' === req.method ? undefined : file.body);
-        }
-
-        //  a station's track (resource_node.md §1.2): /node/tracks/<node>/<sha256>,
-        //  for someone standing in a room where that node's station with it is
-        //  on offer now (anyone else gets the same 404 as for nothing there);
-        //  a part of it as asked (a listener joining partway through); with
-        //  ?download, to keep, where its station lets listeners download
-        const track = /^\/node\/tracks\/([a-z0-9][a-z0-9-]{0,39})\/([0-9a-f]{64})$/.exec(path);
-        if (deps.nodeFiles && world && track) {
-            const [, node, sha] = track as unknown as [string, string, string];
-            const here = who ? world.where.get(who.did)?.place : undefined;
-            const station = here
-                ? (stationsNow().get(`zone:${here}`) ?? []).find(s => s.node === `leaf:${node}` && s.tracks?.some(t => t.sha256 === sha))
-                : undefined;
-            const t = station?.tracks?.find(x => x.sha256 === sha);
-            const download = new URL(req.url ?? '/', 'http://x').searchParams.has('download');
-            const body = t && (!download || station!.download) ? await deps.nodeFiles.openTrack(node, sha) : null;
-            if (!body || !t) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            const headers: Record<string, string> = {
-                'Content-Type': 'audio/ogg',
-                'Accept-Ranges': 'bytes',
-                //  by its hash, so a browser keeps it: each listener fetches a track once
-                'Cache-Control': 'private, max-age=31536000, immutable',
-                'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
-                'Cross-Origin-Resource-Policy': 'same-origin',
-            };
-            if (download) {
-                const name = `${t.artist} - ${t.title}`.replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120) || 'track';
-                headers['Content-Disposition'] = `attachment; filename="track.opus"; filename*=UTF-8''${encodeURIComponent(name)}.opus`;
-            }
-            const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
-            if (range && (range[1] || range[2])) {
-                const size = body.length;
-                const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-                const end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
-                if (start >= size || start > end) {
-                    res.writeHead(416, { 'Content-Range': `bytes */${size}` });
-                    return void res.end();
-                }
-                nodeStats.record(`leaf:${node}`, `zone:${here}`, 'HEAD' === req.method ? 0 : end - start + 1);
-                res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
-                return void res.end('HEAD' === req.method ? undefined : body.subarray(start, end + 1));
-            }
-            nodeStats.record(`leaf:${node}`, `zone:${here}`, 'HEAD' === req.method ? 0 : body.length);
-            res.writeHead(200, { ...headers, 'Content-Length': String(body.length) });
-            return void res.end('HEAD' === req.method ? undefined : body);
-        }
-
-        //  a copy fetched by the node it was sent to, by the link made for it:
-        //  once, while it lasts; no sign-in, the link itself the key
-        const delivered = /^\/node\/deliver\/([A-Za-z0-9_-]{20,100})$/.exec(path);
-        if (deps.nodeFiles && delivered) {
-            const body = await deps.nodeFiles.delivered(delivered[1]!, url.searchParams.get('node'));
-            if (!body) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            res.writeHead(200, {
-                'Content-Type': 'application/octet-stream',
-                'Content-Length': String(body.length),
-                'Cache-Control': 'no-store',
-                'X-Content-Type-Options': 'nosniff',
-            });
-            return void res.end('HEAD' === req.method ? undefined : body);
-        }
-
-        //  what others' nodes share with someone signed in (resource_node.md §4):
-        //  /node/shared.json, or ?owner=<DID> for one person's nodes (their deck)
-        if (deps.nodeFiles && '/node/shared.json' === path) {
-            if (!who) {
-                return json(res, 401, { error: 'Sign in first.' });
-            }
-            const owner = new URL(req.url ?? '/', 'http://x').searchParams.get('owner') ?? undefined;
-            const files = deps.nodeFiles.sharedWith(who.did, owner && isDid(owner) ? owner : undefined).filter(f => !f.path.startsWith('@'));
-            return json(res, 200, {
-                files: files.map(f => ({
-                    node: f.node,
-                    owner: f.owner,
-                    path: f.path,
-                    sha256: f.sha256,
-                    size: f.size,
-                    form: f.form,
-                    url: 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`,
-                })),
-            });
-        }
-
-        //  a node terminal's drives for the one using it (resource_node.md
-        //  §1.2, step 1): /node/terminal.json?thing=<built id>
-        if (deps.nodeFiles && '/node/terminal.json' === path) {
-            if (!who) {
-                return json(res, 401, { error: 'Sign in first.' });
-            }
-            const v = terminalView(who.did, new URL(req.url ?? '/', 'http://x').searchParams.get('thing') ?? '');
-            return 'string' === typeof v ? json(res, 404, { error: v }) : json(res, 200, v);
-        }
-
-        //  a person's own resource node's files (build_resource_nodes.md): the
-        //  list, and each file, for those it's for alone (anyone else, signed
-        //  in or not, gets the same 404 as for a file that isn't there)
-        if (deps.nodeFiles && ('/node/files.json' === path || path.startsWith('/node/files/'))) {
-            const nodeFiles = deps.nodeFiles;
-            if ('/node/files.json' === path) {
-                if (!who) {
-                    return json(res, 401, { error: 'Sign in first.' });
-                }
-                const nodes = registry
-                    .leavesOf(who.did)
-                    .filter(l => 'node' === l.kind && l.sysopDid === who.did)
-                    .map(n => ({
-                        name: n.name,
-                        state: n.state,
-                        connected: n.connected,
-                        ...nodeFiles.listState(n.name),
-                        //  a site's picture is shown with its site, not as a file
-                        files: nodeFiles
-                            .files(n.name)
-                            .filter(f => !f.path.startsWith('@sites/'))
-                            .map(f => ({
-                                path: f.path,
-                                size: f.size,
-                                form: f.form,
-                                cached: f.cached,
-                                problem: f.problem,
-                                url: f.form && !f.problem ? `/node/files/${f.sha256}` : null,
-                            })),
-                        sites: nodeFiles.sites(n.name).map(s => ({
-                            name: s.name,
-                            kind: s.kind,
-                            url: s.url,
-                            ...(s.description ? { description: s.description } : {}),
-                            fetchedAt: s.fetchedAt,
-                            problem: s.problem,
-                            ...(s.items ? { title: s.title ?? '', items: s.items } : {}),
-                            ...(s.picture ? { picture: s.pictureUrl ?? null } : {}),
-                        })),
-                        //  its owner's accounts, and how they are (step 2b)
-                        accounts: nodeFiles.accounts(n.name),
-                    }));
-                return json(res, 200, { nodes });
-            }
-            const file = /^\/node\/files\/([0-9a-f]{64})$/.exec(path);
-            const opened = who && file ? await nodeFiles.open(who.did, file[1]!) : null;
-            if (!opened) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            //  ANSI art as plain text, for the map's panel: its characters
-            //  read as CP437, its colours left out
-            if ('ansi' === opened.form && 'text' === new URL(req.url ?? '/', 'http://x').searchParams.get('as')) {
-                opened.body = Buffer.from(gridText(parseAnsi(opened.body)), 'utf8');
-                opened.type = 'text/plain; charset=utf-8';
-            }
-            res.writeHead(200, {
-                'Content-Type': opened.type,
-                'Content-Length': String(opened.body.length),
-                'Cache-Control': 'private, no-store',
-                'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
-                'Cross-Origin-Resource-Policy': 'same-origin',
-            });
-            return void res.end('HEAD' === req.method ? undefined : opened.body);
-        }
-
-        //  a model in the hub's viewer: |about| (HTML) over it, |back| (HTML)
-        //  under it
-        const viewerPage = (name: string, about: string, url: string, size: number, back: string, cache: string) =>
-            send(
-                res,
-                200,
-                page(
-                    name,
-                    `${about}
-<style>${ViewerStyle}</style>
-<p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(size / 1024)} KB)</span></p>
-<div id="model-viewer" data-model="${esc(url)}" data-label="${esc(name)}"></div>
-<p id="model-stats" class="dim"></p>
-<p>${back}</p>
-<script type="module" src="/web/model_page.js"></script>`,
-                    who ?? undefined
-                ),
-                { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl), 'Cache-Control': cache }
-            );
-        //  a model from a person's own node, in the hub's viewer, for them
-        //  alone (build_resource_nodes.md, decision 9)
-        const nodeModel = /^\/node\/model\/([0-9a-f]{64})$/.exec(path);
-        if (deps.nodeFiles && nodeModel) {
-            const row = who ? deps.nodeFiles.mayOpen(who.did, nodeModel[1]!) : null;
-            if (!row || 'model/gltf-binary' !== row.type) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            const name = row.path.split('/').pop() ?? row.path;
-            return viewerPage(
-                name,
-                `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. Only you see it.</p>`,
-                `/node/files/${nodeModel[1]!}`,
-                row.size,
-                `<a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a>`,
-                'private, no-store'
-            );
-        }
-        //  a model in the hub's library, in its viewer (a node terminal's
-        //  library drive opens these): what it offers everyone, not blocked
-        const libModel = /^\/space\/library\/model\/([0-9a-f]{64})$/.exec(path);
-        if (deps.hubLooks && libModel) {
-            const sha = libModel[1]!;
-            const lib = deps.hubLooks.library().flatMap(l => l.variants.filter(v => 'model' === v.kind && 'reviewed' === v.status && v.sha256 === sha).map(v => ({ name: l.variants.length > 1 ? `${l.name} ${v.n}` : l.name, words: v.words, size: v.size, credit: v.credit as LibraryCredit | undefined })));
-            const off = deps.hubLooks.offered().filter(o => o.sha256 === sha).map(o => ({ name: o.title, words: 'a look people may wear', size: o.size, credit: o.credit }));
-            const found = [...lib, ...off][0];
-            if (!found || deps.lookBlocked?.(sha)) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            const credit = found.credit ? ` ${esc(found.credit.text)}${found.credit.licence ? `, ${esc(found.credit.licence)}` : ''}${found.credit.url ? ` (<a href="${esc(found.credit.url)}" rel="noopener">source</a>)` : ''}.` : '';
-            return viewerPage(found.name, `<p class="dim">From the hub's library: ${esc(found.words)}.${credit}</p>`, `/assets/${sha}`, found.size, `<a href="${LibraryPath}">The whole library</a> · <a href="/space">Back to the space</a>`, 'public, max-age=300');
-        }
-
-        //  people's Bluesky pictures, as the hub keeps them (pictures.ts); not
-        //  kept as long as art, since their owners may turn them off
-        //  and portraits boards offer for their members (member_assets.ts)
-        const picture = /^\/pictures\/([0-9a-f]{64})$/.exec(path);
-        if ((deps.pictures || deps.memberAssets) && picture) {
-            const file = deps.pictures?.file(picture[1]!) ?? deps.memberAssets?.file(picture[1]!) ?? null;
-            if (!file) {
-                return send(res, 404, notFound(req));
-            }
-            res.writeHead(200, {
-                'Content-Type': file.type,
-                'Content-Length': String(file.body.length),
-                'Cache-Control': 'public, max-age=86400',
-                'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'none'; sandbox",
-                'Cross-Origin-Resource-Policy': 'same-site',
-            });
-            return void res.end('HEAD' === req.method ? undefined : file.body);
-        }
-
-        if ('/terms' === path || '/privacy' === path) {
-            const file = '/terms' === path ? config.policy.termsFile : config.policy.privacyFile;
-            const title = '/terms' === path ? 'Terms of service' : 'Privacy notice';
-            if (!file) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            try {
-                //  read each time, so the admin can change it without a restart
-                return send(res, 200, page(title, readFileSync(file, 'utf8'), who ?? undefined));
-            } catch (e) {
-                log(`site: can't read ${title.toLowerCase()} (${file}): ${(e as Error).message}`);
-                return send(res, 503, page(title, '<p>Not available right now.</p>', who ?? undefined));
-            }
-        }
-
-        //  fetched by account hosts, to learn who is asking them to sign
-        //  someone in (an https:// address only)
-        if (ClientMetadataPath === path || JwksPath === path) {
-            let docs: { metadata: unknown; jwks: unknown } | null = null;
-            try {
-                docs = (await signin.publicDocuments?.()) ?? null;
-            } catch (e) {
-                log(`public client: ${(e as Error).message}`);
-                return json(res, 503, { error: 'Signing in is not available right now.' });
-            }
-            if (!docs) {
-                return json(res, 404, { error: 'This hub signs in as a loopback client.' });
-            }
-            return json(res, 200, ClientMetadataPath === path ? docs.metadata : docs.jwks);
-        }
-
-        //  the hub's own account (H6), a public client of its own
-        if (HubAccountMetadataPath === path) {
-            let metadata: unknown = null;
-            try {
-                metadata = (await deps.hubAccount?.publicMetadata()) ?? null;
-            } catch (e) {
-                log(`hub account client: ${(e as Error).message}`);
-                return json(res, 503, { error: 'Not available right now.' });
-            }
-            return metadata ? json(res, 200, metadata) : json(res, 404, { error: 'Not found' });
-        }
-
-        //  the admin approved connecting it ("hub-account connect"). Only a
-        //  request the command started (its state, kept in the database) can
-        //  finish here.
-        if (HubAccountWebCallbackPath === path && deps.hubAccount) {
-            try {
-                const info = await deps.hubAccount.finish(url.searchParams);
-                log(`site: the hub's account is now ${info.did}`);
-                return send(
-                    res,
-                    200,
-                    page(
-                        'Hub account connected',
-                        `<p>The hub's own account is now <strong>${esc(info.handle ? '@' + info.handle : info.did)}</strong> (<code>${esc(info.did)}</code>). You can close this page.</p>`
-                    )
-                );
-            } catch (e) {
-                log(`hub account callback failed: ${(e as Error).message}`);
-                return send(
-                    res,
-                    400,
-                    page(
-                        'Hub account not connected',
-                        "<p>Connecting the hub's account didn't complete. Run <code>hub-account connect</code> again for a new link.</p>"
-                    )
-                );
-            }
-        }
-
-        if ('/signin' === path) {
-            return who ? redirect(res, home) : send(res, 200, landing());
-        }
-
-        if (CallbackPath === path) {
-            try {
-                const identity = await signin.finish(url.searchParams, cookies(req)[BeganCookie]);
-                const session = signin.createSession(identity);
-                profiles?.signedIn(identity);
-                log(`site: signed in ${identity.did}`);
-                return redirect(res, home, {
-                    'Set-Cookie': sessionCookie(session, SessionDays * 24 * 60 * 60),
-                });
-            } catch (e) {
-                log(`signin callback failed: ${(e as Error).message}`);
-                return send(res, 400, landing("Signing in didn't complete. Please try again."));
-            }
-        }
-
-        if ('/bbs' === path) {
-            return who ? send(res, 200, dashboard(who)) : redirect(res, '/signin');
-        }
-        if ('/register' === path) {
-            return who ? send(res, 200, registerPage(who)) : redirect(res, '/signin');
-        }
-        if ('/node' === path && config.nodes.enabled) {
-            return who ? send(res, 200, page('Your node', nodeSection(who), who)) : redirect(res, '/signin');
-        }
-
-        if (chat && ChatScriptPath === path) {
-            return sendScript(req, res, ChatScript);
-        }
-
-        if (moderation && (chat || live) && WhoScriptPath === path) {
-            return sendScript(req, res, WhoScript);
-        }
-
-        if (chat && '/space/chat/people' === path) {
-            return chatPeople(res, who, url);
-        }
-
-        if (chat && '/space/chat' === path) {
-            return who ? chatPage(res, who) : redirect(res, '/signin');
-        }
-
-        //  the theme page (design pass step 5): one's themes and those shared,
-        //  or the editor for a new one or one's own; and its script
-        if (ThemeScriptPath === path && ThemeScript) {
-            return sendScript(req, res, ThemeScript);
-        }
-        if (ThemePath === path) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const by = who.handle ? `@${who.handle}` : who.did;
-            const edit = Number(url.searchParams.get('edit'));
-            if (url.searchParams.has('edit')) {
-                const t = themes.get(edit);
-                if (!t || t.owner !== who.did) {
-                    return send(res, 404, notFound(req, who));
-                }
-                return send(res, 200, page(`Change “${t.name}”`, themeEditor({ id: t.id, name: t.name, values: t.values, shared: t.shared, problems: [] }), who), controlsHeaders());
-            }
-            if (url.searchParams.has('new')) {
-                const from = themes.pageThemeFor(url.searchParams.get('from'), who.did, null) ?? pageThemeOf(req);
-                const name = PageThemes.some(v => v.id === from.id) ? `My ${from.name}` : `${from.name}, mine`;
-                return send(res, 200, page('A new theme', themeEditor({ id: null, name: name.slice(0, MaxThemeName), values: valuesOf(from, by), shared: false, problems: [] }), who), controlsHeaders());
-            }
-            return send(res, 200, page('Themes', themesListFor(req, who), who));
-        }
-
-        //  the Controls page, its script, and the controls the map reads
-        if (profiles && (ControlsPath === path || `${ControlsPath}.json` === path)) {
-            if (!who) {
-                return ControlsPath === path ? redirect(res, '/signin') : send(res, 401, '{}');
-            }
-            if (ControlsPath === path) {
-                return send(res, 200, page('Controls', controlsBody(), who), controlsHeaders());
-            }
-            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-            return void res.end(JSON.stringify(profiles.controls(who.did)));
-        }
-        //  the listening page (listen_page.ts), where the hub has voice
-        if (deps.voice && world && ListenPath === path) {
-            return who ? send(res, 200, page('Listen', listenBody(moderation ? panelFor(who) : ''), who), listenHeaders()) : redirect(res, '/signin');
-        }
-        if (deps.voice && world && ListenScriptPath === path) {
-            return sendScript(req, res, ListenScript);
-        }
-        //  Your places and Everyone (places_page.ts)
-        if (placeSound && world && moderation && PlacesPath === path) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const all = mayModerate(who.did);
-            return send(res, 200, page(all ? 'All places' : 'Your places', yourPlacesBody(all, panelFor(who)), who), listenHeaders());
-        }
-        if (placeSound && world && moderation && EveryonePath === path) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            if (!mayModerate(who.did)) {
-                return send(res, 403, page('Everyone', "<p>This page is for the hub's admins and moderators.</p>", who));
-            }
-            return send(res, 200, page('Everyone', everyoneBody(panelFor(who)), who), listenHeaders());
-        }
-        if (placeSound && world && moderation && PlacesScriptPath === path) {
-            return sendScript(req, res, PlacesScript);
-        }
-        if (placeSound && world && '/space/places.json' === path) {
-            return placesData(res, who);
-        }
-        if (placeSound && world && '/space/everyone.json' === path) {
-            return everyoneData(res, who);
-        }
-        //  what one may do about someone's sound, and the bans on them (§2f)
-        if (soundBans && '/space/soundban' === path) {
-            return soundBanState(res, who, url.searchParams.get('person'), url.searchParams.get('place'));
-        }
-        //  a place's own sound, and whether one may change it (§2f)
-        if (placeSound && world && '/space/place/sound' === path) {
-            if (!who) {
-                return json(res, 401, { error: 'Sign in first.' });
-            }
-            const place = url.searchParams.get('place') || world.where.get(who.did)?.place || '';
-            const p = world.place(place);
-            if (!p) {
-                return json(res, 404, { error: "There's no such place." });
-            }
-            return json(res, 200, { place: p.id, title: p.title, sound: soundView(placeSound.of(p.id)), may: maySetSound(who.did, p.id) });
-        }
-        //  how loud one set each person (build_voice.md §2f), for the
-        //  person card's slider
-        //  whom one muted, and how ('sound': their sound alone; 'all'), for
-        //  the person card's toggles
-        if (moderation && '/space/mutes' === path) {
-            if (!who) {
-                return json(res, 401, { error: 'Sign in first.' });
-            }
-            return json(res, 200, {
-                mutes: Object.fromEntries(moderation.mutes(who.did).map(m => [m.person, m.sound ? 'sound' : 'all'])),
-            });
-        }
-        if (moderation && deps.voice && '/space/volumes' === path) {
-            if (!who) {
-                return json(res, 401, { error: 'Sign in first.' });
-            }
-            return json(res, 200, { volumes: Object.fromEntries(moderation.volumes(who.did)) });
-        }
-        if (NearPath === path) {
-            const after = url.searchParams.get('after');
-            return voiceNear(res, who, null !== after && /^\d{1,12}$/.test(after) ? Number(after) : null);
-        }
-        if (ControlsScriptPath === path) {
-            return sendScript(req, res, ControlsScript);
-        }
-        if (live && MapScriptPath === path) {
-            return sendScript(req, res, MapScript);
-        }
-
-        if (live && chat && SpaceScriptPath === path) {
-            return sendScript(req, res, SpaceScript);
-        }
-
-        if ('/space' === path && presence) {
-            return who ? send(res, 200, spacePage(who), spaceHeaders(who)) : redirect(res, '/signin');
-        }
-
-        if (Object.hasOwn(AdminViews, path)) {
-            const gate = adminGate(who);
-            if ('hidden' === gate) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            if ('stale' === gate) {
-                return send(res, 403, page('Sign in again', staleBody(config.admins.freshHours), who!));
-            }
-            const done = AdminDone[url.searchParams.get('done') ?? ''];
-            const x = (url.searchParams.get('x') ?? '').slice(0, 80);
-            return adminPage(
-                res,
-                who!,
-                200,
-                done && /^[A-Za-z0-9 ._:-]*$/.test(x) ? { ok: true, text: `${done}: ${x}.` } : undefined,
-                AdminViews[path],
-                /^[1-9][0-9]{0,15}$/.test(url.searchParams.get('before') ?? '') ? Number(url.searchParams.get('before')) : null
-            );
-        }
-
-        if ('/space/requests' === path) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const bbs = roomsOwned(who.did);
-            return bbs
-                ? send(res, 200, roomRequestsPage(who, bbs))
-                : send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
-        }
-
-        if (LibraryPath === path) {
-            //  (its browse stage a model viewer's: the model pages' policy)
-            return who ? send(res, 200, libraryPage(who), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl), 'Cache-Control': 'private, no-store' }) : redirect(res, '/signin');
-        }
-
-        //  the preview page (look_preview.ts), and a tried file's models
-        if (PreviewPath === path && deps.lookPreviews) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            if (!mayPreview(who.did)) {
-                return send(res, 403, page('The preview', "<p>The preview is for those who build in one of the hub's places or run a board here.</p>", who));
-            }
-            return send(res, 200, previewPage(who, url), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
-        }
-        if (path.startsWith(PreviewFilePath) && deps.lookPreviews) {
-            const m = /^\/looks\/preview\/file\/([A-Za-z0-9_-]{12})\/(original|low)$/.exec(path);
-            const body = m && who ? deps.lookPreviews.file(who.did, m[1]!, m[2]!) : null;
-            if (!body) {
-                return send(res, 404, notFound(req));
-            }
-            res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Length': String(body.length), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' });
-            return void res.end('HEAD' === req.method ? undefined : body);
-        }
-
-        if ('/space/reports' === path && moderation) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const bbs = roomsOwned(who.did);
-            return bbs
-                ? send(res, 200, roomReportsPage(who, bbs))
-                : send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
-        }
-
-        if (live && MapPagePath === path) {
-            return who ? send(res, 200, spacePage(who, 'map'), spaceHeaders(who)) : redirect(res, '/signin');
-        }
-
-        //  a MUD's web terminal (build_headed_leaves.md, decision 4): enig-term
-        //  at the hub's address, connecting to the bridge beside it
-        if (path.startsWith(MudPlayPath) && deps.webterm) {
-            const m = /^\/mud\/play\/([a-z0-9-]{1,63})(\/.*)?$/.exec(path);
-            const mud = m ? registry.system(m[1]!) : null;
-            const entrance = mud && 'mud' === mud.kind && 'active' === mud.state ? registry.entrance(mud.name) : null;
-            if (!mud || !entrance) {
-                return send(res, 404, notFound(req, who ?? undefined));
-            }
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const rest = m![2] ?? '';
-            if ('' === rest) {
-                return redirect(res, `${mudPlayPath(mud.name)}${url.search}`);
-            }
-            if ('/config.json' === rest) {
-                res.writeHead(200, {
-                    'Content-Type': 'application/json',
-                    'Cache-Control': 'no-cache',
-                    'X-Content-Type-Options': 'nosniff',
-                });
-                return void res.end(mudClientConfig(config, mud.name, `${entrance.title} (${mud.name})`));
-            }
-            return sendTermFile(req, res, `${WebTermPath}${rest.slice(1)}`, mudPolicy(deps.webterm, config));
-        }
-
-        if (MudPagePath === path) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const name = (url.searchParams.get('bbs') ?? '').toLowerCase();
-            const portal = url.searchParams.get('portal') ?? '';
-            if (!/^[a-z0-9-]{1,63}$/.test(name) || !PortalRe.test(portal)) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who));
-            }
-            return send(res, 200, mudPage(who, name, portal));
-        }
-
-        //  the look they wear, to choose (look_page.ts)
-        if (LookPath === path && profiles) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const o = lookOffers(profiles.get(who.did) ?? profiles.signedIn(who));
-            if (!o) {
-                return send(res, 404, notFound(req, who));
-            }
-            return send(res, 200, page('Your look', lookPage(profiles.get(who.did)!, o), who), {
-                'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
-                'Cache-Control': 'private, no-store',
-            });
-        }
-
-        //  the models on nodes they may open, as a gallery (models_page.ts)
-        if (ModelsPath === path && deps.nodeFiles) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const models = deps.nodeFiles.models(who.did);
-            const intro = models.length
-                ? `<p>The models on your own nodes, then those others' nodes share with you: pick one to see it turn here. Each stays on its node; the hub opens it for you alone, when you pick it.</p>`
-                : `<p>No models on your nodes, or shared with you, yet. A node's models are the <code>.glb</code> files in the folders it shares; a picture beside one, of the same name, is shown for it here.</p>`;
-            //  as the nodes' own galleries lay them out (H47), where they
-            //  have them: what's in them that this person can't open isn't
-            //  shown; the rest (all, without a gallery) under their folders
-            let choices = modelChoices(models, who.did);
-            if (models.length) {
-                const kept: KeptGallery[] = [];
-                for (const g of await deps.nodeFiles.galleries(who.did)) {
-                    try {
-                        const read = readGallery(g.top, filesSource(g.top, g.files));
-                        const base = g.top.replace(/[^/]*$/, '');
-                        const own = new Map(models.filter(m => m.node === g.node).map(m => [m.path, m.sha256] as [string, string]));
-                        kept.push(keptFromGallery(read, g.node, path => own.get(`${base}${path}`) ?? null));
-                    } catch {
-                        //  a top gallery that can't be read at all: as if none
-                    }
-                }
-                choices = arrangeByGalleries(
-                    kept,
-                    null,
-                    choices,
-                    look => ('ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : null),
-                    0,
-                    rest => folderHeadings(rest, models, who.did)
-                );
-            }
-            const body = models.length ? ModelsChooser.page(intro, choices) : `${intro}\n<p><a href="/me">Back to your profile</a></p>`;
-            return send(res, 200, page('Models on nodes', body, who), {
-                'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
-                'Cache-Control': 'private, no-store',
-            });
-        }
-
-        //  the deck they carry, to choose (deck_page.ts)
-        if (DeckPath === path && profiles && deps.worldLooks && live) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            const decks = deps.worldLooks.decks();
-            if (!decks.length) {
-                return send(res, 404, notFound(req, who));
-            }
-            return send(res, 200, page('Your deck', deckPage(profiles.get(who.did) ?? profiles.signedIn(who), decks), who), {
-                'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
-                'Cache-Control': 'private, no-store',
-            });
-        }
-
-        //  what the hub holds about them, to download (H40): made on
-        //  request, served once, not kept
-        if ('/me/data' === path && profiles) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            if (!yourDataLimit.allow(who.did)) {
-                return send(res, 429, page('Not yet', '<p>You can download what the hub holds about you once an hour. <a href="/me">Your profile</a></p>', who));
-            }
-            const body = yourData.zip(who.did, profiles.get(who.did)?.handle ?? who.handle ?? null, elsewhereOf(who.did));
-            log(`site: ${who.did} downloaded what the hub holds about them`);
-            res.writeHead(200, {
-                'Content-Type': 'application/zip',
-                'Content-Disposition': `attachment; filename="${config.domain.replace(/[^a-z0-9.-]/gi, '')}-your-data.zip"`,
-                'Content-Length': body.length,
-                'Cache-Control': 'private, no-store',
-                'X-Content-Type-Options': 'nosniff',
-            });
-            return void res.end(body);
-        }
-
-        if ('/me' === path && profiles) {
-            if (!who) {
-                return redirect(res, '/signin');
-            }
-            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), pageThemeOf(req)), deps.voice ? meHeaders() : {});
-        }
-
         return send(res, 404, notFound(req));
     }
 
