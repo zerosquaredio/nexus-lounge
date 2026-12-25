@@ -38,6 +38,12 @@
             "truncated": {
               "type": "boolean"
             },
+            "uploads": {
+              "type": "array",
+              "maxLength": 20,
+              "items": { "type": "string", "maxLength": 40 },
+              "description": "The folders, by name, its owner may put files in from the hub's page (1.7): the owner's choice, made on the node."
+            },
             "files": {
               "type": "array",
               "items": {

@@ -140,6 +140,18 @@ describe('its folders', () => {
         assert.match((await whyNotFolder(join(dir, 'none'), own))!, /no folder there/);
     });
 
+    it('take files from the hub’s page only once allowed here, and not after it’s stopped', async () => {
+        const { config, post } = pagesOf();
+        assert.equal(config.folders[0]!.uploads, undefined);
+        await post('/folders/uploads', { folder: 'art', allow: 'yes' });
+        assert.equal(config.folders[0]!.uploads, true);
+        assert.equal(written().folders[0].uploads, true);
+        await post('/folders/uploads', { folder: 'art', allow: '' });
+        assert.equal(config.folders[0]!.uploads, undefined);
+        assert.equal('uploads' in written().folders[0], false);
+        await assert.rejects(post('/folders/uploads', { folder: 'other', allow: 'yes' }), /isn’t one of your node/);
+    });
+
     it('get a name of their own', () => {
         assert.equal(folderName('/x/Art', ['Art', 'Art 2']), 'Art 3');
         assert.equal(folderName('/x/..hidden', []), 'hidden');

@@ -15,7 +15,8 @@
           "name": { "type": "string", "maxLength": 200, "description": "The file's name, its last path part; made safe by the node." },
           "from": { "type": "string", "maxLength": 63, "description": "The node it came from." },
           "owner": { "type": "string", "maxLength": 2048, "description": "That node's owner's DID." },
-          "path": { "type": "string", "maxLength": 1024, "description": "Its path on that node." }
+          "path": { "type": "string", "maxLength": 1024, "description": "Its path on that node." },
+          "into": { "type": "string", "maxLength": 1024, "description": "Given for a file the node's owner put on the hub's page (1.7): the folder to keep it in, by its listed path, one of listFiles' uploads or inside one. The node takes only its own owner's (owner), of kinds the hub opens, and answers once it has kept it, or with why it didn't." }
         }
       },
       "output": {
@@ -25,7 +26,9 @@
           "required": ["accepted"],
           "properties": {
             "node": { "type": "string", "maxLength": 63 },
-            "accepted": { "type": "boolean" }
+            "accepted": { "type": "boolean" },
+            "kept": { "type": "string", "maxLength": 1024, "description": "With into: its path on the node, as listed." },
+            "why": { "type": "string", "maxLength": 300, "description": "With into, not accepted: why, for the owner." }
           }
         }
       },

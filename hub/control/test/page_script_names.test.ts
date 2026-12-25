@@ -16,6 +16,7 @@ import { ListenScript } from '../src/listen_page.ts';
 import { MapFiles, MapScript } from '../src/map_page.ts';
 import { WhoScript } from '../src/moderation_page.ts';
 import { PlacesScript } from '../src/places_page.ts';
+import { NodeUploadScript } from '../src/node_upload.ts';
 
 //  The names scripts use that nothing declares: a script stops there when
 //  it runs (a portal's window, waiting on a variable since taken out). As
@@ -79,7 +80,7 @@ describe("the pages' scripts", () => {
     }
 
     it('uses no name that nothing declares', () => {
-        assert.deepEqual(unknownNames({ map: MapScript, chat: ChatScript, listen: ListenScript, who: WhoScript, places: PlacesScript }), []);
+        assert.deepEqual(unknownNames({ map: MapScript, chat: ChatScript, listen: ListenScript, who: WhoScript, places: PlacesScript, nodeUpload: NodeUploadScript }), []);
         assert.equal(unknownNames({ broken: '(function () { var a = gone[1]; })();' }).length, 1, 'would have caught it');
     });
 

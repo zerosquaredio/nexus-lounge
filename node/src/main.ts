@@ -54,6 +54,8 @@ await look();
 let changes: ListChanges | null = null;
 let looking = false;
 let again = false;
+//  those waiting for a look that began after they asked
+const waiting: (() => void)[] = [];
 const lookAgain = () => {
     if (looking) {
         //  a change while looking: looked at once more after
@@ -69,9 +71,19 @@ const lookAgain = () => {
             if (again) {
                 again = false;
                 lookAgain();
+            } else {
+                waiting.splice(0).forEach(done => done());
             }
         });
 };
+//  the folders looked at, or ten seconds gone (new large files are still
+//  being read), whichever is first
+const looked = () =>
+    new Promise<void>(resolve => {
+        waiting.push(resolve);
+        setTimeout(resolve, 10_000).unref();
+        lookAgain();
+    });
 setInterval(lookAgain, config.rescanSeconds * 1000);
 //  the folders watched, so a change is looked at within seconds (a burst
 //  gathered into one look: changes.ts)
@@ -116,7 +128,7 @@ changes = new ListChanges(() => listedFiles(config, files, sites, dropbox));
 changes.check();
 setInterval(() => changes!.check(), 2000).unref();
 //  reached by its own line to the hub, or by a tunnel agent on a port here
-const answers = [config, files, log, sites, dropbox, screens, inbox, changes] as const;
+const answers = [config, files, log, sites, dropbox, screens, inbox, changes, looked] as const;
 let line: HubLine | null = null;
 let server: ReturnType<typeof createNodeServer> | null = null;
 if (config.direct) {

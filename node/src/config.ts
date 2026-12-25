@@ -6,7 +6,7 @@
 //      "domain": "hub.cyberspace.nexus",    the hub's domain
 //      "owner": "did:plc:...",              its owner, whom its files are for
 //      "port": 8830,                        where it listens, on 127.0.0.1
-//      "folders": [ { "name": "art", "path": "D:/Art" } ],
+//      "folders": [ { "name": "art", "path": "D:/Art", "uploads": true } ],
 //      "sites": [ { "name": "news", "url": "https://example.org/feed.xml", "kind": "feed" } ],
 //      "settingsPort": 8831,                its settings page, on loopback
 //      "dataDir": "node-data",              what it keeps of its own
@@ -15,7 +15,8 @@
 //      "compute": { "stopped": ["wall"], "everySeconds": 2 }
 //    }
 //
-//  Folders are read-only: the node only reads them. Sites (step 2a) are
+//  The node only reads its folders, but for the one its inbox is and those
+//  with "uploads", where its owner puts files from the hub's page. Sites (step 2a) are
 //  fetched by the node, https only, each a feed or a picture. A station (a
 //  radio stream: resource_node.md §1.2) is never fetched: listeners' own
 //  browsers play it straight from its source. The node offers it in the
@@ -51,6 +52,8 @@ export interface Folder {
     //  how it's shown: the first part of each file's path
     name: string;
     path: string;
+    //  its owner may put files in it from the hub's page (inbox.ts)
+    uploads?: true;
 }
 
 export interface NodeConfig {
@@ -233,14 +236,17 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
     }
     const folders: Folder[] = [];
     for (const f of rawFolders as unknown[]) {
-        const { name, path } = (f ?? {}) as Record<string, unknown>;
+        const { name, path, uploads } = (f ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || folders.some(x => x.name === name)) {
             throw new ConfigError('each folder has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
         if ('string' !== typeof path || !path) {
             throw new ConfigError(`folder ${name} needs a path`);
         }
-        folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path) });
+        if (undefined !== uploads && 'boolean' !== typeof uploads) {
+            throw new ConfigError(`folder ${name}'s uploads is true or false`);
+        }
+        folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path), ...(uploads ? { uploads } : {}) });
     }
     const sites = sitesOf(c.sites, new Set(folders.map(f => f.name)));
     const settingsPort = undefined === c.settingsPort ? DefaultSettingsPort : c.settingsPort;

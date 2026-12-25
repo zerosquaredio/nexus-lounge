@@ -27,6 +27,7 @@ import type { Inbox } from './inbox.ts';
 import type { ScreenPrograms } from './screens.ts';
 import type { Sites } from './sites.ts';
 import { MaxWaitMs, type ListChanges } from './changes.ts';
+import { FetchError } from './net.ts';
 
 //  The files as the hub reads them (listFiles), each with whom it's for:
 //  its owner, and those the rules let read its folder (sites' pictures and
@@ -56,7 +57,9 @@ export function nodeHandler(
     dropbox: Dropbox | null = null,
     screens: ScreenPrograms | null = null,
     inbox: Inbox | null = null,
-    changes: ListChanges | null = null
+    changes: ListChanges | null = null,
+    //  called once a file is kept, to have it listed before the hub is told
+    stored: (() => Promise<void>) | null = null
 ): RequestListener {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -115,6 +118,21 @@ export function nodeHandler(
                 ...(q.get('owner') ? { owner: q.get('owner')! } : {}),
                 ...(q.get('path') ? { path: q.get('path')! } : {}),
             };
+            //  put here by its owner on the hub's page (1.7), into a folder
+            //  marked for it: answered once it's kept, or why it wasn't
+            const into = q.get('into');
+            if (null !== into) {
+                void (inbox ? inbox.put(d, into) : Promise.reject(new FetchError('this node takes no files')))
+                    .then(async kept => {
+                        await stored?.();
+                        json({ node: config.name, accepted: true, kept });
+                    })
+                    .catch((e: Error) => {
+                        log(`${d.name}, put here by its owner, wasn't kept: ${e.message}`);
+                        json({ node: config.name, accepted: false, why: e instanceof FetchError ? e.message : 'it couldn\'t be written there; the node\'s log says why' });
+                    });
+                return;
+            }
             const why = inbox ? inbox.refuse(d) : 'this node has no inbox';
             if (why) {
                 res.writeHead(409, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
@@ -161,6 +179,7 @@ export function nodeHandler(
                 node: config.name,
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
+                uploads: config.folders.filter(f => f.uploads).map(f => f.name),
                 files: listedFiles(config, files, sites, dropbox),
             });
             res.writeHead(200, {
@@ -207,7 +226,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.6';
+export const NodeProtocol = 'node=1.7';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

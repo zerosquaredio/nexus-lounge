@@ -55,6 +55,9 @@ export function typeOf(name: string): string {
     return Types[extname(name).toLowerCase()] ?? 'application/octet-stream';
 }
 
+//  Whether |name| is of a kind the hub can open
+export const isKnownKind = (name: string): boolean => extname(name).toLowerCase() in Types;
+
 export function hashFile(file: string): Promise<string> {
     return new Promise((resolve, reject) => {
         const hash = createHash('sha256');

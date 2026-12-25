@@ -207,6 +207,11 @@ export interface HubConfig {
         maxPerPerson: number;
         cacheBytes: number;
         maxListed: number;
+        //  files people put on their own nodes from the hub's page
+        //  (node_upload.ts): the largest, in MB (0: none are taken), and the
+        //  most one person may send in a day
+        uploadMB: number;
+        uploadDayMB: number;
         //  whether nodes may connect by themselves, over the site's own
         //  https, with no tunnel agent (node_lines.ts): on trial
         direct: boolean;
@@ -477,7 +482,7 @@ export const Defaults: HubConfig = {
         maxConnections: 200,
         perKey: 3,
     },
-    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, direct: false, hubNode: '', audio: 'trusted', audioTrusted: [], share: 'trusted', shareTrusted: [] },
+    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, uploadMB: 64, uploadDayMB: 4096, direct: false, hubNode: '', audio: 'trusted', audioTrusted: [], share: 'trusted', shareTrusted: [] },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -1127,6 +1132,9 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         }
         if (!Number.isInteger(n.maxListed) || n.maxListed < 1 || n.maxListed > 100_000) {
             throw new HubError('config', 'nodes.maxListed is a whole number from 1 to 100000');
+        }
+        if (!Number.isInteger(n.uploadMB) || n.uploadMB < 0 || n.uploadMB > 512 || !Number.isInteger(n.uploadDayMB) || n.uploadDayMB < 0) {
+            throw new HubError('config', 'nodes.uploadMB is a whole number from 0 to 512, and nodes.uploadDayMB a whole number of MB');
         }
     }
     if (null !== config.admins.root && !isAccount(config.admins.root)) {

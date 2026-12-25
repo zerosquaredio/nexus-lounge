@@ -1,16 +1,20 @@
 //  "Your node" (/node, hub plan H55): what a node is, how to run one, and
-//  the files on one's own, as folders. HTML only, no scripts: the folder
-//  shown is in the address (?in=art/sketches), so a list of thousands is
-//  sent a page at a time.
+//  the files on one's own, as folders. HTML: the folder shown is in the
+//  address (?in=art/sketches), so a list of thousands is sent a page at a
+//  time. Its one script puts files in the folder shown (node_upload.ts),
+//  where the node takes them.
 
 import { sizeText } from './board_files.ts';
 import { esc } from './html.ts';
 import type { NodeFile } from './node_files.ts';
+import { NodeUploadPath, NodeUploadScriptPath } from './node_upload.ts';
 
 export const NodePagePath = '/node';
 //  the node's own settings page, on its owner's computer
 export const NodeSettingsUrl = 'http://localhost:8831/';
 const Guide = 'https://github.com/zerosquaredio/nexus-lounge/blob/master/node/README.md';
+//  what the node takes (its files.ts Types)
+const NodeAccepts = '.png,.jpg,.jpeg,.webp,.txt,.md,.hjson,.ans,.glb,.vrm,.opus,.ogg,.kokoro';
 //  files on a page
 export const PerPage = 100;
 
@@ -31,6 +35,8 @@ export const NodePageStyle = `
 .node-more details { border-top: 1px solid var(--line); padding: var(--s2) 0; }
 .node-more details:last-of-type { border-bottom: 1px solid var(--line); }
 .node-more summary { cursor: pointer; font-weight: 600; }
+#node-add.over { outline: 2px dashed var(--accent); outline-offset: 2px; } #node-add h3 { margin-top: 0; }
+#node-add-list { overflow-wrap: anywhere; }
 section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } section.panel > :last-child { margin-bottom: 0; }
 .node-files td { overflow-wrap: anywhere; }
 .node-files .n { white-space: nowrap; text-align: right; }
@@ -66,6 +72,8 @@ export function moreAboutNodes(how = false): string {
 <details><summary>What can the hub see?</summary>
 <p>Only the folders you list, and the files in them: their names, sizes and contents. Hidden files, shortcuts and everything else on your computer are left out. Your computer connects out to the hub, so nothing on it is opened to the internet.</p>
 <p>The hub keeps copies of files that have been opened, and of small ones, so that they still open while your computer is off. Remove a file from your folder and its copy goes too, soon after your node next connects. Remove the node and all its copies go.</p></details>
+<details><summary>Can the hub change my files?</summary>
+<p>No. You can add files to your node from this page, on any device you’re signed in on, but only to folders you’ve allowed on the node itself. Your node takes only pictures, text, models and sound that way, and never replaces or deletes a file.</p></details>
 <details><summary>Who else can see my files?</summary>
 <p>No one, to begin with: they’re shown to you alone. You can share a folder with people you name, or with anyone signed in, in the node’s own settings. The hub’s admin decides which nodes may share.</p></details>
 <details><summary>Does my computer have to stay on?</summary>
@@ -105,7 +113,8 @@ interface Shown {
 
 //  What's in |folder| ("" for the top), of |files| as the node listed them;
 //  null when nothing is under it
-export function inFolder(files: readonly NodeFile[], folder: string): Shown | null {
+//  (|empty|: folders to show though nothing is in them)
+export function inFolder(files: readonly NodeFile[], folder: string, empty: readonly string[] = []): Shown | null {
     const start = folder ? `${folder}/` : '';
     const folders = new Map<string, { name: string; files: number; size: number }>();
     const here: NodeFile[] = [];
@@ -126,12 +135,48 @@ export function inFolder(files: readonly NodeFile[], folder: string): Shown | nu
         sub.size += f.size;
         folders.set(name, sub);
     }
-    if (folder && !folders.size && !here.length) {
+    for (const name of folder ? [] : empty) {
+        if (!folders.has(name)) {
+            folders.set(name, { name, files: 0, size: 0 });
+        }
+    }
+    if (folder && !folders.size && !here.length && !empty.includes(folder)) {
         return null;
     }
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en', { numeric: true });
     const named = here.map(f => ({ name: f.path.slice(start.length), f })).sort(byName);
     return { folders: [...folders.values()].sort(byName), files: named.map(x => x.f) };
+}
+
+export interface Adds {
+    folders: readonly string[];
+    maxMB: number;
+    connected: boolean;
+}
+
+//  Adding files to |folder|, from any device its owner is signed in on
+function addFiles(folder: string, { folders, maxMB, connected }: Adds): string {
+    if (!maxMB || folder.startsWith('@')) {
+        return '';
+    }
+    if (!folders.length) {
+        return '<p class="hint">To add files from here, first allow it for a folder in your node’s own settings, on the computer it runs on.</p>';
+    }
+    if (!folder) {
+        return `<p class="hint">You can add files to ${folders.map(f => `<a href="${esc(link(f))}">${esc(f)}</a>`).join(', ')}: open the folder first.</p>`;
+    }
+    if (!folders.includes(folder.split('/')[0]!)) {
+        return '<p class="hint">Your node doesn’t take files into this folder. You can allow it in the node’s own settings, on the computer it runs on.</p>';
+    }
+    if (!connected) {
+        return '<p class="hint">You can add files here once your node is connected.</p>';
+    }
+    return `<section id="node-add" class="panel" data-to="${NodeUploadPath}" data-in="${esc(folder)}" data-max="${maxMB}"><h3>Add files to ${esc(folder)}</h3>
+<p><label for="node-add-files">Choose files, or drop them here</label><br><input id="node-add-files" type="file" multiple accept="${NodeAccepts}"></p>
+<p class="hint">Pictures, text, ANSI art, models (.glb, .vrm), Ogg sound and voices, up to ${maxMB} MB each. They go through the hub to your computer. Nothing there is ever replaced: a name that’s taken gets a number.</p>
+<ul id="node-add-list"></ul><p id="node-add-said" role="status"></p>
+<noscript><p class="warn">Adding files needs this page’s script.</p></noscript></section>
+<script src="${NodeUploadScriptPath}" defer></script>`;
 }
 
 const folderTitle = (name: string) => ('@dropbox' === name ? 'Dropbox' : name);
@@ -148,12 +193,14 @@ const link = (folder: string, page = 1) => {
 const count = (n: number) => `${n.toLocaleString('en')} file${1 === n ? '' : 's'}`;
 
 //  The files on a node, a folder at a time
-export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams): string {
+//  (|adds|: which folders its owner may add to from here, the largest file
+//  in MB, and whether the node is there to take them)
+export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams, adds: Adds = { folders: [], maxMB: 0, connected: false }): string {
     const asked = (query.get('in') ?? '').slice(0, 2000);
-    const shown = inFolder(files, asked);
+    const shown = inFolder(files, asked, adds.folders);
     const folder = shown ? asked : '';
-    const { folders, files: here } = shown ?? inFolder(files, '')!;
-    if (!folders.length && !here.length) {
+    const { folders, files: here } = shown ?? inFolder(files, '', adds.folders)!;
+    if (!folder && !folders.length && !here.length) {
         return '';
     }
     const pages = Math.max(1, Math.ceil(here.length / PerPage));
@@ -186,6 +233,7 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
     return `${shown ? '' : '<p class="warn">That folder isn’t on your node now.</p>'}
 <nav aria-label="Folder">${way}</nav>
 <table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">What it is</th><th scope="col" class="n">Size</th></tr></thead>
-<tbody>${rows}</tbody></table>
-${turn}`;
+<tbody>${rows || '<tr><td colspan="3" class="dim">Nothing in it yet.</td></tr>'}</tbody></table>
+${turn}
+${addFiles(folder, adds)}`;
 }

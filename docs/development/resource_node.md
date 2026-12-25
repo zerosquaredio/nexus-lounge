@@ -255,6 +255,9 @@ direction, 2026-12-06):
   Someone coming or going, the hub asks at once with the new list. A hub
   that names none (older) has them all run; one that stops asking for two
   minutes has them all pause.
+- **Its owner adds files from the hub's page** (2026-12-25, node 1.7; hub
+  plan H55): into folders its owner marked on the node (`uploads`), only
+  kinds the hub opens, by `receiveFile` with `into`, answered once kept.
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

@@ -272,7 +272,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
 <p><strong>${esc(node.name)}</strong>: ${state}.</p>
 ${node.lastConnectedAt ? `<section id="files"><h2>Files</h2>
 ${held}
-${nodeFilesView(listed, query)}</section>
+${nodeFilesView(listed, query, { folders: nodeFiles?.takesUploads(node.name) ?? [], maxMB: config.nodes.uploadMB, connected: node.connected && 'active' === node.state })}</section>
 ${nodeSettings()}` : ''}
 <h2>Its connection to the hub</h2>
 <p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it', 'danger')}</p>

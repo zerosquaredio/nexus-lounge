@@ -77,6 +77,7 @@ import { HubError } from './errors.ts';
 import { AbuseReports } from './abuse.ts';
 import type { BoardModels } from './board_models.ts';
 import { LookPreviews, PreviewPath } from './look_preview.ts';
+import { NodeUploadPath, NodeUploads } from './node_upload.ts';
 import { ThemeChoicePath, OldThemeChoicePath } from './page_themes.ts';
 import { Themes } from './themes.ts';
 import type { AssetLibrary } from './assets.ts';
@@ -752,6 +753,7 @@ export function createSite(deps: SiteDeps): Site {
               })
             : new Map();
     //  screens whose programs run on nodes, followed as they change
+    const nodeUploads = deps.nodeFiles ? new NodeUploads({ config, registry, files: deps.nodeFiles, log }) : null;
     const nodeScreens = deps.nodeFiles
         ? new NodeScreens({
               files: deps.nodeFiles,
@@ -1574,6 +1576,19 @@ export function createSite(deps: SiteDeps): Site {
             }
             log(`preview: ${who.did} tried a ${body.length}-byte model (${'refused' in report.original ? 'refused' : Object.keys(report.low)[0]})`);
             return json(res, 200, report);
+        }
+
+        //  a file someone puts on their own node (node_upload.ts): the file is
+        //  the body, where it goes in the address
+        if ('POST' === req.method && NodeUploadPath === path && nodeUploads) {
+            if (req.headers.origin !== config.site.publicUrl) {
+                return json(res, 403, { error: 'That came from somewhere else.' });
+            }
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const { status, body } = await nodeUploads.take(req, who.did, url.searchParams);
+            return json(res, status, body);
         }
 
         //  a builder's own look (decision 5): the file is the body

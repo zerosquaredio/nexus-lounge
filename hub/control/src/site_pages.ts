@@ -10,6 +10,7 @@ import { arrangeByGalleries, keptFromGallery } from './gallery_pages.ts';
 import { esc, page } from './html.ts';
 import { HubAccountMetadataPath, HubAccountWebCallbackPath } from './hub_account.ts';
 import type { KeptGallery } from './library_import.ts';
+import { NodeUploadScript, NodeUploadScriptPath } from './node_upload.ts';
 import { listenBody, ListenPath, ListenScript, ListenScriptPath, NearPath } from './listen_page.ts';
 import { LookPath } from './look_page.ts';
 import { PreviewFilePath, PreviewPath } from './look_preview.ts';
@@ -143,7 +144,10 @@ export function makePageRoutes(site: SiteContext) {
             return who ? send(res, 200, registerPage(who)) : redirect(res, '/signin');
         }
         if ('/node' === path && config.nodes.enabled) {
-            return send(res, 200, page('Your node', nodePage(who, new URL(req.url ?? '/', 'http://x').searchParams), who ?? undefined));
+            return send(res, 200, page('Your node', nodePage(who, new URL(req.url ?? '/', 'http://x').searchParams), who ?? undefined), controlsHeaders());
+        }
+        if (NodeUploadScriptPath === path) {
+            return sendScript(req, res, NodeUploadScript);
         }
         return NotMine;
     }

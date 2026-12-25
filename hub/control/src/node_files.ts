@@ -112,8 +112,13 @@ export class NodeFiles {
     private listSoon = new Map<string, ReturnType<typeof setTimeout>>();
     //  Copies on their way to someone's node (resource_node.md §5.5): each
     //  link made for one copy to one node, for a little while, then gone
-    private deliveries = new Map<string, { node: string; sha256: string; to: string; until: number }>();
+    private deliveries = new Map<string, { node: string; sha256: string; to: string; until: number; body?: Buffer }>();
+    //  the folders each node takes its owner's files into, as its list last
+    //  said (its owner's to choose, on the node): none until it has said
+    private uploads = new Map<string, string[]>();
     static readonly DeliverMs = 10 * 60_000;
+    //  how long a node may take to fetch and keep a file from its owner
+    static readonly UploadMs = 4 * 60_000;
 
     constructor(deps: NodeFilesDeps) {
         this.deps = deps;
@@ -195,7 +200,7 @@ export class NodeFiles {
             }
             const last = this.db.prepare('SELECT listed_at FROM node_list WHERE node = ?').get(node.name) as
                 { listed_at: string | null } | undefined;
-            if (last?.listed_at && last.listed_at > due) {
+            if (last?.listed_at && last.listed_at > due && this.uploads.has(node.name)) {
                 continue;
             }
             await this.readList(node);
@@ -225,6 +230,8 @@ export class NodeFiles {
             if (!Array.isArray(files)) {
                 return this.listProblem(node.name, 'its list has no files');
             }
+            const takes = (parsed as { uploads?: unknown }).uploads;
+            this.uploads.set(node.name, Array.isArray(takes) ? takes.filter((f): f is string => 'string' === typeof f && /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(f)).slice(0, 20) : []);
             const max = this.deps.config.nodes.maxListed;
             const rows: { path: string; sha256: string; size: number; type: string; for: string[] }[] = [];
             const seen = new Set<string>();
@@ -594,14 +601,8 @@ export class NodeFiles {
         if (!mine) {
             return { ok: false, said: 'You need a node of your own, connected, to copy into.' };
         }
-        const token = randomBytes(24).toString('base64url');
-        const at = (this.deps.now ?? (() => new Date()))().getTime();
-        for (const [k, v] of this.deliveries) {
-            if (v.until < at) {
-                this.deliveries.delete(k);
-            }
-        }
-        this.deliveries.set(token, { node: f.node, sha256: f.sha256, to: mine.name, until: at + NodeFiles.DeliverMs });
+        const token = NodeFiles.link();
+        this.deliver(token, { node: f.node, sha256: f.sha256, to: mine.name });
         const name = f.path.split('/').pop()!;
         try {
             await this.sendTo(mine.name, { token, sha256: f.sha256, size: f.size, name, from: f.node, owner: f.owner, path: f.path });
@@ -614,6 +615,47 @@ export class NodeFiles {
         return { ok: true, said: `Your node ${mine.name} is fetching ${name} into its inbox, beside a note of where it came from.` };
     }
 
+    private static link(): string {
+        return randomBytes(24).toString('base64url');
+    }
+
+    private deliver(token: string, d: { node: string; sha256: string; to: string; body?: Buffer }): void {
+        const at = (this.deps.now ?? (() => new Date()))().getTime();
+        for (const [k, v] of this.deliveries) {
+            if (v.until < at) {
+                this.deliveries.delete(k);
+            }
+        }
+        this.deliveries.set(token, { ...d, until: at + NodeFiles.DeliverMs });
+    }
+
+    //  The folders |node|'s owner may put files in from the hub's page
+    takesUploads(node: string): readonly string[] {
+        return this.uploads.get(node) ?? [];
+    }
+
+    //  |body|, which |node|'s owner put on the hub's page, sent on to the node
+    //  to keep in |into| (node 1.7): where it's kept, or why it isn't. The hub
+    //  holds it only until the node has fetched it
+    async upload(node: Bbs, into: string, name: string, body: Buffer): Promise<{ kept: string } | { why: string }> {
+        const token = NodeFiles.link();
+        const sha256 = createHash('sha256').update(body).digest('hex');
+        this.deliver(token, { node: node.name, sha256, to: node.name, body });
+        try {
+            const q = new URLSearchParams({ token, sha256, size: String(body.length), name, from: node.name, owner: node.sysopDid, into });
+            const said = JSON.parse((await this.fetchVia(node.name, `${NodePath}receive?${q}`, 64 * 1024, NodeFiles.UploadMs)).toString('utf8')) as Record<string, unknown>;
+            if (true === said.accepted && 'string' === typeof said.kept) {
+                return { kept: said.kept.slice(0, 512) };
+            }
+            return { why: 'string' === typeof said.why ? said.why.slice(0, 300) : "your node didn't keep it" };
+        } catch (e) {
+            this.log(`${node.name}: a file from its owner didn't arrive: ${(e as Error).message}`);
+            return { why: "your node didn't answer: look at whether it's still running" };
+        } finally {
+            this.deliveries.delete(token);
+        }
+    }
+
     //  The copy a delivery link was made for: once, while it lasts, and to
     //  the node it was made for, by the name the node gives (|to|; a node
     //  from before 2026-12-24 gives none)
@@ -623,7 +665,7 @@ export class NodeFiles {
         if (!d || (null !== to && to !== d.to) || d.until < (this.deps.now ?? (() => new Date()))().getTime()) {
             return null;
         }
-        return (await this.openListed(d.node, d.sha256))?.body ?? null;
+        return d.body ?? (await this.openListed(d.node, d.sha256))?.body ?? null;
     }
 
     //  |node|'s file |sha256| as listed, of a kind the hub opens, for a copy

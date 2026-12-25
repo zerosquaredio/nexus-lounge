@@ -3,11 +3,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
-import { Inbox, safeName } from '../src/inbox.ts';
+import { Inbox, KeepFreeBytes, safeName } from '../src/inbox.ts';
 import type { Reply } from '../src/net.ts';
 
 const Owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -42,6 +42,64 @@ describe("a node's inbox", () => {
             assert.match(inbox.refuse({ ...d, size: 65 * 1024 * 1024 }) ?? '', /larger than this node takes/);
             assert.equal(inbox.refuse({ ...d, token: 'short' }), 'not a delivery');
             assert.match(new Inbox(makeConfig({ name: 'anasnode', domain: 'hub.test', owner: Owner, folders: [{ name: 'got', path: dir }] })).refuse(d) ?? '', /has no inbox/);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('keeps what its owner puts on the hub’s page, only in a folder marked for it, and only kinds it knows', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'inbox-'));
+        try {
+            for (const d of ['art/sketches', 'art/.secret', 'plain', 'outside']) {
+                mkdirSync(join(dir, d), { recursive: true });
+            }
+            symlinkSync(join(dir, 'outside'), join(dir, 'art', 'way out'), 'junction');
+            const body = Buffer.from('a picture, say');
+            const sha256 = createHash('sha256').update(body).digest('hex');
+            let asked = 0;
+            let free = KeepFreeBytes * 2;
+            const config = makeConfig({ name: 'anasnode', domain: 'hub.test', owner: Owner, folders: [{ name: 'art', path: join(dir, 'art'), uploads: true }, { name: 'plain', path: join(dir, 'plain') }], inbox: 'plain' });
+            const inbox = new Inbox(config, {
+                get: async (): Promise<Reply> => (asked++, { status: 200, location: null, type: '', body }),
+                disk: async () => free,
+            });
+            const d = { token: Token, sha256, size: body.length, name: 'a.png', from: 'anasnode', owner: Owner };
+            assert.equal(await inbox.put(d, 'art'), 'art/a.png');
+            assert.equal(await inbox.put(d, 'art/sketches'), 'art/sketches/a.png');
+            assert.deepEqual(readFileSync(join(dir, 'art', 'sketches', 'a.png')), body);
+            if ('win32' === process.platform) {
+                assert.match(readFileSync(join(dir, 'art', 'a.png:Zone.Identifier'), 'utf8'), /ZoneId=3/, 'Windows told it came from the internet');
+            }
+            //  the same again isn't kept twice; another by its name gets a number
+            assert.equal(await inbox.put(d, 'art'), 'art/a.png');
+            writeFileSync(join(dir, 'art', 'a.png'), 'another by it');
+            assert.equal(await inbox.put(d, 'art'), 'art/a (2).png');
+            assert.equal(readFileSync(join(dir, 'art', 'a.png'), 'utf8'), 'another by it', 'never replaced');
+            //  nowhere else: not a folder unmarked, the inbox, nor out of it
+            for (const into of ['plain', 'nowhere', '', 'art/..', 'art/../plain', 'art/sketches/../..', 'art//sketches', 'art/way out', 'art/.secret', 'art/none', 'art\\..\\plain', 'art/C:', join(dir, 'art')]) {
+                await assert.rejects(inbox.put(d, into), /takes no files|not a folder|isn't there/, into);
+            }
+            //  nothing that runs or acts, whatever it's called
+            for (const name of ['x.exe', 'x.png.lnk', 'desktop.ini', 'x.bat', 'x.html', 'x.svg', 'x.js', 'x.zip', 'x', 'png', 'a.exe:b.png.url']) {
+                await assert.rejects(inbox.put({ ...d, name }, 'art'), /not a kind of file/, name);
+            }
+            assert.equal(await inbox.put({ ...d, name: '../../../CON.png' }, 'art/sketches'), 'art/sketches/_CON.png');
+            const then = asked;
+            await assert.rejects(inbox.put({ ...d, owner: 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb' }, 'art'), /only its owner/);
+            const { owner: _, ...unnamed } = d;
+            await assert.rejects(inbox.put(unnamed, 'art'), /only its owner/);
+            await assert.rejects(inbox.put({ ...d, size: 65 * 1024 * 1024 }, 'art'), /larger than/);
+            free = KeepFreeBytes + 3;
+            await assert.rejects(inbox.put(d, 'art'), /nearly full/);
+            free = KeepFreeBytes * 2;
+            assert.equal(asked, then, 'none of those was even fetched');
+            await assert.rejects(inbox.put({ ...d, name: 'b.png', sha256: 'b'.repeat(64) }, 'art'), /not the file offered/);
+            assert.ok(!existsSync(join(dir, 'art', 'b.png')));
+            assert.deepEqual(readdirSync(join(dir, 'outside')), []);
+            assert.deepEqual(readdirSync(join(dir, 'plain')), []);
+            //  its owner stops it: nothing more is taken, from that moment
+            delete config.folders[0]!.uploads;
+            await assert.rejects(inbox.put(d, 'art'), /takes no files/);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

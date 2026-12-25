@@ -105,7 +105,8 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      that account alone: the hub leaves out anything listed for anyone else.
    - Each folder has a short name, shown before its files' paths, and its
      path on your machine (on Windows, `/` or `\` between folders). The
-     node only reads them.
+     node only reads them, but for a folder with `"uploads": true`: you can
+     add files to that one from **Your node** on the hub (below).
    - `port` (8830 unless you say) is where it listens, on 127.0.0.1 only.
      If you change it, give the same port to the agent config
      (`localPort`). `rescanSeconds` (60) is how often it looks at the
@@ -277,6 +278,8 @@ What you change there takes effect at once, with no restart:
   that handle's own domain whose it is, and keeps the person's DID, so
   someone who takes over the handle later gets nothing. Others see a
   folder only where the hub's admin lets your node share.
+- **Adding files from the hub's page:** off for every folder until you allow
+  it here; the hub can't turn it on. See below.
 - **Copies sent to you:** which folder they go into, and the largest to take.
 - **Programs that run here:** which of your screens' programs may run, and
   the least time between runs.
@@ -317,6 +320,29 @@ the cache.
 If you change `settingsPort`, Dropbox can't send you back to the page (it
 only knows the address on 8831): it shows a code instead, which you paste
 into the page.
+
+## Adding files from another device
+
+At the computer your node runs on, just copy files into its folders. From a
+phone or another computer, sign in to the hub, open **Your node**, open a
+folder that allows it, and choose or drop the files there. Your node takes no
+connections from outside, so each file goes through the hub, which passes it
+on and doesn't store the upload.
+
+- Only you can add files, and only to folders you allowed on the settings
+  page. Your node checks both itself, whatever the hub says.
+- Only kinds the hub can open: pictures, text, ANSI art, `.glb` and `.vrm`
+  models, Ogg sound and voices. No programs, shortcuts or archives.
+- Nothing is replaced or deleted: a name that's taken gets a number.
+- Each file is checked against its size and hash. On Windows it's marked as
+  come from the internet, like a browser's download.
+- The most one may be is the smaller of the hub's limit (64 MB unless its
+  admin says otherwise) and yours (**Copies sent to you**). The node takes
+  none that would leave less than 2 GB free on the disk.
+- Whoever can see the folder sees the new files too.
+
+If you think someone else has used your account, turn it off for the folder
+on the settings page: that takes effect at once.
 
 ## What it serves, and what it leaves out
 

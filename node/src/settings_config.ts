@@ -182,12 +182,15 @@ export class ConfigPages {
                 '<label>Add people, by handle, one to a line<br><textarea name="add" rows="2" placeholder="ana.example" spellcheck="false" autocapitalize="off"></textarea></label></div>' +
                 radio('anyone', anyone, 'Anyone signed in to the hub') +
                 '<p><button class="go">Save</button></p><p class="dim">Others see it only where the hub’s admin lets your node share.</p></form></details>' +
+                `<details><summary>${f.uploads ? 'You can add files to it from the hub’s page' : 'Add files to it from the hub’s page'}</summary><form method="post" action="/folders/uploads">${hidden}` +
+                `<p>${f.uploads ? 'Files you add on “Your node”, on the hub, are put in this folder.' : 'The node only reads this folder now. Allow it, and files you add on “Your node”, on the hub, are put in it.'} Only you can add them, and they never replace a file. Whoever can see the folder sees them.</p>` +
+                `<input type="hidden" name="allow" value="${f.uploads ? '' : 'yes'}"><p><button>${f.uploads ? 'Stop allowing it' : 'Allow it'}</button></p></form></details>` +
                 `<details><summary>Stop showing this folder</summary><form method="post" action="/folders/remove">${hidden}` +
                 '<p>It leaves your node and the hub. The files on your computer aren’t touched.</p><p><button>Stop showing it</button></p></form></details></div>'
             );
         };
         return (
-            '<section><h2>Folders</h2><p class="dim">Everything in these folders shows on your node, new files within seconds. The node only reads them.</p>' +
+            '<section><h2>Folders</h2><p class="dim">Everything in these folders shows on your node, new files within seconds. </p>' +
             (config.folders.length ? config.folders.map(one).join('') : '<p>None yet.</p>') +
             '<h3>Add a folder</h3><p><a class="button" href="/folders/choose">Choose a folder…</a></p>' +
             '<details><summary>Or type its path</summary>' +
@@ -215,7 +218,7 @@ export class ConfigPages {
             '<form method="post" action="/inbox"><p><label>Put them in <select name="inbox">' +
             option('', 'nowhere: take no copies', !config.inbox) +
             config.folders.map(f => option(f.name, f.name, config.inbox === f.name)).join('') +
-            `</select></label></p><p><label>The largest to take <input class="num" name="mb" type="number" min="1" max="4096" value="${Math.round(config.receiveBytes / 1024 / 1024)}" required> MB</label></p>` +
+            `</select></label></p><p><label>The largest file to take, here or in any folder <input class="num" name="mb" type="number" min="1" max="4096" value="${Math.round(config.receiveBytes / 1024 / 1024)}" required> MB</label></p>` +
             '<p><button>Save</button></p></form></section>'
         );
     }
@@ -346,6 +349,20 @@ export class ConfigPages {
                     }
                 });
                 return `${name} isn’t shown any more.`;
+            }
+            case '/folders/uploads': {
+                const name = this.folderIn(form);
+                const allow = 'yes' === form.get('allow');
+                change(raw => {
+                    for (const f of listOf(raw, 'folders').filter(f => f?.name === name)) {
+                        if (allow) {
+                            f.uploads = true;
+                        } else {
+                            delete f.uploads;
+                        }
+                    }
+                });
+                return allow ? `You can add files to ${name} from the hub’s page.` : `${name} takes no files from the hub’s page.`;
             }
             case '/folders/share':
                 return this.share(form, change);
