@@ -334,7 +334,8 @@ hub:
   a time and the largest-looking first, the better one for what looks large
   enough from here (its size over its distance: 0.1 at Medium, 0.04 at
   High), more as one walks. What's seen through a gate stays light. People's
-  looks and decks aren't changed once on, so they come as they are.
+  looks too, since 2026-12-25; decks aren't changed once on, so they come
+  as they are.
 - *A copy for Medium* (`mid`, space 1.44; `hub_cuts.ts`): the model as made,
   its pictures compressed and at most 2048 a side; High has the file as
   made. A file over 1 MB gets copies however few its triangles, where a copy

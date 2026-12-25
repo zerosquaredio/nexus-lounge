@@ -146,6 +146,31 @@ function centreOnFeet(model, vrm) {
     model.position.z -= at.z;
 }
 
+//  What someone in the look before was doing (|was|, its moves), gone on
+//  with in the one that takes its place: the same motion from the same
+//  moment, still sat, a wave not begun again
+export function carryOn(moves, was) {
+    for (const k of ['seated', 'until', 'inAir', 'landing', 'waving', 'waved', 'lastY', 'lastAt']) {
+        if (undefined !== was[k]) {
+            moves[k] = was[k];
+        }
+    }
+    const doing = Object.keys(was).find(k => 'now' !== k && was[k] === was.now);
+    const next = doing && moves[doing];
+    if (!next) {
+        return;
+    }
+    if (next !== moves.now) {
+        moves.now.stop();
+        next.reset().play();
+        moves.now = next;
+    }
+    next.time = Math.min(was.now.time, next.getClip().duration);
+}
+
+//  someone's look, half its height about, for how large they look from here
+const PersonRadius = 0.85;
+
 export class Wearing {
     //  |v|: the view it is a part of (space_3d.js)
     constructor(v) {
@@ -361,11 +386,11 @@ export class Wearing {
         if ('debug' === this.v.detail) {
             return;
         }
-        const apart = 'person' === group.userData.kind || !!(clickAs && 'deck' === clickAs.kind);
+        const deck = !!(clickAs && 'deck' === clickAs.kind);
         let want = this.v.version(look);
-        //  someone's look and a deck aren't changed once on: the light one
-        //  alone, while staying with those
-        if (apart && this.staysLight() && isLook(look) && isLook(look.low)) {
+        //  a deck isn't changed once on: the light one alone, while staying
+        //  with those
+        if (deck && this.staysLight() && isLook(look) && isLook(look.low)) {
             want = look.low;
         }
         const url = lookUrl(want);
@@ -373,7 +398,7 @@ export class Wearing {
             return;
         }
         const worn = { group, look, size, hide, clickAs, frozen, shell, lampsInto };
-        const light = !apart && !this.v.bench && !this.v.ready.has(url) && isLook(look.low) && lightFirst(look, want) ? look.low.url : null;
+        const light = !deck && !this.v.bench && !this.v.ready.has(url) && isLook(look.low) && lightFirst(look, want) ? look.low.url : null;
         this.putOn(light || url, worn).then(model => {
             if (light && model) {
                 this.v.better.add({ worn, model, url, light, bytes: want.bytes || 0, radius: 0 });
@@ -431,8 +456,8 @@ export class Wearing {
         const extras = (gltf.scene && gltf.scene.userData) || {};
         const model = vrm ? gltf.scene : cloneModel(gltf.scene);
         //  in place of its light version, or its full one: that taken off
-        //  first (one sitting stays sat)
-        const seated = !!(old && group.userData.moves && group.userData.moves.seated);
+        //  first (what it was doing goes on: carryOn)
+        const was = old && group.userData.moves;
         if (old) {
             this.takeOff(group, old);
         }
@@ -650,9 +675,12 @@ export class Wearing {
                     wave: once('wave'),
                     dance: loop('dance'),
                     now: playing,
-                    seated,
+                    seated: false,
                     until: 0,
                 };
+                if (was) {
+                    carryOn(group.userData.moves, was);
+                }
             }
             this.v.mixers.add(mixer);
         }
@@ -771,7 +799,7 @@ export class Wearing {
             if (!worth || b.coming || root !== this.v.scene || this.v.lowered.has(look.sha256) || group.userData.opening?.isOpen) {
                 continue;
             }
-            b.radius ||= new Box3().setFromObject(b.model).getSize(new Vector3()).length() / 2;
+            b.radius ||= 'person' === group.userData.kind ? PersonRadius : new Box3().setFromObject(b.model).getSize(new Vector3()).length() / 2;
             const seen = shell ? Infinity : seenSize(b.radius, group.getWorldPosition(at).distanceTo(this.v.camera.position));
             if (seen >= worth) {
                 due.push({ b, seen });
