@@ -202,3 +202,64 @@ settled: Vaporwave Tokyo, the inn and the Lucky Cat are more stylised than
 the realistic look asked for (§8), and Vaporwave Tokyo alone is 142,000
 triangles as made, of the 300,000 Low allows a place. The arcade room is not
 made yet.
+
+**Chosen: B, the Long Street** (2026-12-25). The look, realistic or
+stylised, is still to be settled; candidates for each, judged by their pages
+and pictures only (nothing downloaded; boards in `art-drafts/city-layouts`):
+
+Realistic:
+
+| For | Model | Licence | Triangles |
+|---|---|---|---|
+| Dragon gate (ours) | [Cyberpunk Torii Gate](https://sketchfab.com/3d-models/cyberpunk-torii-gate-e566e56d4bf0450eba2e20d6a2a9fd3b) (Julio C.) | CC BY | 8,140 |
+| Corner store | [Old Japanese Store](https://sketchfab.com/3d-models/old-japanese-store-d3442a89f7ff43ed9867d305b8951be0) (Frid.blend) | CC BY | 498 |
+| Old store, four floors | [Old Japanese Store / Lowpoly](https://sketchfab.com/3d-models/old-japanese-store-lowpoly-baa1a12ed0984143adde52b5e165e288) (Frid.blend) | CC BY | 4,944 |
+| Brick shop | [Japanese Shop 3](https://sketchfab.com/3d-models/japanese-shop-3-b8c9864f973a491fbfdc6dc0c96ed58e) (Christian Camelo) | CC BY | 892 |
+| Small shop | [Asian Shop 1](https://sketchfab.com/3d-models/asian-shop-1-0e5f7674f7b048ca83f8a61d2857a621) (abhayexe) | CC BY | 4,316 |
+| Apartment wall kit | [Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) (Poly Haven) | CC0 | 118,215 |
+| Fire escape | [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) (Poly Haven) | CC0 | 11,322 |
+| Roller shutter | [Rollershutter Door](https://polyhaven.com/a/rollershutter_door) (Poly Haven) | CC0 | 1,104 |
+| Towers beyond the end | [Asian Themed Low Poly Night City Buildings](https://sketchfab.com/3d-models/asian-themed-low-poly-night-city-buildings-9f0343aff4814b758dc6e905aba5b5e0) (99.Miles) | CC BY | 6,435 |
+| Small shop, second kind | [Asian Shop 4](https://sketchfab.com/3d-models/asian-shop-4-faf3e64f0c1e4d53bf2e513c2113542e) (abhayexe) | CC BY | 4,531 |
+| Drinks cart (ours) | [飲料攤販](https://sketchfab.com/3d-models/e9e13649d803481e8ab7e55982225c76) (T-C) | CC BY | 10,094 |
+| Food stall | [Chinese Food Stall in London](https://sketchfab.com/3d-models/chinese-food-stall-in-london-4c860ac992c74547b3dbcb802b52ea98) (Pukka Films) | CC BY | 62,847 |
+| Drinks machine | [Japanese Vending Machine (Game Ready)](https://sketchfab.com/3d-models/japanese-vending-machine-game-ready-ad6fbf4844504b4f8321a990fcc4d3bf) (erlangga da) | CC BY | 336 |
+| Dumpster | [Dumpster (CyberPunk) Game Assets](https://sketchfab.com/3d-models/dumpster-cyberpunk-game-assets-b0d0304c927b450d904163fa43978519) (EXHALE) | CC BY | 2,628 |
+| Poles and wires | [Japanese Traffic Assets](https://sketchfab.com/3d-models/japanese-traffic-assets-1a4833770ace4df6aecfdabb76e36d60) (Erik Kinč) | CC BY | 29,480 |
+| Upright neon sign | [Game Ready Japanese Small Vertical Neon Sign](https://sketchfab.com/3d-models/game-ready-japanese-small-vertical-neon-sign-5849c107ecb7472bb1eef028f5b97f0d) (Alex Bes) | CC BY | 7,094 |
+| Purple neon sign | [Japanese Neon Street Sign](https://sketchfab.com/3d-models/japanese-neon-street-sign-c91524e74c8c463ca3ddf71bc73911db) (McManus Media) | CC BY | 8,558 |
+| Manga cafe sign | [Japanese sign board 003](https://sketchfab.com/3d-models/japanese-sign-board-003-66a9f233bbaa43e0a91f1eb9d8353356) (sa6) | CC BY | 596 |
+| Paper lanterns | [Japanese paper lanterns collection](https://sketchfab.com/3d-models/japanese-paper-lanterns-collection-484f311e91514be482f36234aad3934c) (patrakeevasveta) | CC BY | 18,112 |
+| Air conditioner | [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) (Poly Haven) | CC0 | 18,986 |
+
+Stylised:
+
+| For | Model | Licence | Triangles |
+|---|---|---|---|
+| Dragon gate (ours) | [Cyberpunk Torii Gate](https://sketchfab.com/3d-models/cyberpunk-torii-gate-e566e56d4bf0450eba2e20d6a2a9fd3b) (Julio C.) | CC BY | 8,140 |
+| Lucky Cat (ours) | [Sony Robot Challenge - Lucky Cat Chop House](https://sketchfab.com/3d-models/sony-robot-challenge-lucky-cat-chop-house-afe61cff49d94971a1f11811a4f15d73) (joshopel) | CC BY | 67,408 |
+| Izakaya (pub) | [Izakaya - Low Poly Building](https://sketchfab.com/3d-models/izakaya-low-poly-building-3f43e5429171408e9bd19553ea813364) (BenMaher) | CC BY | 2,497 |
+| Ramen shop | [Ramen Shop](https://sketchfab.com/3d-models/ramen-shop-c5ff897208c843378dc04a3406f88bd7) (hui.an.michelle.li) | CC BY | 2,456 |
+| Noodle kiosk | [Cyberpunk Noodle Kiosk – Environment Prop](https://sketchfab.com/3d-models/cyberpunk-noodle-kiosk-environment-prop-443d2448daf441ffa7cfdcce8169610e) (Marina Belov) | CC BY | 207,473 |
+| Old block of flats | [Old building / Cyberpuhk stylized](https://sketchfab.com/3d-models/old-building-cyberpuhk-stylized-60c1ef4fe0414fc08af6df5f90f03cac) (Artemis) | CC BY | 75,502 |
+| Hong Kong flats | [Low Poly Hong Kong Inspired Apartment block](https://sketchfab.com/3d-models/low-poly-hong-kong-inspired-apartment-block-a84ee57a58c6446491c3c21194549fb0) (Dazariath) | CC BY | 8,256 |
+| Tower with lit windows | [Cyberpunk skyscraper](https://sketchfab.com/3d-models/cyberpunk-skyscraper-e7c9ef989822425e9a0e09c37b79170f) (Artemis) | CC BY | 43,610 |
+| Neon city beyond the end | [Cyberpunk City - #1](https://sketchfab.com/3d-models/cyberpunk-city-1-14d2eaa145ee42938e004115871adf6c) (John Doe) | CC BY | 64,216 |
+| Neon alley, for a side lane | [Alley](https://sketchfab.com/3d-models/alley-2a1f3ab8aec249b5b7505b0f735b8cb8) (tl0615) | CC BY | 2,458 |
+| Drinks cart (ours) | [飲料攤販](https://sketchfab.com/3d-models/e9e13649d803481e8ab7e55982225c76) (T-C) | CC BY | 10,094 |
+| Ramen stall | [Japanese Ramen Stall](https://sketchfab.com/3d-models/japanese-ramen-stall-2e3ea2a141324c29be0a20d3bfe0c90d) (J. Beltran) | CC BY | 5,553 |
+| Ramen machine | [Ramen Vending Machine](https://sketchfab.com/3d-models/ramen-vending-machine-3d3c8affeaa44620b7a04fa4a987ff99) (JustFaith) | CC BY | 53,215 |
+| Drinks machine | [Cyberpunk Vending Machine (NEO-FIZZ 2000)](https://sketchfab.com/3d-models/cyberpunk-vending-machine-neo-fizz-2000-db0832d76c194237b08af63d810cb2f3) (te1ko) | CC BY | 4,526 |
+| Neon station | [Cyberpunk station](https://sketchfab.com/3d-models/cyberpunk-station-36a716f3ce0c47f2a37a424789414b90) (Daniel.Orlando.Tapia) | CC BY | 275,800 |
+| Neon sign set | [Neon Signs](https://sketchfab.com/3d-models/neon-signs-307e887d740649f88fbc77b061f3a742) (Shalmon) | CC BY | 355,584 |
+| Moving neon sign | [Cyberpunk animated japanese LED neon sign](https://sketchfab.com/3d-models/cyberpunk-animated-japanese-led-neon-sign-fab087c62fc3459a8b7664757d980c28) (YD Visual) | CC BY | 328 |
+| Diner sign | [Cyberpunk Diner Sign (Japanese)](https://sketchfab.com/3d-models/cyberpunk-diner-sign-japanese-6ffce0f168534501bdd9199847d57831) (LukeMarsh201) | CC BY | 2,974 |
+| Sushi sign | [Neon Sushi Sign](https://sketchfab.com/3d-models/neon-sushi-sign-5b149cbbabaf4aefbbd06e4153aaf2f3) (Lilian Milam) | CC BY | 262 |
+| Paper lantern | [Japanese paper lantern](https://sketchfab.com/3d-models/japanese-paper-lantern-4450069fee444ae0920aa5babd5d9239) (Abel Gamero) | CC BY | 1,312 |
+
+Left out: Taiwan style Signboard and Hong Kong signs pack (real brands on
+them), Hong Kong monster building pack (its pictures come from a CGTrader
+model), HW 4 Cyberpunk Sci-fi Building (after another artist's concept),
+Japanese Shop 2 (its picture is not the maker's). To check on download: brands
+on the drinks machine and food stall, the poster in the traffic set, and each
+sign of the neon set. The noodle kiosk, station and neon set need cutting down.
