@@ -294,8 +294,11 @@ Left (it went live with these open, for the owner to walk through):
   street's model.
 - Coming out on the Old Street, the view starts with the door's frame in the way.
 - A model without normals is black at High: work them out as it loads.
+- `hubctl library import` puts a changed file right but keeps the old credit:
+  the Lucky Cat's should say its cut-out figures were removed (CC BY asks for
+  changes to be said). Let the import set the credit as well.
 
-**Models' own ground** (2026-12-25, the owner's: one waded through the water
+**Models' own ground** (live 2026-12-25, the owner's: one waded through the water
 tower's slab, and a click on it did nothing). The 3D view finds, from a thing's
 or a gate frame's shape, the level surfaces under 0.75 m wide enough to stand on
 (`web/ground.js`, 1 to 14 ms a model, once). People are drawn on top of them and
