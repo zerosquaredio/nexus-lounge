@@ -459,6 +459,18 @@ test("a board's look carries its picture for the map, once kept and passed as a 
     }
 });
 
+test('a long credit is kept whole, and one past the limit refused, never cut short', () => {
+    const s = layers();
+    try {
+        const text = 'A street, made from: ' + 'A Shop by Someone; '.repeat(100) + 'A Gate by the Last';
+        const given = (name: string, credit: string) => s.looks.addVariant(name, door(), { words: 'a street', about: 'a street', suits: ['decoration'], credit: { text: credit, licence: 'CC-BY-4.0' }, by: 'hubctl', reviewed: true });
+        assert.equal(given('street', text).credit.text, text);
+        assert.throws(() => given('longer street', 'x'.repeat(3001)), /at most 3000 characters/);
+    } finally {
+        s.done();
+    }
+});
+
 test("people's decks wear the library's first \"cyberdeck - hovering\" (else its \"deck\") and, at the hip, its first \"cyberdeck - hip worn\" (resource_node.md §1.2)", () => {
     const s = layers();
     try {

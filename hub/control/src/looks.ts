@@ -260,6 +260,9 @@ export const LibrarySuits = ['decoration', 'seat', 'sign', 'light', 'tool', 'flo
 export type LibrarySuit = (typeof LibrarySuits)[number];
 export const MaxVariants = 20;
 export const MaxLibraryNames = 500;
+//  The longest credit: a whole place's model may be made from many people's
+//  work, each to be named
+export const MaxCreditText = 3000;
 
 export interface LibraryCredit {
     text: string;
@@ -659,6 +662,9 @@ export class HubLooks {
         if (!given.credit.text.trim() || !given.credit.licence.trim()) {
             throw new HubError('usage', 'A variant needs its credit (--credit) and its licence (--licence), even where the licence asks for none.');
         }
+        if (given.credit.text.trim().length > MaxCreditText) {
+            throw new HubError('usage', `A credit is at most ${MaxCreditText} characters: it isn't cut short, as the licence asks for each maker's name.`);
+        }
         if (given.colour && !/^#[0-9a-f]{6}$/.test(given.colour)) {
             throw new HubError('usage', 'A colour is #rrggbb.');
         }
@@ -712,7 +718,7 @@ export class HubLooks {
             level,
             made: 'checked' === given.made ? 'checked' : 'hand',
             credit: {
-                text: given.credit.text.trim().slice(0, 200),
+                text: given.credit.text.trim(),
                 licence: given.credit.licence.trim().slice(0, 40),
                 ...(given.credit.url ? { url: given.credit.url } : {}),
                 ...(given.credit.licenceUrl ? { licenceUrl: given.credit.licenceUrl } : {}),

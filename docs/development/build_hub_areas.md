@@ -275,6 +275,8 @@ models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
   and shopfronts upside down.
 - Lucky Cat, a wok stall, two drinks carts and six machines stand in it as
   things. A door leads to the Old Street and back.
+- Its credit names all 17 makers, with links. The library cut credits to 200
+  characters: it now takes 3,000, and refuses a longer one rather than cut it.
 - What it needed of the hub: `fit_model.ts --stay` (a place's model kept where
   it stands, without daylight), and the 3D view's sheet that catches shadows
   no longer hides see-through ground.
