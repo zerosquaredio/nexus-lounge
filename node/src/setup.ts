@@ -15,7 +15,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ConfigError, DefaultPort, DefaultSettingsPort, makeConfig } from './config.ts';
+import { ConfigError, DefaultPort, DefaultSettingsPort, makeConfig, TokenRe } from './config.ts';
 import { folderName, whyNotFolder } from './settings_config.ts';
 
 export class SetupError extends Error {}
@@ -33,7 +33,6 @@ export interface SetupAsked {
 }
 
 const MaxBytes = 64 * 1024;
-const TokenRe = /^hub_[A-Za-z0-9_-]{20,200}$/;
 
 function read(path: string, what: string): string {
     try {

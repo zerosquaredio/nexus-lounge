@@ -208,6 +208,8 @@ const AppKeyRe = /^[a-z0-9]{8,40}$/;
 const NameRe = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
 const DomainRe = /^[a-z0-9.-]{1,253}$/;
 export const DidRe = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/;
+//  a node's token, as the hub makes them
+export const TokenRe = /^hub_[A-Za-z0-9_-]{20,200}$/;
 export const FolderNameRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
 
 export class ConfigError extends Error {}

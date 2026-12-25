@@ -136,6 +136,7 @@ off.
 | What you see | What to do |
 |---|---|
 | **not connected** | Check that the computer is on and the node is running. You can still look through the list, and open the files the hub has a copy of |
+| The settings page says **It needs a new token** | The hub no longer accepts your node's token, as when a newer one was made. Press **New token** on **Your node**, paste the token into the box on the settings page, and press **Save it and connect**. If **Your node** says it's suspended, ask the hub's admin |
 | A file you added on your computer isn't there | Give it a minute, then load the page again. Hidden files and shortcuts are never shown |
 | No boxes beside the files, or no place to add any | It isn't allowed for that folder, or the node isn't connected. The two are allowed separately |
 | **Can't be opened** beside a file | It says why; often it's larger than the hub opens. It's still safe on your computer |

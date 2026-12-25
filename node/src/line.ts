@@ -30,6 +30,10 @@ const GoodbyeMs = 200;
 //  questions the hub may have open at once
 const MaxQuestions = 64;
 
+//  how it stands with the hub: refused is the hub not taking its token, which
+//  only its owner can mend
+export type LineState = 'trying' | 'connected' | 'refused';
+
 export interface LineOptions {
     //  the hub's site: "https://hub.example.org"
     hub: string;
@@ -56,6 +60,7 @@ export class HubLine {
     private timer: ReturnType<typeof setTimeout> | null = null;
     private abandon: (() => void) | null = null;
     private stopped = false;
+    private how: LineState = 'trying';
     private waitMs: number;
 
     constructor(options: LineOptions) {
@@ -74,7 +79,26 @@ export class HubLine {
         return null !== this.session;
     }
 
+    get state(): LineState {
+        return this.connected ? 'connected' : this.how;
+    }
+
     start(): void {
+        this.connect();
+    }
+
+    //  Tried now, not when it was going to be (its token is another)
+    retry(): void {
+        if (this.connected || this.stopped) {
+            return;
+        }
+        if (this.timer) {
+            clearTimeout(this.timer);
+        }
+        this.abandon?.();
+        this.abandon = null;
+        this.how = 'trying';
+        this.waitMs = this.firstWait;
         this.connect();
     }
 
@@ -114,14 +138,15 @@ export class HubLine {
         const url = new URL(ConnectPath, this.o.hub);
         let settled = false;
         //  once: it came to nothing, and when to try again
-        const failed = (why: string, wait?: number) => {
+        const failed = (why: string, wait?: number, refused = false) => {
             if (settled) {
                 return;
             }
             settled = true;
             this.abandon = null;
             req.destroy();
-            this.log(`couldn't connect to the hub: ${why}`);
+            this.how = refused ? 'refused' : 'trying';
+            this.log(refused ? `the hub refused this node's token: ${why}` : `couldn't connect to the hub: ${why}`);
             this.again(wait);
         };
         const req = ('https:' === url.protocol ? httpsRequest : httpRequest)(url, {
@@ -158,7 +183,7 @@ export class HubLine {
                     //  not the hub's own words
                 }
                 const status = res.statusCode ?? 0;
-                failed(`it answered ${status}${message ? `: ${message}` : ''}`, status >= 400 && status < 500 ? this.refusedWait : undefined);
+                failed(`it answered ${status}${message ? `: ${message}` : ''}`, status >= 400 && status < 500 ? this.refusedWait : undefined, 401 === status);
             });
         });
         req.on('upgrade', (res, socket, head) => {
@@ -193,6 +218,7 @@ export class HubLine {
 
     private opened(session: ServerHttp2Session): void {
         this.session = session;
+        this.how = 'trying';
         const { socket } = this;
         const since = Date.now();
         let why = '';

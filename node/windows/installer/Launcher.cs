@@ -145,7 +145,7 @@ class Tray : ApplicationContext
     readonly object writing = new object();
     readonly System.Windows.Forms.Timer again = new System.Windows.Forms.Timer { Interval = AgainMs };
     Process node;
-    bool quitting, openWhenUp;
+    bool quitting, openWhenUp, toldRefused;
 
     public Tray(string data, bool open, WaitHandle show, WaitHandle stop)
     {
@@ -174,6 +174,7 @@ class Tray : ApplicationContext
         icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         icon.ContextMenuStrip = menu;
         icon.DoubleClick += delegate { OpenSettings(); };
+        icon.BalloonTipClicked += delegate { OpenSettings(); };
         icon.Visible = true;
         Say("starting");
 
@@ -253,9 +254,19 @@ class Tray : ApplicationContext
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
-        if (line.EndsWith(" connected to the hub")) OnUi(delegate { Say("connected"); });
+        if (line.EndsWith(" connected to the hub")) OnUi(delegate { toldRefused = false; Say("connected"); });
+        else if (line.Contains(" the hub refused this node's token")) OnUi(Refused);
         else if (line.Contains("couldn't connect to the hub") || line.Contains(" the connection to the hub ended") || line.Contains(" the hub ended the connection")) OnUi(delegate { Say("not connected: trying again"); });
         else if (line.Contains(" or open ") && line.Contains("open-settings.html")) OnUi(delegate { if (openWhenUp) OpenSettings(); });
+    }
+
+    //  only its owner can mend it: said once, and how, on the settings page
+    void Refused()
+    {
+        Say("not connected: it needs a new token");
+        if (toldRefused) return;
+        toldRefused = true;
+        Balloon("The hub doesn't accept your node's token. Click here to give it a new one.");
     }
 
     void Ended(Process p, int code)

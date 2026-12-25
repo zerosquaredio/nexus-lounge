@@ -133,6 +133,22 @@ describe('a node connected by itself', () => {
         assert.ok(took > 700 && took < 3000, `1000 KB at 500 a second, the first at once: ${took} ms`);
     });
 
+    it('says when the hub refuses its token, and connects at once with a new one', async () => {
+        await setUp();
+        const right = token;
+        token = `${right}x`;
+        const line = start((_req, res) => void res.end('here'));
+        await until(() => 'refused' === line.state);
+        assert.ok(logs.some(l => l.includes("node: the hub refused this node's token")), logs.join('\n'));
+        token = right;
+        line.retry();
+        await until(() => 'connected' === line.state);
+        //  a hub that isn't there is another matter
+        const lost = start(() => {}, { hub: 'http://127.0.0.1:9' });
+        await until(() => logs.some(l => l.includes("couldn't connect to the hub")));
+        assert.equal(lost.state, 'trying');
+    });
+
     it('is refused with a wrong token, from a browser, or for a board', async () => {
         await setUp();
         const board = registry.add('anasbbs', Ana, Board, { web: 8080 }).token;

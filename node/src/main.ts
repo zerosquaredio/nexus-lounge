@@ -4,7 +4,7 @@
 //    node src/main.ts node.json
 
 import { createServer } from 'node:http';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigError, type NodeConfig } from './config.ts';
 import { ConfigFile, takeUp } from './config_file.ts';
@@ -191,7 +191,20 @@ const apply = (next: NodeConfig) => {
     folderWatch.start(config.folders.map(f => f.path), log);
     lookAgain();
 };
+//  a new token from the settings page: kept, tried at once, and how it went,
+//  or that it's still trying after a few seconds
+const newToken = async (token: string) => {
+    const file = config.direct!.tokenFile;
+    writeFileSync(`${file}.new`, `${token}\n`, { mode: 0o600 });
+    renameSync(`${file}.new`, file);
+    line!.retry();
+    for (let i = 0; i < 50 && 'trying' === line!.state; i++) {
+        await new Promise(r => setTimeout(r, 100));
+    }
+    return line!.state;
+};
 const settings = settingsHandler({
+    ...(line ? { hub: { state: () => line!.state, newToken } } : {}),
     config,
     dropbox,
     store: store.kind,

@@ -18,7 +18,8 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { DefaultSettingsPort, type NodeConfig } from './config.ts';
+import { DefaultSettingsPort, TokenRe, type NodeConfig } from './config.ts';
+import type { LineState } from './line.ts';
 import { DropboxError, type Dropbox, type DropboxKind } from './dropbox.ts';
 import type { SiteConfig } from './sites.ts';
 import { RememberMs, type Browsers } from './browsers.ts';
@@ -43,6 +44,9 @@ export interface SettingsDeps {
     //  its parts that change the config file, and the browsers remembered
     pages?: ConfigPages;
     browsers?: Browsers;
+    //  its own line to the hub, where it has one: how that stands, and a new
+    //  token for it (kept, and tried; how it stands then)
+    hub?: { state: () => LineState; newToken: (token: string) => Promise<LineState> };
     //  given in tests; otherwise made fresh each start
     token?: string;
 }
@@ -254,11 +258,24 @@ export function settingsHandler(deps: SettingsDeps): {
             `<h1>Node ${esc(config.name)}</h1>` +
                 `<p class="dim">For ${esc(config.owner)}, on ${esc(config.domain)}. Its sign-ins are kept with ${esc(deps.store)}.</p>` +
                 note +
+                hubSection() +
                 (pages?.sections() ?? `<section><h2>Folders</h2>${folders}<p class="dim">Listed in <code>node.json</code>.</p></section>`) +
                 `<section><h2>Dropbox</h2>${await dropboxSection()}</section>` +
                 `<section><h2>Sites</h2>${sites}<p class="dim">Listed in the config file.</p></section>` +
                 (pages?.filePart() ?? '') +
                 browsersSection()
+        );
+    };
+
+    const hubSection = () => {
+        const state = deps.hub?.state();
+        if ('refused' !== state) {
+            return state ? `<p>${'connected' === state ? '<span class="ok">Connected to the hub.</span>' : '<span class="warn">Not connected to the hub just now: it’s trying.</span>'}</p>` : '';
+        }
+        return (
+            '<section><h2>It needs a new token</h2><p class="warn">The hub doesn’t accept your node’s token, so your node isn’t connected.</p>' +
+            `<p>On the hub, open <a href="https://${esc(config.domain)}/node" target="_blank" rel="noopener noreferrer">Your node</a>, press <strong>New token</strong>, and paste it here. If it says there that your node is suspended, ask the hub’s admin instead.</p>` +
+            '<form method="post" action="/hub/token"><p><label>The new token<br><input class="wide" name="token" required autocomplete="off" spellcheck="false" placeholder="hub_…"></label></p><p><button class="go">Save it and connect</button></p></form></section>'
         );
     };
 
@@ -365,6 +382,16 @@ export function settingsHandler(deps: SettingsDeps): {
                 if (did) {
                     log(`settings: ${did}`);
                     done = did;
+                    return back(res);
+                }
+                if ('/hub/token' === url.pathname && deps.hub) {
+                    const fresh = (form.get('token') ?? '').trim();
+                    if (!TokenRe.test(fresh)) {
+                        return home(res, '<p class="warn note" role="alert">That isn’t a token from the hub: it’s one line, starting with hub_.</p>');
+                    }
+                    log('settings: a new token for the hub');
+                    const now = await deps.hub.newToken(fresh);
+                    done = 'connected' === now ? 'The new token works.' : 'refused' === now ? 'The new token is saved, but the hub refused it too.' : 'The new token is saved. Your node is connecting with it.';
                     return back(res);
                 }
                 if ('/browsers/forget' === url.pathname && browsers) {

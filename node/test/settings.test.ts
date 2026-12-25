@@ -294,6 +294,40 @@ describe('the browsers remembered', () => {
         assert.ok(again.knows(last));
     });
 
+    it('takes a new token where the hub refused the last, and says how it went', async () => {
+        const server = createServer();
+        await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+        const port = (server.address() as AddressInfo).port;
+        try {
+            const { config, pages } = pagesOf();
+            config.settingsPort = port;
+            const given: string[] = [];
+            const said: string[] = [];
+            let state: 'refused' | 'connected' = 'refused';
+            const hub = { state: () => state, newToken: async (t: string): Promise<'connected'> => (given.push(t), (state = 'connected')) };
+            server.on('request', settingsHandler({ config, dropbox: null, store: 'a key file', pages, hub, token: 't'.repeat(32), log: l => said.push(l) }).handle);
+            const origin = `http://localhost:${port}`;
+            const call = async (method: string, path: string, more: Record<string, string> = {}, body?: string) => {
+                const opened = await fetch(`${origin}/?t=${'t'.repeat(32)}`, { redirect: 'manual' });
+                const r = await fetch(`${origin}${path}`, { method, body, redirect: 'manual', headers: { cookie: opened.headers.get('set-cookie')!.split(';')[0]!, 'content-type': 'application/x-www-form-urlencoded', ...more } });
+                return { status: r.status, body: await r.text() };
+            };
+            assert.match((await call('GET', '/')).body, /It needs a new token[\s\S]*https:\/\/hub\.test\/node/);
+            assert.match((await call('POST', '/hub/token', { origin }, 'token=nonsense')).body, /isn’t a token from the hub/);
+            const fresh = `hub_${'a1B2'.repeat(10)}`;
+            assert.equal((await call('POST', '/hub/token', { origin: 'https://evil.example' }, `token=${fresh}`)).status, 403);
+            assert.deepEqual(given, []);
+            assert.equal((await call('POST', '/hub/token', { origin }, `token=+${fresh}+`)).status, 303);
+            assert.deepEqual(given, [fresh]);
+            const now = (await call('GET', '/')).body;
+            assert.match(now, /The new token works\.[\s\S]*Connected to the hub/);
+            assert.doesNotMatch(now, /It needs a new token/);
+            assert.ok(!said.join().includes(fresh), 'never in the log');
+        } finally {
+            server.close();
+        }
+    });
+
     it('open the page by its plain address after the link, over a restart; posts change the file', async () => {
         const server = createServer();
         await new Promise<void>(r => server.listen(0, '127.0.0.1', r));

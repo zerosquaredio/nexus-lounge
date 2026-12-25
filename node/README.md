@@ -297,7 +297,9 @@ like the agent config), and name it in `node.json`:
 Then start the node alone. It connects to the hub's site over https, like a
 browser, and answers the hub over that one connection; it opens no port for
 the hub on your machine, and `port` isn't used. If the connection drops it
-connects again by itself.
+connects again by itself. If the hub refuses the token, the log and the
+settings page say so, and the settings page has a box to paste a new one
+into: the node keeps it in the token file and connects at once.
 
 ## The settings page and Dropbox
 
