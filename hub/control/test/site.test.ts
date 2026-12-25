@@ -1482,6 +1482,17 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
         assert.equal(registry.getLeaf('anasnode'), null);
     });
 
+    it('has a page saying what one is, signed in or not', async () => {
+        await start(true, {}, null, null, { nodes: { enabled: true } });
+        const seen = await call('GET', '/node');
+        assert.equal(seen.status, 200);
+        assert.match(seen.body, /A node is a small program/);
+        assert.match(seen.body, /<a href="\/signin">Sign in<\/a> to ask for a node/);
+        const cookie = await signedIn(Ana, '/me');
+        assert.match((await call('GET', '/node', { cookie })).body, /You have no node here\. <a href="\/register">/);
+        assert.doesNotMatch((await call('GET', '/node', { cookie })).body, /Open my node/, 'none to set up yet');
+    });
+
     it('is asked for, approved by an admin, then given its token and agent config', async () => {
         await start(true, {}, null, null, { nodes: { enabled: true } });
         const cookie = await signedIn(Ana, '/me');

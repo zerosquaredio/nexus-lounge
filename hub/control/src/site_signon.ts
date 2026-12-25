@@ -3,6 +3,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { nodeAgentConfig, tunnelName } from './generate.ts';
 import { esc, page } from './html.ts';
+import { aboutNodes, installNode, moreAboutNodes, nodeFilesView, NodePageStyle, nodeSettings } from './node_page.ts';
 import { type MudKey, MudPagePath } from './mud_keys.ts';
 import { type Bbs, MaxApplicationNote } from './registry.ts';
 import type { WebSession } from './signin.ts';
@@ -227,7 +228,16 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
     //  Someone's MUD keys, on their profile
     //  "Your node" (build_resource_nodes.md): a resource node of one's own,
     //  asked for here, approved by an admin, and its token made here
-    function nodeSection(who: WebSession, error = ''): string {
+    function nodePage(who: WebSession | null, query: URLSearchParams): string {
+        const mine = who && registry.leavesOf(who.did).some(l => 'node' === l.kind && l.sysopDid === who.did && l.lastConnectedAt);
+        //  one's own node first, once it has run; what one is, for the rest
+        const own = who ? nodeSection(who, '', query) : '<p><a href="/signin">Sign in</a> to ask for a node of your own.</p>';
+        return mine
+            ? `<style>${NodePageStyle}</style>${own}${moreAboutNodes(true)}`
+            : `${aboutNodes()}<h2>Your own</h2>${own}${installNode()}${moreAboutNodes()}`;
+    }
+
+    function nodeSection(who: WebSession, error = '', query = new URLSearchParams()): string {
         if (!config.nodes.enabled) {
             return '';
         }
@@ -242,17 +252,17 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                           ? `not connected (last ${esc(node.lastConnectedAt.slice(0, 16).replace('T', ' '))} UTC)`
                           : 'not connected yet: press New token for its agent config'
                     : `suspended by the hub's admin${node.stateReason ? `: ${esc(node.stateReason)}` : ''}`;
-            const act = (path: string, label: string) =>
+            const act = (path: string, label: string, look = '') =>
                 `<form class="inline" method="post" action="${path}"><input type="hidden" name="name" value="${esc(
                     node.name
-                )}"><button>${label}</button></form>`;
+                )}"><button${look ? ` class="${look}"` : ''}>${label}</button></form>`;
             const nodeFiles = deps.nodeFiles;
-            const listed = nodeFiles ? nodeFiles.files(node.name) : [];
+            const listed = (nodeFiles?.files(node.name) ?? []).filter(f => !f.path.startsWith('@sites/'));
             const list = nodeFiles?.listState(node.name);
             const held = nodeFiles
                 ? `<p>${
                       list?.listedAt
-                          ? `${listed.length} file${1 === listed.length ? '' : 's'} listed, ${listed.filter(f => f.cached).length} cached on the hub; its list was read ${esc(
+                          ? `${listed.length} file${1 === listed.length ? '' : 's'} on it; the hub has a copy of ${listed.filter(f => f.cached).length}. Last looked at ${esc(
                                 list.listedAt.slice(0, 16).replace('T', ' ')
                             )} UTC.`
                           : 'No files yet: the hub reads your node’s list once it’s connected, then every few minutes.'
@@ -260,10 +270,13 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                 : '';
             return `${problem}
 <p><strong>${esc(node.name)}</strong>: ${state}.</p>
+${node.lastConnectedAt ? `<section id="files"><h2>Files</h2>
 ${held}
-<p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it')}</p>
-<p class="hint">A resource node serves files from your own machine to the hub, which shows them to you alone.
-A new token stops the old one at once. Removing the node deletes what the hub keeps of it.</p>`;
+${nodeFilesView(listed, query)}</section>
+${nodeSettings()}` : ''}
+<h2>Its connection to the hub</h2>
+<p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it', 'danger')}</p>
+<p class="hint">A new token stops the old one at once. Removing the node deletes what the hub keeps of it; your own files stay as they are.</p>`;
         }
         const app = registry.applicationsFor(who.did, 'node')[0];
         if (app) {
@@ -291,7 +304,8 @@ ${
         }
         return `<h2>A resource node</h2>${error ? `<p class="error">${esc(error)}</p>` : ''}
 <p>A resource node is a program you run on your own machine. It connects to the hub through a tunnel and
-serves files from folders you choose; the hub shows them to you alone, beside you on the map.</p>
+serves files from folders you choose; the hub shows them to you alone, beside you on the map.
+<a href="/node">What a node is, and how to run one</a>.</p>
 <form method="post" action="/me/node">
 <label for="nodeName">Its name</label>
 <input id="nodeName" name="name" required pattern="[a-z0-9][a-z0-9-]{0,30}[a-z0-9]" maxlength="32">
@@ -419,7 +433,7 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         });
     }
     return {
-        signOnStart, mudShut, mudUrl, mudPage, nodeSection, nodeAskForm, saveLink, nodeCredentials,
+        signOnStart, mudShut, mudUrl, mudPage, nodeSection, nodePage, nodeAskForm, saveLink, nodeCredentials,
         mudKeysSection, signOnHandOff,
     };
 }

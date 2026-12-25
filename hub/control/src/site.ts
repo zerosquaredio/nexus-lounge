@@ -518,6 +518,7 @@ export function createSite(deps: SiteDeps): Site {
         get mudUrl() { return mudUrl; },
         get mudPage() { return mudPage; },
         get nodeSection() { return nodeSection; },
+        get nodePage() { return nodePage; },
         get nodeAskForm() { return nodeAskForm; },
         get saveLink() { return saveLink; },
         get nodeCredentials() { return nodeCredentials; },
@@ -591,7 +592,7 @@ export function createSite(deps: SiteDeps): Site {
         doorMutes, doorAct, doorVoice, doorRoomSound, doorModerate,
     } = makeBoardCalls(site);
     const {
-        signOnStart, mudShut, mudUrl, mudPage, nodeSection, nodeAskForm, saveLink, nodeCredentials,
+        signOnStart, mudShut, mudUrl, mudPage, nodeSection, nodePage, nodeAskForm, saveLink, nodeCredentials,
         mudKeysSection, signOnHandOff,
     } = makeSignOnPages(site);
     const {

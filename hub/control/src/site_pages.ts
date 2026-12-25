@@ -39,7 +39,7 @@ export function makePageRoutes(site: SiteContext) {
         presence, chat, world, adminGate, AdminDone, adminPage, home, send, notFound, pageThemeOf,
         themesListFor, redirect, sessionCookie, landing, roomRequestsPage, dashboard, registerPage, lookOffers,
         lookPage, deckPage, profilePage, spacePage, controlsHeaders, meHeaders, listenHeaders, spaceHeaders,
-        mayPreview, previewPage, libraryPage, json, mudPage, nodeSection, sendScript, roomReportsPage,
+        mayPreview, previewPage, libraryPage, json, mudPage, nodePage, sendScript, roomReportsPage,
         panelFor, roomsOwned, chatPeople, chatPage, maySetSound, soundView, elsewhereOf, soundBanState,
         placesData, everyoneData, voiceNear, sendTermFile,
     } = site;
@@ -143,7 +143,7 @@ export function makePageRoutes(site: SiteContext) {
             return who ? send(res, 200, registerPage(who)) : redirect(res, '/signin');
         }
         if ('/node' === path && config.nodes.enabled) {
-            return who ? send(res, 200, page('Your node', nodeSection(who), who)) : redirect(res, '/signin');
+            return send(res, 200, page('Your node', nodePage(who, new URL(req.url ?? '/', 'http://x').searchParams), who ?? undefined));
         }
         return NotMine;
     }

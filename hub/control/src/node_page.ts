@@ -1,0 +1,191 @@
+//  "Your node" (/node, hub plan H55): what a node is, how to run one, and
+//  the files on one's own, as folders. HTML only, no scripts: the folder
+//  shown is in the address (?in=art/sketches), so a list of thousands is
+//  sent a page at a time.
+
+import { sizeText } from './board_files.ts';
+import { esc } from './html.ts';
+import type { NodeFile } from './node_files.ts';
+
+export const NodePagePath = '/node';
+//  the node's own settings page, on its owner's computer
+export const NodeSettingsUrl = 'http://localhost:8831/';
+const Guide = 'https://github.com/zerosquaredio/nexus-lounge/blob/master/node/README.md';
+//  files on a page
+export const PerPage = 100;
+
+export const NodePageStyle = `
+.node-how { display: flex; gap: var(--s3); align-items: stretch; margin: var(--s4) 0; padding: 0; list-style: none; }
+.node-how li { flex: 1; text-align: center; }
+.node-how li.to { flex: 0 0 2.5rem; align-self: center; color: var(--accent); font-size: var(--t-2xl); }
+.node-how svg { width: 5.5rem; height: 5.5rem; fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.node-how svg .soft { stroke: var(--dim); }
+.node-how svg .fill { fill: var(--accent); stroke: none; }
+.node-how strong { display: block; }
+@media (max-width: 34rem) {
+  .node-how { flex-direction: column; }
+  .node-how li:not(.to) { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0 var(--s3); text-align: left; align-items: center; }
+  .node-how svg { width: 4.5rem; height: 4.5rem; grid-row: 1 / 3; }
+  .node-how strong { align-self: end; } .node-how span { align-self: start; }
+  .node-how li.to { flex: none; transform: rotate(90deg); line-height: 1; } }
+.node-more details { border-top: 1px solid var(--line); padding: var(--s2) 0; }
+.node-more details:last-of-type { border-bottom: 1px solid var(--line); }
+.node-more summary { cursor: pointer; font-weight: 600; }
+section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } section.panel > :last-child { margin-bottom: 0; }
+.node-files td { overflow-wrap: anywhere; }
+.node-files .n { white-space: nowrap; text-align: right; }
+.node-files .kind { display: inline-block; width: 1.6em; }
+`;
+
+const Computer = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="10" width="52" height="34" rx="3"/><path d="M24 54h16M32 44v10" class="soft"/><path d="M20 22h8l3 3h13v12H20z"/></svg>`;
+const HubSign = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="9"/><circle cx="32" cy="32" r="3" class="fill"/><path d="M32 23V10M39.800 36.500l11 6.500M24.200 36.500l-11 6.500" class="soft"/><circle cx="32" cy="7" r="3"/><circle cx="54" cy="45" r="3"/><circle cx="10" cy="45" r="3"/></svg>`;
+const World = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 50l12-22h28l12 22z" class="soft"/><path d="M32 12l9 5v10l-9 5-9-5V17zM23 17l9 5 9-5M32 22v10"/><circle cx="18" cy="38" r="3" class="fill"/><path d="M14 48c0-7 8-7 8 0"/><circle cx="46" cy="38" r="3" class="fill"/><path d="M42 48c0-7 8-7 8 0"/></svg>`;
+
+//  What a node is: a picture, a few words, and more for whoever wants it
+export function aboutNodes(): string {
+    return `<style>${NodePageStyle}</style>
+<p>A node is a small program that runs on your own computer. It brings your files into the shared world, without uploading them all somewhere else first.</p>
+<ol class="node-how">
+<li>${Computer}<strong>Your computer</strong><span class="dim">Your files stay here, in the folders you choose.</span></li>
+<li class="to" aria-hidden="true">&#8644;</li>
+<li>${HubSign}<strong>The hub</strong><span class="dim">Asks your node for a file when it’s needed.</span></li>
+<li class="to" aria-hidden="true">&#8644;</li>
+<li>${World}<strong>The shared world</strong><span class="dim">Your files open here: for you alone, unless you share a folder.</span></li>
+</ol>`;
+}
+
+//  |how|: with the picture among it, for a page that hasn't it at the top
+export function moreAboutNodes(how = false): string {
+    return `<section class="node-more"><h2>More about nodes</h2>${how ? `
+<details><summary>How does it work?</summary>${aboutNodes()}</details>` : ''}
+<details><summary>What can I do with one?</summary>
+<ul><li>Open your pictures, text, ANSI art and 3D models from inside the world.</li>
+<li>Play your own music on a room’s radio, where the hub’s admin allows it.</li>
+<li>Follow news feeds and webcams, fetched by your computer.</li>
+<li>Show files from your Dropbox.</li></ul></details>
+<details><summary>What can the hub see?</summary>
+<p>Only the folders you list, and the files in them: their names, sizes and contents. Hidden files, shortcuts and everything else on your computer are left out. Your computer connects out to the hub, so nothing on it is opened to the internet.</p>
+<p>The hub keeps copies of files that have been opened, and of small ones, so that they still open while your computer is off. Remove a file from your folder and its copy goes too, soon after your node next connects. Remove the node and all its copies go.</p></details>
+<details><summary>Who else can see my files?</summary>
+<p>No one, to begin with: they’re shown to you alone. You can share a folder with people you name, or with anyone signed in, in the node’s own settings. The hub’s admin decides which nodes may share.</p></details>
+<details><summary>Does my computer have to stay on?</summary>
+<p>No. While it’s off, files the hub has a copy of still open, and the rest wait until your node is back.</p></details>
+<p><a href="${Guide}" rel="noopener">The full guide</a> covers every setting.</p></section>`;
+}
+
+//  How to get one running, as it is now: by hand
+export function installNode(): string {
+    return `<section class="panel"><h2>Install it</h2>
+<p>There’s no installer yet, so for now it’s set up by hand: you’ll need to be at ease with a command line. It runs on Windows, Mac and Linux, with <a href="https://nodejs.org/" rel="noopener">Node.js</a> 24 or newer.</p>
+<p><a href="${Guide}" rel="noopener">Follow the setup guide</a></p></section>`;
+}
+
+//  The node's own settings, on this computer: the hub can't see or change them
+export function nodeSettings(): string {
+    return `<section class="panel"><h2>Settings</h2>
+<p>Your folders, sharing and accounts are set on your own computer, not on the hub.</p>
+<p><a href="${NodeSettingsUrl}" rel="noreferrer noopener" target="_blank">Open my node’s settings</a> <span class="dim">(only on the computer it runs on, while it’s running)</span></p>
+<p class="hint">If it turns you away, use the link the node shows in its window when it starts. That link is new each time.</p></section>`;
+}
+
+const Kinds: Record<string, [string, string]> = {
+    image: ['▣', 'picture'],
+    text: ['≡', 'text'],
+    ansi: ['▓', 'ANSI art'],
+    model: ['◆', '3D model'],
+    audio: ['♪', 'music'],
+    voice: ['◖', 'voice'],
+};
+
+interface Shown {
+    //  folders in the one shown, each with all that's under it
+    folders: { name: string; files: number; size: number }[];
+    files: NodeFile[];
+}
+
+//  What's in |folder| ("" for the top), of |files| as the node listed them;
+//  null when nothing is under it
+export function inFolder(files: readonly NodeFile[], folder: string): Shown | null {
+    const start = folder ? `${folder}/` : '';
+    const folders = new Map<string, { name: string; files: number; size: number }>();
+    const here: NodeFile[] = [];
+    for (const f of files) {
+        //  a site's picture is shown with its site, not as a file
+        if (!f.path.startsWith(start) || f.path.startsWith('@sites/')) {
+            continue;
+        }
+        const rest = f.path.slice(start.length);
+        const slash = rest.indexOf('/');
+        if (slash < 0) {
+            here.push(f);
+            continue;
+        }
+        const name = rest.slice(0, slash);
+        const sub = folders.get(name) ?? { name, files: 0, size: 0 };
+        sub.files++;
+        sub.size += f.size;
+        folders.set(name, sub);
+    }
+    if (folder && !folders.size && !here.length) {
+        return null;
+    }
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en', { numeric: true });
+    const named = here.map(f => ({ name: f.path.slice(start.length), f })).sort(byName);
+    return { folders: [...folders.values()].sort(byName), files: named.map(x => x.f) };
+}
+
+const folderTitle = (name: string) => ('@dropbox' === name ? 'Dropbox' : name);
+const link = (folder: string, page = 1) => {
+    const q = new URLSearchParams();
+    if (folder) {
+        q.set('in', folder);
+    }
+    if (page > 1) {
+        q.set('page', String(page));
+    }
+    return `${NodePagePath}${q.size ? `?${q}` : ''}#files`;
+};
+const count = (n: number) => `${n.toLocaleString('en')} file${1 === n ? '' : 's'}`;
+
+//  The files on a node, a folder at a time
+export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams): string {
+    const asked = (query.get('in') ?? '').slice(0, 2000);
+    const shown = inFolder(files, asked);
+    const folder = shown ? asked : '';
+    const { folders, files: here } = shown ?? inFolder(files, '')!;
+    if (!folders.length && !here.length) {
+        return '';
+    }
+    const pages = Math.max(1, Math.ceil(here.length / PerPage));
+    const page = Math.min(pages, Math.max(1, Math.floor(Number(query.get('page'))) || 1));
+    const parts = folder ? folder.split('/') : [];
+    const way = [
+        parts.length ? `<a href="${link('')}">All folders</a>` : 'All folders',
+        ...parts.map((p, i) =>
+            i === parts.length - 1 ? `<strong>${esc(folderTitle(p))}</strong>` : `<a href="${esc(link(parts.slice(0, i + 1).join('/')))}">${esc(folderTitle(p))}</a>`
+        ),
+    ].join(' / ');
+    const rows = [
+        ...(1 === page ? folders : []).map(
+            f =>
+                `<tr><td><span class="kind" aria-hidden="true">📁</span><a href="${esc(link(folder ? `${folder}/${f.name}` : f.name))}">${esc(folderTitle(f.name))}</a></td><td>${count(f.files)}</td><td class="n">${sizeText(f.size)}</td></tr>`
+        ),
+        ...here.slice((page - 1) * PerPage, page * PerPage).map(f => {
+            const name = esc(f.path.split('/').pop()!);
+            const [sign, kind] = Kinds[f.form ?? ''] ?? ['·', 'file'];
+            //  a voice or a track isn't a page of its own
+            const opens = f.form && !f.problem && 'voice' !== f.form && 'audio' !== f.form;
+            const open = 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`;
+            return `<tr><td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
+        }),
+    ].join('\n');
+    const turn =
+        pages > 1
+            ? `<p>${page > 1 ? `<a href="${esc(link(folder, page - 1))}">Previous</a> · ` : ''}Page ${page} of ${pages}${page < pages ? ` · <a href="${esc(link(folder, page + 1))}">Next</a>` : ''}</p>`
+            : '';
+    return `${shown ? '' : '<p class="warn">That folder isn’t on your node now.</p>'}
+<nav aria-label="Folder">${way}</nav>
+<table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">What it is</th><th scope="col" class="n">Size</th></tr></thead>
+<tbody>${rows}</tbody></table>
+${turn}`;
+}

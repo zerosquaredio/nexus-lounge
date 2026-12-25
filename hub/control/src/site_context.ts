@@ -219,7 +219,8 @@ export interface SiteContext {
     readonly mudShut: (did: string, name: string, portal: string) => string | null;
     readonly mudUrl: (bbs: string, portal: string) => string;
     readonly mudPage: (who: WebSession, name: string, portal: string, made?: string) => string;
-    readonly nodeSection: (who: WebSession, error?: string) => string;
+    readonly nodeSection: (who: WebSession, error?: string, query?: URLSearchParams) => string;
+    readonly nodePage: (who: WebSession | null, query: URLSearchParams) => string;
     readonly nodeAskForm: (error?: string) => string;
     readonly saveLink: (name: string, text: string) => string;
     readonly nodeCredentials: (who: WebSession, name: string, token: string, fresh: boolean) => string;
