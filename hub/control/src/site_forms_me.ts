@@ -10,6 +10,7 @@ import { lookOptionsOf, MaxLookHeight, MinLookHeight } from './profiles.ts';
 import type { WebSession } from './signin.ts';
 import { NodeArranges } from './node_arrange.ts';
 import { NodeDescribes } from './node_describe.ts';
+import { modelPagePolicy } from './model_files.ts';
 import { ArrangePath, DescribePath, HideTagPath, NodePageStyle } from './node_page.ts';
 import { PortalRe } from './signon.ts';
 import { type Answered, type FormVisit, NotMine } from './site_visit.ts';
@@ -269,7 +270,7 @@ export function makeMyForms(site: SiteContext) {
             const done = await describes.take(path, who.did, form);
             return 'to' in done
                 ? redirect(res, done.to)
-                : send(res, done.status, page('Your node', `<style>${NodePageStyle}</style>${nodeSection(who, done.why, done.query)}`, who));
+                : send(res, done.status, page('Your node', `<style>${NodePageStyle}</style>${nodeSection(who, done.why, done.query)}`, who), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
         }
 
         //  a resource node of one's own (build_resource_nodes.md)

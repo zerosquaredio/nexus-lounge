@@ -1,13 +1,16 @@
 //  "Your node" (/node, hub plan H55): what a node is, how to run one, and
 //  the files on one's own, as folders. HTML: the folder shown is in the
 //  address (?in=art/sketches; ?find= and ?tag= look through all of them), so a list of thousands is sent a page at a
-//  time. Its one script puts files in the folder shown (node_upload.ts),
-//  where the node takes them.
+//  time. A model shows the picture beside it on the node, which has then no
+//  line of its own, and turns in 3D in a small window under it. Its scripts
+//  do that and choose files (NodeFilesScript), and put files in the folder
+//  shown (node_upload.ts), where the node takes them.
 
 import { sizeText } from './board_files.ts';
 import { esc } from './html.ts';
 import { fileTag } from './node_about.ts';
-import type { NodeFile, NodeKeeping } from './node_files.ts';
+import { ViewerStyle } from './model_files.ts';
+import { picturesBeside, type NodeFile, type NodeKeeping } from './node_files.ts';
 import { pageScript } from './page_script.ts';
 import { NodeUploadPath, NodeUploadScriptPath } from './node_upload.ts';
 
@@ -18,7 +21,7 @@ export const HideTagPath = '/node/hide-tag';
 //  its files moved, renamed, deleted (node_arrange.ts)
 export const ArrangePath = '/node/arrange';
 export const NodeFilesScriptPath = '/node/files.js';
-export const NodeFilesScript = pageScript(['node_files.js'], null);
+export const NodeFilesScript = pageScript(['node_files.js', 'node_models.js'], null);
 //  the node's own settings page, on its owner's computer
 export const NodeSettingsUrl = 'http://localhost:8831/';
 const Docs = 'https://github.com/zerosquaredio/nexus-lounge/blob/master';
@@ -63,6 +66,15 @@ section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } secti
 .node-files .edit { font-size: var(--t-sm); margin-left: var(--s2); }
 h3.node-one { overflow-wrap: anywhere; } form.node-one :is(input, textarea) { width: 100%; max-width: 30rem; box-sizing: border-box; }
 .node-files .kind { display: inline-block; width: 1.6em; }
+.node-with { display: flex; gap: var(--s3); align-items: flex-start; } .node-with > :last-child { flex: 1; min-width: 0; }
+@media (max-width: 34rem) { .node-with { flex-direction: column; gap: var(--s1); } }
+.node-pic { position: relative; flex: none; display: block; width: 6.5rem; aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #111; color: #ddd; }
+.node-pic.large { width: min(16rem, 100%); } .node-pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.node-pic span { position: absolute; right: 0; bottom: 0; padding: .1rem .4rem; background: #000c; color: #fff; font-size: var(--t-sm); }
+.node-pic:hover, .node-pic[aria-expanded="true"] { outline: 2px solid var(--accent); }
+.node-3d { max-width: 28rem; padding: var(--s2); border: 1px solid var(--accent); border-radius: var(--radius); margin: var(--s2) 0; }
+.node-3d header { display: flex; gap: var(--s2); align-items: center; justify-content: space-between; margin-bottom: var(--s2); } .node-3d header strong { overflow-wrap: anywhere; min-width: 0; } .node-3d p { margin: 0; }
+${ViewerStyle}
 `;
 
 const Computer = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="10" width="52" height="34" rx="3"/><path d="M24 54h16M32 44v10" class="soft"/><path d="M20 22h8l3 3h13v12H20z"/></svg>`;
@@ -260,8 +272,17 @@ const mayDescribe = (f: NodeFile, adds: Adds) => !!adds.hidden && !f.path.starts
 const tagForm = (tag: string, act: 'hide' | 'show', words: string) =>
     `<form class="inline" method="post" action="${HideTagPath}"><input type="hidden" name="tag" value="${esc(tag)}"><input type="hidden" name="do" value="${act}"><button class="small">${words}</button></form>`;
 
+//  Which of |files| is the picture of the model |f|
+const picturesIn = (files: readonly NodeFile[]) => picturesBeside(files.filter(f => 'image' === f.form && !f.problem && !f.path.startsWith('@')));
+
+//  A model by its |picture|: a link to its own page, which node_models.js
+//  has open it in 3D here, under this
+const shown3d = (f: NodeFile, picture: NodeFile | undefined, large = false) =>
+    `<a class="node-pic${large ? ' large' : ''}" href="/node/model/${f.sha256}" data-model="/node/files/${f.sha256}" data-name="${esc(f.path.split('/').pop()!)}" aria-label="Show ${esc(f.path.split('/').pop()!)} in 3D (${sizeText(f.size)})">${picture ? `<img src="/node/files/${picture.sha256}" alt="" loading="lazy" decoding="async">` : ''}<span aria-hidden="true">3D</span></a>`;
+const PageScript = `<script src="${NodeFilesScriptPath}" defer></script>`;
+
 //  One file, and what its owner may say of it
-function oneFile(f: NodeFile, adds: Adds, saved: boolean): string {
+function oneFile(f: NodeFile, adds: Adds, saved: boolean, picture?: NodeFile): string {
     const at = f.path.lastIndexOf('/');
     const a = f.about ?? { tags: [] };
     const field = (name: 'title' | 'by' | 'licence', label: string, max: number) =>
@@ -272,6 +293,7 @@ function oneFile(f: NodeFile, adds: Adds, saved: boolean): string {
 ${saved ? '<p class="notice ok" role="status">Saved on your node.</p>' : ''}
 <h3 class="node-one">${esc(f.path.slice(at + 1))}</h3>
 <p class="dim">${Kinds[f.form ?? '']?.[1] ?? 'file'} · ${sizeText(f.size)}${a.triangles ? ` · ${a.triangles.toLocaleString('en')} triangles` : ''}${a.clips ? ` · ${a.clips} movement${1 === a.clips ? '' : 's'}` : ''}</p>
+${'model' === f.form && !f.problem ? `<div>${shown3d(f, picture, true)}</div>${picture ? `<p class="hint">Its picture is <a href="${esc(nodeFileLink(picture.path))}">${esc(picture.path.slice(at + 1))}</a>, and goes with it when it’s moved, renamed or deleted.</p>` : ''}${PageScript}` : ''}
 ${
     !mayDescribe(f, adds)
         ? '<p class="hint">Its details can’t be changed from here: the node’s program needs an update, or it has only just connected.</p>'
@@ -289,6 +311,9 @@ ${a.own ? `<form method="post" action="${DescribePath}">${who}<input type="hidde
 //  whether what's at |path| may be moved, renamed and deleted from here
 const mayArrange = (path: string, adds: Adds) => adds.connected && path.includes('/') && !!adds.manages?.includes(path.split('/')[0]!);
 
+//  and given tags, with others or a whole folder
+const mayTag = (path: string, adds: Adds) => adds.connected && !!adds.tagsMany && !path.startsWith('@');
+
 //  A form of ArrangePath's, sent back to |back|
 const arrangeForm = (back: string, act: string, fields: Record<string, string>, inside: string) =>
     `<form method="post" action="${ArrangePath}"><input type="hidden" name="do" value="${act}"><input type="hidden" name="back" value="${esc(back)}">${Object.entries(fields)
@@ -301,7 +326,15 @@ ${arrangeForm(back, 'rename', { item: path }, `<p><label for="node-name">New nam
 ${arrangeForm(path.split('/').slice(0, -1).length ? new URLSearchParams({ in: path.split('/').slice(0, -1).join('/') }).toString() : '', 'delete', { item: path }, '<p><button>Move it to the bin</button></p>')}</details>`;
 
 //  What to do with those chosen in the list
-function chosen(files: readonly NodeFile[], adds: Adds): string {
+function chosen(files: readonly NodeFile[], adds: Adds, moves: boolean): string {
+    const all = '<p class="node-do"><label hidden><input type="checkbox" id="node-all"> Choose all of these</label></p>';
+    //  (first, so that Enter in the box is Add)
+    const tags = adds.tagsMany
+        ? '<p class="node-do"><label for="node-tags">Tags for those chosen, and for all that’s in a folder chosen</label> <input id="node-tags" name="tags" maxlength="400" placeholder="cyberpunk, robot"> <button name="do" value="tag">Add</button> <button name="do" value="untag">Take off</button></p>'
+        : '';
+    if (!moves) {
+        return all + tags;
+    }
     const places = new Set(adds.manages);
     for (const path of [...files.map(f => f.path.split('/').slice(0, -1).join('/')), ...(adds.empty ?? [])]) {
         const parts = path.split('/');
@@ -313,8 +346,7 @@ function chosen(files: readonly NodeFile[], adds: Adds): string {
         .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
         .slice(0, 2000)
         .map(p => `<option value="${esc(p)}">${esc(p)}${adds.shared?.includes(p.split('/')[0]!) ? ' (others can see it)' : ''}</option>`);
-    return `<p class="node-do"><label hidden><input type="checkbox" id="node-all"> Choose all of these</label>
-<label for="node-to">Move those chosen to</label> <select id="node-to" name="to"><option value="">a folder…</option>${options.join('')}</select> <button name="do" value="move">Move</button> <button name="do" value="delete">Move them to the bin</button></p>`;
+    return `${all}${tags}<p class="node-do"><label for="node-to">Move those chosen to</label> <select id="node-to" name="to"><option value="">a folder…</option>${options.join('')}</select> <button name="do" value="move">Move</button> <button name="do" value="delete">Move them to the bin</button></p>`;
 }
 
 function newFolder(folder: string, back: string, adds: Adds): string {
@@ -358,7 +390,7 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
     const one = query.get('file');
     const file = one ? files.find(f => f.path === one) : null;
     if (file) {
-        return oneFile(file, adds, query.has('saved')) + (mayArrange(file.path, adds) ? renameForm(file.path, new URLSearchParams({ file: file.path }).toString()) : '');
+        return oneFile(file, adds, query.has('saved'), 'model' === file.form ? picturesIn(files)(file) : undefined) + (mayArrange(file.path, adds) ? renameForm(file.path, new URLSearchParams({ file: file.path }).toString()) : '');
     }
     if (query.has('bin') && adds.manages?.length) {
         return binView(adds);
@@ -373,7 +405,12 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
     if (!folder && !top.folders.length && !top.files.length) {
         return '';
     }
-    const { folders, files: here } = found ? { folders: [], files: found } : top;
+    const { folders, files: all } = found ? { folders: [], files: found } : top;
+    //  a model's picture is shown with it, not again as a file
+    const pictureOf = picturesIn(files);
+    const isShown = (f: NodeFile) => 'model' === f.form && !f.problem && !f.path.startsWith('@');
+    const beside = new Set(all.filter(isShown).map(pictureOf));
+    const here = all.filter(f => !beside.has(f));
     const pages = Math.max(1, Math.ceil(here.length / PerPage));
     const page = Math.min(pages, Math.max(1, Math.floor(Number(query.get('page'))) || 1));
     const parts = folder ? folder.split('/') : [];
@@ -387,8 +424,10 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
     const back = new URLSearchParams({ ...(folder ? { in: folder } : {}), ...looking, ...(page > 1 ? { page: String(page) } : {}) }).toString();
     const listed = here.slice((page - 1) * PerPage, page * PerPage);
     const under = (name: string) => (folder ? `${folder}/${name}` : name);
-    const some = listed.some(f => mayArrange(f.path, adds)) || (1 === page && folders.some(f => mayArrange(under(f.name), adds)));
-    const box = (path: string, name: string) => (some ? `<td class="c">${mayArrange(path, adds) ? `<input type="checkbox" name="item" value="${esc(path)}" aria-label="Choose ${esc(name)}">` : ''}</td>` : '');
+    const each = [...listed.map(f => f.path), ...(1 === page ? folders.map(f => under(f.name)) : [])];
+    const moves = each.some(p => mayArrange(p, adds));
+    const some = moves || each.some(p => mayTag(p, adds));
+    const box = (path: string, name: string) => (some ? `<td class="c">${mayArrange(path, adds) || mayTag(path, adds) ? `<input type="checkbox" name="item" value="${esc(path)}" aria-label="Choose ${esc(name)}">` : ''}</td>` : '');
     const rows = [
         ...(1 === page ? folders : []).map(
             f =>
@@ -403,7 +442,9 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
             //  a voice or a track isn't a page of its own
             const opens = f.form && !f.problem && 'voice' !== f.form && 'audio' !== f.form;
             const open = 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`;
-            return `<tr>${box(f.path, f.path.slice(at + 1))}<td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}${edit}${where}${described(f)}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
+            const said = `${opens ? `<a href="${open}">${name}</a>` : name}${edit}${where}${described(f)}`;
+            const cell = isShown(f) ? `<div class="node-with">${shown3d(f, pictureOf(f))}<div>${said}</div></div>` : `<span class="kind" aria-hidden="true">${sign}</span>${said}`;
+            return `<tr>${box(f.path, f.path.slice(at + 1))}<td>${cell}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
         }),
     ].join('\n');
     const turn =
@@ -414,12 +455,12 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
 ${finder(files, looking)}
 ${
     found
-        ? `<p role="status">${count(found.length)}${tag ? ` tagged <strong>${esc(tag)}</strong>` : ''}${find ? ` with “${esc(find)}”` : ''}. <a href="${link('')}">All folders</a></p>`
+        ? `<p role="status">${count(here.length)}${tag ? ` tagged <strong>${esc(tag)}</strong>` : ''}${find ? ` with “${esc(find)}”` : ''}. <a href="${link('')}">All folders</a></p>`
         : `<nav aria-label="Folder">${way}</nav>`
 }
 ${some ? `<form method="post" action="${ArrangePath}"><input type="hidden" name="back" value="${esc(back)}">` : ''}<table class="node-files"><thead><tr>${some ? '<th class="c"></th>' : ''}<th scope="col">Name</th><th scope="col">Kind</th><th scope="col" class="n">Size</th></tr></thead>
 <tbody>${rows || `<tr><td colspan="3" class="dim">${found ? 'Nothing found.' : 'Nothing in it yet.'}</td></tr>`}</tbody></table>${some ? `
-${chosen(files, adds)}</form><script src="${NodeFilesScriptPath}" defer></script>` : ''}
+${chosen(files, adds, moves)}</form>` : ''}${some || listed.some(isShown) ? PageScript : ''}
 ${turn}
 ${tag && adds.hidden ? `<p>${adds.hidden.includes(tag) ? `You’ve hidden this tag. ${tagForm(tag, 'show', 'Show it again')}` : tagForm(tag, 'hide', `Hide the tag “${esc(tag)}” everywhere`)}</p>` : ''}
 ${!found && !folder && adds.hidden?.length ? `<details><summary>Hidden tags (${adds.hidden.length})</summary><ul>${adds.hidden.map(t => `<li>${esc(t)} ${tagForm(t, 'show', 'Show again')}</li>`).join('')}</ul></details>` : ''}

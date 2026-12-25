@@ -31,6 +31,10 @@ export const MaxTags = 12;
 //  and with its owner's own
 const MaxTold = 20;
 const MaxCredits = 1024 * 1024;
+//  files tagged in one go
+export const MaxTagged = 2000;
+//  a folder's own papers, which aren't what's in it
+const Papers = /^(credits|readme|licen[cs]e|notice)\b.*\.(txt|md)$/i;
 
 type Facts = Omit<About, 'tags' | 'own'>;
 
@@ -120,8 +124,7 @@ function tagsIn(said: string): string[] {
 export function tagsFor(path: string, facts: Facts): string[] {
     const parts = path.split('/');
     const name = parts.pop()!;
-    //  a folder's own papers aren't what's in it
-    if (/^(credits|readme|licen[cs]e|notice)\b.*\.(txt|md)$/i.test(name)) {
+    if (Papers.test(name)) {
         return [];
     }
     const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
@@ -187,6 +190,34 @@ export class Abouts {
         }
         await this.own.change(path, sha256, made.about.tags, change, h => this.hashes.has(h), (p, s) => this.made.get(p)?.sha256 === s);
         this.correct();
+    }
+
+    //  Tags of its owner's added to and taken off the files at |paths|, and
+    //  all that's in those of them that are folders (1.11): how many files,
+    //  and which it couldn't be done to
+    async tagAll(paths: readonly string[], { add = [], remove = [] }: Pick<Change, 'add' | 'remove'>): Promise<{ tagged: number; failed: { path: string; why: string }[] }> {
+        if (!this.own) {
+            throw new CorrectionError('this node keeps no corrections');
+        }
+        if (![...add, ...remove].some(cleanTag)) {
+            throw new CorrectionError('that is no tag');
+        }
+        const chosen = new Set<string>();
+        const failed: { path: string; why: string }[] = [];
+        for (const p of new Set(paths)) {
+            const under = this.made.has(p) ? [p] : [...this.made.keys()].filter(k => p && k.startsWith(`${p}/`) && !Papers.test(basename(k)) && !/\.hjson$/i.test(k));
+            under.forEach(k => chosen.add(k));
+            if (!under.length) {
+                failed.push({ path: p, why: 'there’s nothing there to tag' });
+            }
+        }
+        if (chosen.size > MaxTagged) {
+            throw new CorrectionError(`that’s ${chosen.size} files: at most ${MaxTagged} are tagged at once`);
+        }
+        const files = [...chosen].map(path => ({ path, sha256: this.made.get(path)!.sha256, suggested: this.made.get(path)!.about.tags }));
+        const not = await this.own.changeAll(files, { add, remove }, h => this.hashes.has(h), (p, s) => this.made.get(p)?.sha256 === s);
+        this.correct();
+        return { tagged: files.length - not.length, failed: [...failed, ...not] };
     }
 
     //  What was at |from| is now at |to|. A credit from the CREDITS.md it

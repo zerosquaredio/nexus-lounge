@@ -1,0 +1,89 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.tagFiles",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Tags the owner adds to many of their files at once, or takes off them, as they asked on the hub's page (1.11). A folder means every file in it, but its own papers (credits, readme, licence, galleries). At most 2,000 files at once. Answered once kept.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "owner",
+          "path"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The DID of whoever asks: the node takes only its owner's word."
+          },
+          "path": {
+            "type": "array",
+            "maxLength": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "description": "The files and folders, by listed path."
+          },
+          "add": {
+            "type": "array",
+            "maxLength": 100,
+            "items": {
+              "type": "string",
+              "maxGraphemes": 40,
+              "maxLength": 400
+            },
+            "description": "Tags to add."
+          },
+          "remove": {
+            "type": "array",
+            "maxLength": 100,
+            "items": {
+              "type": "string",
+              "maxGraphemes": 40,
+              "maxLength": 400
+            },
+            "description": "Tags to take off."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "accepted"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "accepted": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "Not accepted: why, for the owner."
+            },
+            "tagged": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many files it was done to."
+            },
+            "failed": {
+              "type": "array",
+              "maxLength": 200,
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.node.arrangeFiles#failed"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

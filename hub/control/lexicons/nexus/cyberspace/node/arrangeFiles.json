@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "The owner's files moved, renamed, deleted or put back, or a folder made, as they asked on the hub's page (1.10): only in the folders they allowed it for on the node (listFiles' manages). The node replaces nothing (a name that is taken gets a number), keeps a name's ending, and puts what is deleted in a bin of its own, which no call empties. Answered once done, thing by thing.",
+      "description": "The owner's files moved, renamed, deleted or put back, or a folder made, as they asked on the hub's page (1.10): only in the folders they allowed it for on the node (listFiles' manages). The node replaces nothing (a name that is taken gets a number), keeps a name's ending, and puts what is deleted in a bin of its own, which no call empties. A model's picture (the same name beside it) goes with the model, unless another model there has it too (1.11). Answered once done, thing by thing.",
       "parameters": {
         "type": "params",
         "required": [
@@ -103,6 +103,10 @@
           "type": "string",
           "maxLength": 1024,
           "description": "Its path now; none for what went to the bin."
+        },
+        "picture": {
+          "type": "boolean",
+          "description": "Its picture went with it (1.11)."
         }
       }
     },

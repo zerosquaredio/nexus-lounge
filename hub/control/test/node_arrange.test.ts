@@ -14,6 +14,8 @@ import { NodeFiles } from '../src/node_files.ts';
 import { nodeFilesView } from '../src/node_page.ts';
 import { throughTunnel } from '../src/tunnel_fetch.ts';
 import { makeConfig as nodeConfig, type NodeConfig } from '../../../node/src/config.ts';
+import { Abouts } from '../../../node/src/about.ts';
+import { Corrections } from '../../../node/src/corrections.ts';
 import { Files } from '../../../node/src/files.ts';
 import { Manager } from '../../../node/src/manage.ts';
 import { createNodeServer } from '../../../node/src/server.ts';
@@ -47,8 +49,16 @@ describe('files on one’s own node, arranged from its page', () => {
         nc = nodeConfig({ name: 'anasnode', domain: 'hub.test', owner: Ana, folders: [{ name: 'art', path: join(dir, 'art'), manage: true }, { name: 'plain', path: join(dir, 'plain') }], rules: [{ who: 'anyone', resource: 'folder:art', do: ['read'] }] });
         const files = new Files(nc.folders);
         await files.scan();
-        const manager = new Manager({ config: nc });
-        node = createNodeServer(nc, files, () => {}, null, null, null, null, null, () => files.scan(), null, manager);
+        const own = new Corrections(join(dir, 'data', 'c.json'));
+        await own.load();
+        const abouts = new Abouts(join(dir, 'data', 'a.json'), () => {}, own);
+        const look = async () => {
+            await files.scan();
+            await abouts.learn(files);
+        };
+        await look();
+        const manager = new Manager({ config: nc, abouts });
+        node = createNodeServer(nc, files, () => {}, null, null, null, null, null, look, abouts, manager);
         await new Promise<void>(r => node.listen(0, '127.0.0.1', r));
         const config = makeConfig({ domain: 'hub.test', database: ':memory:', nodes: { enabled: true }, tunnel: { vhostHttpPort: (node.address() as AddressInfo).port } });
         nodeFiles = new NodeFiles({ config, registry, dir: join(dir, 'cache'), fetch: throughTunnel(config, { protocol: 'node', who: 'the node', silentMs: 5000 }) });
@@ -85,8 +95,11 @@ describe('files on one’s own node, arranged from its page', () => {
         const art = view('in=art');
         assert.match(art, /name="item" value="art\/doors" aria-label="Choose doors"/);
         assert.match(art, /<option value="art\/doors">art\/doors \(others can see it\)/);
-        assert.doesNotMatch(view('in=plain'), /name="item"|New folder|Rename/);
-        assert.doesNotMatch(view(), /name="item"/, 'the node’s own folders');
+        assert.doesNotMatch(view('in=plain'), /value="move"|New folder|Rename/);
+        assert.match(view('in=plain'), /name="item" value="plain\/x\.txt"[^]*value="tag"/, 'to be tagged');
+        assert.doesNotMatch(view(), /value="move"/, 'the node’s own folders');
+        const old = nodeFilesView(nodeFiles.files('anasnode'), new URLSearchParams('in=plain'), { folders: [], maxMB: 0, connected: true, hidden: [], ...nodeFiles.keeping('anasnode'), tagsMany: false });
+        assert.doesNotMatch(old, /name="item"/, 'nor tagged on a node from before 1.11');
         assert.match(view('find=png'), /name="item" value="art\/doors\/c\.png"/, 'among those found too');
         const off = nodeFilesView(nodeFiles.files('anasnode'), new URLSearchParams('in=art'), { folders: [], maxMB: 0, connected: false, ...nodeFiles.keeping('anasnode') });
         assert.doesNotMatch(off, /name="item"|New folder/);
@@ -142,5 +155,27 @@ describe('files on one’s own node, arranged from its page', () => {
         const list = JSON.parse((await ask('listFiles', {})).body);
         checkOutput('nexus.cyberspace.node.listFiles', list);
         assert.equal(list.bin.length, 1);
+        const tag = { owner: Ana, path: 'plain', add: 'one' };
+        for (const headers of [{ Origin: 'https://evil.test' }, { Host: 'localhost' }] as Record<string, string>[]) {
+            assert.notEqual((await ask('tagFiles', tag, headers)).status, 200);
+        }
+        for (const [q, accepted] of [[{ ...tag, owner: Ben }, false], [{ ...tag, add: '' }, false], [tag, true], [{ ...tag, path: 'gone' }, true]] as [Record<string, string>, boolean][]) {
+            const r = JSON.parse((await ask('tagFiles', q)).body);
+            checkOutput('nexus.cyberspace.node.tagFiles', r);
+            assert.equal(r.accepted, accepted, JSON.stringify(r));
+        }
+    });
+
+    it('are tagged many at once, whole folders too, and a model’s picture goes with it', async () => {
+        const said = await send([['do', 'tag'], ['item', 'art'], ['item', 'plain/x.txt'], ['tags', 'Neon City, old'], ['back', '']]);
+        assert.deepEqual([said.ok, said.text], [true, 'Added the tags neon-city, old to 4 files.']);
+        assert.match(view('tag=neon-city'), /4 files tagged/);
+        assert.equal((await send([['do', 'untag'], ['item', 'art/doors'], ['tags', 'old'], ['back', '']])).text, 'Took the tag old off 1 file.');
+        assert.match((await send([['do', 'tag'], ['item', 'art'], ['tags', ' , '], ['back', '']])).text, /Write a tag first/);
+        assert.match((await send([['do', 'tag'], ['item', 'art/gone'], ['tags', 'x'], ['back', '']])).text, /^Not done: gone \(there’s nothing there to tag\)\.$/);
+        writeFileSync(join(dir, 'art/m.glb'), 'm');
+        writeFileSync(join(dir, 'art/m.png'), 'p');
+        assert.equal((await send([['do', 'move'], ['item', 'art/m.glb'], ['to', 'art/doors'], ['back', 'in=art']])).text, 'Moved m.glb to art/doors, and its picture with it.');
+        assert.ok(paths().includes('art/doors/m.png'));
     });
 });

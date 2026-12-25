@@ -29,7 +29,7 @@ import type { Inbox } from './inbox.ts';
 import type { ScreenPrograms } from './screens.ts';
 import type { Sites } from './sites.ts';
 import { MaxWaitMs, type ListChanges } from './changes.ts';
-import { ManageError, type Asked, type Manager } from './manage.ts';
+import { ManageError, MaxAtOnce, type Asked, type Manager } from './manage.ts';
 import { FetchError } from './net.ts';
 
 //  The files as the hub reads them (listFiles), each with whom it's for:
@@ -148,6 +148,32 @@ export function nodeHandler(
                 });
             return;
         }
+        //  tags added to many files at once, or taken off (1.11): answered
+        //  once kept, with those it couldn't be done to
+        if ('/_node/tag' === path) {
+            if (!fromHub || 'GET' !== req.method) {
+                return send(403, 'Only the hub says this here.');
+            }
+            const q = new URLSearchParams(query);
+            const work = async () => {
+                if (q.get('owner') !== config.owner) {
+                    throw new CorrectionError("this node isn't theirs");
+                }
+                if (!abouts) {
+                    throw new CorrectionError('this node keeps no corrections');
+                }
+                const said = await abouts.tagAll(q.getAll('path').slice(0, MaxAtOnce), { add: q.getAll('add'), remove: q.getAll('remove') });
+                changes?.check();
+                return { tagged: said.tagged, failed: said.failed.slice(0, MaxAtOnce) };
+            };
+            void work()
+                .then(said => json({ node: config.name, accepted: true, ...said }))
+                .catch((e: Error) => {
+                    log(`nothing was tagged: ${e.message}`);
+                    json({ node: config.name, accepted: false, why: e instanceof CorrectionError ? e.message : "it couldn't be written there; the node's log says why" });
+                });
+            return;
+        }
         //  its files moved, renamed, deleted (to the bin) and put back, and
         //  folders made, by its owner on the hub's page (1.10; manage.ts):
         //  answered once done, thing by thing
@@ -255,7 +281,7 @@ export function nodeHandler(
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
                 uploads: config.folders.filter(f => f.uploads).map(f => f.name),
-                ...(abouts?.own ? { hidden: abouts.own.hidden } : {}),
+                ...(abouts?.own ? { hidden: abouts.own.hidden, tagsMany: true } : {}),
                 ...(manager ? { manages: manager.manages, shared: [...new Set(config.rules.map(r => r.folder))], empty: files.empty, bin: manager.bin } : {}),
                 files: listedFiles(config, files, sites, dropbox, abouts),
             });
@@ -303,7 +329,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.10';
+export const NodeProtocol = 'node=1.11';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have
@@ -321,6 +347,7 @@ export function pathOf(asked: string, query: string): string | null {
         'nexus.cyberspace.node.describeFile': '/_node/describe',
         'nexus.cyberspace.node.hideTag': '/_node/hide-tag',
         'nexus.cyberspace.node.arrangeFiles': '/_node/arrange',
+        'nexus.cyberspace.node.tagFiles': '/_node/tag',
     };
     const name = asked.slice('/xrpc/'.length);
     if (lists[name]) {

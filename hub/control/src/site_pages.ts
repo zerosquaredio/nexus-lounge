@@ -145,7 +145,7 @@ export function makePageRoutes(site: SiteContext) {
             return who ? send(res, 200, registerPage(who)) : redirect(res, '/signin');
         }
         if ('/node' === path && config.nodes.enabled) {
-            return send(res, 200, page('Your node', nodePage(who, new URL(req.url ?? '/', 'http://x').searchParams), who ?? undefined), controlsHeaders());
+            return send(res, 200, page('Your node', nodePage(who, new URL(req.url ?? '/', 'http://x').searchParams), who ?? undefined), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
         }
         if (NodeFilesScriptPath === path) {
             return sendScript(req, res, NodeFilesScript);

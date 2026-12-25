@@ -93,4 +93,22 @@ describe('the files on a node, as folders', () => {
     it('is nothing when the node lists nothing', () => {
         assert.equal(view([]), '');
     });
+
+    it('shows a model by the picture beside it, which has then no line of its own', () => {
+        const [glb, png, lone, other] = [file('m/Robot.glb', 'model'), file('m/robot.png'), file('m/lone.vrm', 'model'), file('m/cat.png')];
+        const some = [glb, png, lone, other, file('n/robot.png'), file('m/big.glb', 'model', 'larger than the hub opens'), file('m/big.png')];
+        const html = view(some, 'in=m');
+        assert.match(html, new RegExp(`<a class="node-pic" href="/node/model/${glb.sha256}" data-model="/node/files/${glb.sha256}"[^>]*><img src="/node/files/${png.sha256}"`));
+        assert.match(html, new RegExp(`href="/node/model/${lone.sha256}"[^>]*><span`), 'one without a picture turns too');
+        assert.doesNotMatch(html, />robot\.png</);
+        assert.match(html, />cat\.png<[^]*|>big\.png</);
+        assert.match(html, />big\.png</, 'as the model isn’t shown');
+        assert.equal(html.match(/files\.js"/g)?.length, 1);
+        assert.match(view(some, 'find=robot'), /2 files with/);
+        assert.match(view(some, 'in=n'), />robot\.png</);
+        assert.doesNotMatch(view(some, 'in=n'), /files\.js/);
+        const one = view(some, 'file=m/Robot.glb');
+        assert.match(one, /class="node-pic large"/);
+        assert.match(one, /Its picture is <a href="[^"]*robot\.png#files">robot\.png/);
+    });
 });

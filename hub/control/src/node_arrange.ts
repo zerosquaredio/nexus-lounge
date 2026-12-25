@@ -2,11 +2,13 @@
 //  page (/node, hub plan H55), and folders made. The node does it (its
 //  manage.ts; node 1.10), in the folders its owner allowed there, and holds
 //  to it that nothing is replaced and that what's deleted can be put back;
-//  the hub asks for it in its owner's name, and says how it went.
+//  the hub asks for it in its owner's name, and says how it went. Tags for
+//  many files at once too (node 1.11), wherever they are on the node.
 
 import type { HubConfig } from './config.ts';
 import { Limiter } from './limiter.ts';
-import type { NodeFiles } from './node_files.ts';
+import { fileTag } from './node_about.ts';
+import type { Arranged, NodeFiles } from './node_files.ts';
 import { NodePagePath } from './node_page.ts';
 import type { Registry } from './registry.ts';
 
@@ -39,6 +41,10 @@ export function backTo(said: string | null): string {
 const last = (path: string) => path.split('/').pop()!;
 const things = (n: number) => `${n} thing${1 === n ? '' : 's'}`;
 
+//  The first few that failed, by name, and why
+const someOf = (failed: { path: string; why: string }[], called: (path: string) => string) =>
+    `${failed.slice(0, 5).map(f => `${called(f.path)} (${f.why})`).join('; ')}${failed.length > 5 ? `; and ${failed.length - 5} more` : ''}`;
+
 export class NodeArranges {
     private deps: NodeArrangesDeps;
     private limit: Limiter;
@@ -67,7 +73,7 @@ export class NodeArranges {
         const paths = [...new Set(form.getAll('item'))].filter(p => p && p.length <= 1024);
         const to = (form.get('to') ?? '').slice(0, 1024);
         const name = (form.get('name') ?? '').trim().slice(0, 200);
-        if (!['folder', 'rename', 'move', 'delete', 'restore'].includes(what)) {
+        if (!['folder', 'rename', 'move', 'delete', 'restore', 'tag', 'untag'].includes(what)) {
             return say(false, 'That wasn’t understood.');
         }
         if ('folder' !== what && !paths.length) {
@@ -82,11 +88,35 @@ export class NodeArranges {
         if (['folder', 'rename'].includes(what) && !name) {
             return say(false, 'Give it a name.');
         }
+        const tags = [...new Set((form.get('tags') ?? '').slice(0, 2000).split(/[,\n]/).map(fileTag).filter(Boolean))].slice(0, 20);
+        const tagging = 'tag' === what || 'untag' === what;
+        if (tagging && !tags.length) {
+            return say(false, 'Write a tag first, or a few with commas between.');
+        }
         if (!this.limit.allow(did)) {
             return say(false, 'Too many changes in an hour. Try again later.');
         }
+        if (tagging) {
+            let tagged = 0;
+            const failed: { path: string; why: string }[] = [];
+            for (const some of inQueries(paths)) {
+                const r = await files.tagMany(node, [...tags.map((t): [string, string] => ['tag' === what ? 'add' : 'remove', t]), ...some.map((p): [string, string] => ['path', p])]);
+                if ('why' in r) {
+                    failed.push({ path: 1 === some.length ? some[0]! : 'the rest', why: r.why });
+                    break;
+                }
+                tagged += r.tagged;
+                failed.push(...r.failed);
+            }
+            if (tagged) {
+                await files.readList(node);
+            }
+            const those = `${1 === tags.length ? 'the tag' : 'the tags'} ${tags.join(', ')}`;
+            const on = `${tagged} file${1 === tagged ? '' : 's'}`;
+            return say(!failed.length, [...(tagged ? ['tag' === what ? `Added ${those} to ${on}.` : `Took ${those} off ${on}.`] : []), ...(failed.length ? [`Not done: ${someOf(failed, last)}.`] : [])].join(' '));
+        }
         const said: [string, string][] = [['do', what], ...('move' === what || 'folder' === what ? [['to', to] as [string, string]] : []), ...('folder' === what || 'rename' === what ? [['name', name] as [string, string]] : [])];
-        const done: { path: string; now: string | null }[] = [];
+        const done: Arranged[] = [];
         const failed: { path: string; why: string }[] = [];
         for (const some of 'folder' === what ? [[]] : inQueries(paths)) {
             const r = await files.arrange(node, [...said, ...some.map((p): [string, string] => ['path', p])]);
@@ -118,22 +148,24 @@ export class NodeArranges {
         return say(!failed.length, this.words(what, to, done, failed, paths.length));
     }
 
-    private words(what: string, to: string, done: { path: string; now: string | null }[], failed: { path: string; why: string }[], asked: number): string {
+    private words(what: string, to: string, done: Arranged[], failed: { path: string; why: string }[], asked: number): string {
         //  (what's in the bin is asked for by its number there)
         const called = (p: string) => ('restore' === what ? 'one of them' : last(p));
         const out: string[] = [];
         if (done.length) {
             const one = 1 === done.length ? called(done[0]!.path) : things(done.length);
             const now = done[0]!.now ?? '';
+            const pictures = done.filter(d => d.picture).length;
+            const along = !pictures ? '' : 1 === done.length ? ', and its picture with it' : `, and ${1 === pictures ? 'a model’s picture' : `${pictures} models’ pictures`} with them`;
             out.push(
                 'folder' === what
                     ? `Made the folder ${last(now)}.`
                     : 'rename' === what
-                      ? `${one} is now called ${last(now)}.`
+                      ? `${one} is now called ${last(now)}${along}.`
                       : 'move' === what
-                        ? `Moved ${one} to ${to}.`
+                        ? `Moved ${one} to ${to}${along}.`
                         : 'delete' === what
-                          ? `Moved ${one} to the bin on your node. You can put ${1 === done.length ? 'it' : 'them'} back from there.`
+                          ? `Moved ${one} to the bin on your node${along}. You can put ${1 === done.length ? 'it' : 'them'} back from there.`
                           : 1 === done.length
                             ? `Put ${last(now)} back in ${now.split('/').slice(0, -1).join('/')}.`
                             : `Put ${one} back.`
@@ -145,7 +177,7 @@ export class NodeArranges {
         }
         if (failed.length) {
             out.push(
-                `${1 === asked ? 'Not done' : `${things(asked - done.length)} not done`}: ${failed.slice(0, 5).map(f => `${called(f.path)} (${f.why})`).join('; ')}${failed.length > 5 ? `; and ${failed.length - 5} more` : ''}.`
+                `${1 === asked ? 'Not done' : `${things(Math.max(asked - done.length, failed.length))} not done`}: ${someOf(failed, called)}.`
             );
         }
         return out.join(' ');

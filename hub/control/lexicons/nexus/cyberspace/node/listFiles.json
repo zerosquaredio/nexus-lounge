@@ -50,6 +50,10 @@
               "items": { "type": "string", "maxLength": 400 },
               "description": "The tags its owner hid everywhere (1.9); given by a node that takes describeFile and hideTag."
             },
+            "tagsMany": {
+              "type": "boolean",
+              "description": "Whether the node takes tagFiles (1.11)."
+            },
             "manages": {
               "type": "array",
               "maxLength": 20,

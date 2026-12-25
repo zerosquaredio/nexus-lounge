@@ -45,6 +45,11 @@ computer.
 - **Click a file** to open it: pictures, text, ANSI art and 3D models. Music
   and voices are listed but have no page of their own. A file that's too
   large, or of a kind the hub doesn't open, is listed too.
+- **3D models** show their picture. Click it, and the model opens in a small
+  window underneath, where you can turn it and play its movements. Only one
+  is open at a time: click another picture, the same one again, or **Close**.
+  The picture is the file with the same name beside the model (`door.glb`
+  and `door.png`), and isn't listed again by itself.
 - **Find a file** looks in every folder at once, in names, titles, makers,
   licences and tags. With several words, a file must have them all.
 - **Tags** under the search box are the ones most of your files have. Click
@@ -87,6 +92,9 @@ delete its files from the hub's page**, then **Allow it**.*
   **Rename or delete …**. A file keeps its ending, such as `.png`.
 - **Delete:** tick them and press **Move them to the bin**.
 
+A model's picture goes with it when you move, rename, delete or put back the
+model. If two models share a picture, it stays with the one left behind.
+
 Nothing is ever replaced: a moved file whose name is taken gets a number,
 and you can't rename a file to a name that's in use.
 
@@ -100,7 +108,6 @@ that's for good.
 
 - A gallery or page that names a file by its folder and name won't find it
   after a move or a rename.
-- A model's picture doesn't go with it. Tick both.
 - A file your node's settings use, such as a station's tracks, can't be
   moved until you change those settings.
 
@@ -113,7 +120,10 @@ the file and its folders. It sometimes guesses badly.
 - **To correct a file,** press **Edit** beside it, change what's wrong, and
   **Save**. Put commas between tags. **Undo all my changes to this file**
   goes back to what your node worked out.
-- **To be rid of a tag,** click it, then **Hide the tag … everywhere**. It's
+- **To tag many at once,** tick files or whole folders, write the tags in the
+  box under the list, and press **Add** or **Take off**. A folder means
+  everything in it.
+- **To be rid of a tag everywhere,** click it, then **Hide the tag … everywhere**. It's
   listed under **Hidden tags**, below your folders, if you want it back.
 
 What you write is kept on your node and follows a file you move or rename.

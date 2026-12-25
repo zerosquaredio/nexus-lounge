@@ -268,7 +268,8 @@ direction, 2026-12-06):
 - **Its owner arranges its files from the hub's page** (2026-12-25, node
   1.10): `arrangeFiles` moves, renames, deletes to a bin on the node and
   puts back, in folders marked `manage` on the node (`manage.ts`); never
-  replacing, and never emptying the bin.
+  replacing, and never emptying the bin. A model's picture goes with it, and
+  `tagFiles` tags many files or whole folders at once (node 1.11).
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

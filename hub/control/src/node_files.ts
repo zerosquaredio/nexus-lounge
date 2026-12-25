@@ -100,6 +100,8 @@ export interface NodeKeeping {
     shared: string[];
     //  folders with nothing listed in them
     empty: string[];
+    //  whether it takes tags for many files at once (1.11)
+    tagsMany?: boolean;
     bin: { id: string; path: string; at: string; files: number; size: number; folder: boolean }[];
 }
 
@@ -109,11 +111,31 @@ const strings = (v: unknown, most: number, ok: (s: string) => boolean): string[]
 const okPath = (p: string) => !!p && p.length <= 1024 && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(p);
 const amount = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
 
+//  One thing arranged: where it is now, and whether its picture went with it
+export interface Arranged {
+    path: string;
+    now: string | null;
+    picture: boolean;
+}
+
+//  What a node says of the things it was asked to do
+const saidOf = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).filter((x): x is Record<string, unknown> & { path: string } => !!x && 'string' === typeof x.path);
+const failedIn = (r: Record<string, unknown>) => saidOf(r.failed).map(f => ({ path: f.path, why: String(f.why ?? 'your node gave no reason').slice(0, 300) }));
+const whyNot = (r: Record<string, unknown>) => ('string' === typeof r.why ? r.why.slice(0, 300) : 'your node gave no reason');
+
+//  The picture beside a model, of |images|: the same name in the same folder
+export function picturesBeside<T extends { node: string; path: string }>(images: readonly T[]): (model: { node: string; path: string }) => T | undefined {
+    const stem = (f: { node: string; path: string }) => `${f.node}/${f.path.replace(/\.[^./]*$/, '').toLowerCase()}`;
+    const pictures = new Map(images.map(i => [stem(i), i]));
+    return model => pictures.get(stem(model));
+}
+
 function keepingOf(raw: Record<string, unknown>): NodeKeeping {
     return {
         manages: strings(raw.manages, 20, s => FolderRe.test(s)),
         shared: strings(raw.shared, 20, s => FolderRe.test(s)),
         empty: strings(raw.empty, 500, okPath),
+        tagsMany: true === raw.tagsMany,
         bin: (Array.isArray(raw.bin) ? raw.bin.slice(0, 100) : []).flatMap(b => {
             const { id, path, at, files, size, folder } = (b ?? {}) as Record<string, unknown>;
             return 'string' === typeof id && /^[0-9a-f-]{1,40}$/.test(id) && 'string' === typeof path && okPath(path) && 'string' === typeof at && !Number.isNaN(Date.parse(at))
@@ -197,6 +219,7 @@ export class NodeFiles {
             [`${NodePath}describeFile`]: 'nexus.cyberspace.node.describeFile',
             [`${NodePath}hideTag`]: 'nexus.cyberspace.node.hideTag',
             [`${NodePath}arrangeFiles`]: 'nexus.cyberspace.node.arrangeFiles',
+            [`${NodePath}tagFiles`]: 'nexus.cyberspace.node.tagFiles',
         };
         if (names[p]) {
             return `/xrpc/${names[p]}${query ? `?${query}` : ''}`;
@@ -490,17 +513,11 @@ export class NodeFiles {
                  ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 5000`
             )
             .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
-        const stem = (node: string, path: string) => `${node}/${path.replace(/\.[^./]*$/, '').toLowerCase()}`;
-        const pictures = new Map<string, string>();
-        for (const r of rows) {
-            if ('image' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= this.limits().image) {
-                pictures.set(stem(r.node, r.path), r.sha256);
-            }
-        }
+        const pictureOf = picturesBeside(rows.filter(r => 'image' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= this.limits().image));
         const max = this.limits().model;
         return rows
             .filter(r => 'model' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= max)
-            .map(r => ({ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, picture: pictures.get(stem(r.node, r.path)) ?? null }));
+            .map(r => ({ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, picture: pictureOf(r)?.sha256 ?? null }));
     }
 
     //  The galleries on nodes |did| may see (H47, build_galleries.md §6):
@@ -702,21 +719,29 @@ export class NodeFiles {
     }
 
     //  What |node|'s owner |asked| done with its files (node 1.10)
-    async arrange(node: Bbs, asked: [string, string][]): Promise<{ done: { path: string; now: string | null }[]; failed: { path: string; why: string }[] } | { why: string }> {
+    async arrange(node: Bbs, asked: [string, string][]): Promise<{ done: Arranged[]; failed: { path: string; why: string }[] } | { why: string }> {
         const q = new URLSearchParams([['owner', node.sysopDid], ...asked]);
         try {
             const r = JSON.parse((await this.fetchVia(node.name, `${NodePath}arrangeFiles?${q}`, 1024 * 1024, NodeFiles.UploadMs)).toString('utf8')) as Record<string, unknown>;
-            if (true !== r.accepted) {
-                return { why: 'string' === typeof r.why ? r.why.slice(0, 300) : 'your node gave no reason' };
-            }
-            const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).filter(x => x && 'string' === typeof x.path);
-            return {
-                done: list(r.done).map(d => ({ path: d.path as string, now: 'string' === typeof d.now ? d.now.slice(0, 1024) : null })),
-                failed: list(r.failed).map(f => ({ path: f.path as string, why: String(f.why ?? 'your node gave no reason').slice(0, 300) })),
-            };
+            return true === r.accepted
+                ? { done: saidOf(r.done).map(d => ({ path: d.path, now: 'string' === typeof d.now ? d.now.slice(0, 1024) : null, picture: true === d.picture })), failed: failedIn(r) }
+                : { why: whyNot(r) };
         } catch (e) {
             this.log(`${node.name}: arrangeFiles wasn't answered: ${(e as Error).message}`);
             return { why: 'your node didn’t answer: look at whether it’s still running, and at the folder, as it may have been done' };
+        }
+    }
+
+    //  Tags |node|'s owner |asked| be added to many files, or taken off
+    //  (node 1.11): how many it was done to
+    async tagMany(node: Bbs, asked: [string, string][]): Promise<{ tagged: number; failed: { path: string; why: string }[] } | { why: string }> {
+        const q = new URLSearchParams([['owner', node.sysopDid], ...asked]);
+        try {
+            const r = JSON.parse((await this.fetchVia(node.name, `${NodePath}tagFiles?${q}`, 1024 * 1024, NodeFiles.UploadMs)).toString('utf8')) as Record<string, unknown>;
+            return true === r.accepted ? { tagged: amount(r.tagged), failed: failedIn(r) } : { why: whyNot(r) };
+        } catch (e) {
+            this.log(`${node.name}: tagFiles wasn't answered: ${(e as Error).message}`);
+            return { why: 'your node didn’t answer: look at whether it’s still running' };
         }
     }
 

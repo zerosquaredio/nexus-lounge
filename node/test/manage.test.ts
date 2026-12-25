@@ -202,4 +202,65 @@ describe("the owner's files, arranged from the hub's page", () => {
         assert.ok(abouts.of('art/gates/deep/c.txt')!.tags.includes('own'));
         assert.ok(!read('data/corrections.json').includes('art/doors'), 'no record left behind');
     });
+
+    it('takes a model’s picture wherever the model goes, and brings it back', async () => {
+        for (const p of ['art/m/x.glb', 'art/m/X.png', 'art/m/x.txt', 'art/to/x.png', 'art/m/two.glb', 'art/m/two.vrm', 'art/m/two.webp']) {
+            put(p);
+        }
+        await look();
+        await abouts.tagAll(['art/m/X.png'], { add: ['mine'] });
+        //  a picture there already isn't taken for its own
+        assert.deepEqual(await ask({ do: 'move', paths: ['art/m/x.glb'], to: 'art/to' }), { done: [{ path: 'art/m/x.glb', now: 'art/to/x (2).glb', picture: true }], failed: [] });
+        assert.equal(read('art/to/x (2).png'), 'art/m/X.png');
+        assert.ok(abouts.of('art/to/x (2).png')!.tags.includes('mine'), 'with what was said of it');
+        assert.ok(existsSync(at('art/m/x.txt')) && 'art/to/x.png' === read('art/to/x.png'));
+        assert.deepEqual((await ask({ do: 'rename', paths: ['art/to/x (2).glb'], name: 'door.glb' })).done, [{ path: 'art/to/x (2).glb', now: 'art/to/door.glb', picture: true }]);
+        await refused({ do: 'rename', paths: ['art/to/door.glb'], name: 'x.glb' }, /there’s a x\.png there already/);
+        assert.ok(existsSync(at('art/to/door.glb')) && existsSync(at('art/to/door.png')));
+        //  both chosen, the picture first: once each
+        const both = await ask({ do: 'move', paths: ['art/to/door.png', 'art/to/door.glb'], to: 'art/m' });
+        assert.deepEqual(both, { done: [{ path: 'art/to/door.glb', now: 'art/m/door.glb', picture: true }, { path: 'art/to/door.png', now: 'art/m/door.png' }], failed: [] });
+        //  one thing in the bin, and back
+        assert.equal((await ask({ do: 'delete', paths: ['art/m/door.glb'] })).done[0]!.picture, true);
+        assert.ok(!existsSync(at('art/m/door.png')));
+        assert.deepEqual(manager.bin.map(b => [b.path, b.files, b.folder]), [['art/m/door.glb', 2, false]]);
+        put('art/m/door.png', 'new');
+        assert.equal((await ask({ do: 'restore', paths: [manager.bin[0]!.id] })).done[0]!.now, 'art/m/door (2).glb');
+        assert.deepEqual([read('art/m/door (2).png'), read('art/m/door.png')], ['art/m/X.png', 'new']);
+        //  while another model has the same picture, it stays with that one
+        assert.equal((await ask({ do: 'move', paths: ['art/m/two.glb'], to: 'art/to' })).done[0]!.picture, undefined);
+        assert.ok(existsSync(at('art/m/two.webp')));
+        assert.equal((await ask({ do: 'move', paths: ['art/m/two.vrm'], to: 'art/to' })).done[0]!.picture, true);
+    });
+
+    it('says so when a picture can’t go with its model', async () => {
+        put('art/m/x.glb');
+        put('art/m/x.png');
+        await look();
+        const m = make({ rename: async (a, b) => (String(a).endsWith('.png') ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' })) : rename(a, b)) });
+        const r = await ask({ do: 'move', paths: ['art/m/x.glb'], to: 'art/doors' }, m);
+        assert.deepEqual(r.done, [{ path: 'art/m/x.glb', now: 'art/doors/x.glb' }]);
+        assert.equal(r.failed[0]!.path, 'art/m/x.png');
+        assert.match(r.failed[0]!.why, /open in a program/);
+        assert.ok(existsSync(at('art/m/x.png')));
+    });
+
+    it('tags all in a folder at once, but not its papers, and takes tags off', async () => {
+        for (const p of ['art/set/a.glb', 'art/set/in/b.glb', 'art/set/CREDITS.md', 'art/set/gallery.hjson', 'art/setting.png']) {
+            put(p);
+        }
+        await look();
+        assert.deepEqual(await abouts.tagAll(['art/set', 'art/a.png', 'art/none'], { add: ['Neon City'] }), { tagged: 3, failed: [{ path: 'art/none', why: 'there’s nothing there to tag' }] });
+        const tagged = files.known().map(f => f.path).filter(p => abouts.of(p)?.tags.includes('neon-city'));
+        assert.deepEqual(tagged.sort(), ['art/a.png', 'art/set/a.glb', 'art/set/in/b.glb']);
+        //  one the node suggests itself goes too
+        assert.ok(abouts.of('art/set/a.glb')!.tags.includes('art'));
+        assert.equal((await abouts.tagAll(['art/set'], { remove: ['neon-city', 'art'] })).tagged, 2);
+        assert.ok(!abouts.of('art/set/in/b.glb')!.tags.some(t => ['neon-city', 'art'].includes(t)));
+        await abouts.hideTag('dull', true);
+        const no = await abouts.tagAll(['art/set'], { add: ['dull'] });
+        assert.equal(no.tagged, 0);
+        assert.match(no.failed[0]!.why, /hidden the tag/);
+        await assert.rejects(abouts.tagAll(['art/set'], { add: ['!!'] }), /no tag/);
+    });
 });

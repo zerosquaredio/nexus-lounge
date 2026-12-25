@@ -1,6 +1,6 @@
 {
     "name": "nexus-lounge-resource-node",
-    "version": "1.10.1",
+    "version": "1.11.0",
     "description": "A resource node: serves files from its owner's folders to a Cyberspace Framework hub, through the hub's tunnel",
     "private": true,
     "license": "BSD-2-Clause",
