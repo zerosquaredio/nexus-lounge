@@ -308,7 +308,7 @@ clicks. Later, with the hub knowing of it: higher floors and stairs; steps too
 narrow to count now (the ruined house's); people seen through a gate stand on it too; clicks
 past small plants.
 
-**Solid walls and the alleys** (on the test hub 2026-12-25, the owner's: the two
+**Solid walls and the alleys** (live 2026-12-25, the owner's: the two
 dumpster alleys couldn't be walked into). A place lists its own `solids` (the
 buildings, dumpsters, poles, the dragon gate's posts); a built thing is `solid`,
 as a whole or in parts, which `looks/tools/solid_parts.ts` measures from its
