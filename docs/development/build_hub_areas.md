@@ -319,7 +319,7 @@ arcade. Space protocol 1.46.
 
 - To do: the Old Street's things made solid (the water tower's legs, the trailer,
   the houses' walls).
-**Not sticking to them** (on the test hub 2026-12-25, the owner's: brushing a
+**Not sticking to them** (live 2026-12-25, the owner's: brushing a
 solid thing stopped one dead). Keys: the page steers along a thing just before
 one is at it, and sideways past its end or a post (`Slider`, `web/own_walk.js`).
 Clicks: the shortest way round (`web/way_round.js`), sent to the hub a leg at a
