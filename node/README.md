@@ -1,25 +1,33 @@
 # Resource node
 
 A resource node is a small program you run on your own machine. It
-connects to a Cyberspace Framework hub through a tunnel and serves files
-from folders you choose. The hub shows them to you alone, beside you on its
-map. Nothing on your machine is opened to the internet: only the hub
-reaches the node, through the tunnel.
+connects out to a Cyberspace Framework hub and serves files from folders
+you choose. The hub shows them to you, on its **Your node** page and beside
+you on its map, and to others only where you share a folder. Nothing on your
+machine is opened to the internet: only the hub reaches the node, over the
+connection the node made.
 
-This is step 1 of resource nodes ([the spec](../docs/development/resource_node.md),
-[the build plan](../docs/development/build_resource_nodes.md)): storage for
-its owner. Sharing with others, compute and agents come later.
+This guide is for setting one up and running it. For using the hub's page,
+see [Your Node](../docs/user/your_node.md). A node can also share folders, offer
+radio stations, and run small programs for screens in the world; agents come
+later ([the spec](../docs/development/resource_node.md),
+[the build plan](../docs/development/build_resource_nodes.md)).
 
 ## What you need
 
 - [Node.js](https://nodejs.org/) 24 or newer.
-- The tunnel agent, **frpc**, the same version the hub runs (0.72.0 for
-  hub.cyberspace.nexus). How to get it is below.
+- A way to connect. Where the hub's admin has turned on direct connections,
+  as on hub.cyberspace.nexus, the node [connects by itself](#without-the-tunnel-agent-on-trial)
+  and needs nothing more: skip every step about `frpc`. Elsewhere, the tunnel
+  agent, **frpc**, the same version the hub runs; how to get it is below.
 - A node on the hub: sign in to the hub's site with the account that will
-  own the node, open your profile (`/me`), and under **Your node** ask for
-  one. Once the hub's admin approves it, press **New token** there and save
-  the agent config it shows as `NAME-agent.toml` (your node's name) in this
-  folder. That file holds your node's password on the hub: keep it private.
+  own the node, open **Register**, and ask for one under **A resource
+  node**. Once the hub's admin approves it, press **New token** on **Your
+  node** (`/node`). For the tunnel agent, save the agent config it
+  shows as `NAME-agent.toml` (your node's name) in this folder. To connect
+  directly, save only the token from that config, the long text in quotes
+  after `metadatas.token`, as `node-token.txt` here instead. Either
+  file holds your node's password on the hub: keep it private.
   The same page shows the `node.json` to start from.
 
 ## Getting frpc
@@ -233,7 +241,7 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
    files it found and that it's listening; frpc says it logged in and
    started the proxy `node`.
 
-Within a few minutes, your profile on the hub says how many files it
+Within a few minutes, **Your node** on the hub says how many files it
 listed, and the map shows a small diamond beside you that opens them.
 
 ## Starting with Windows
@@ -424,7 +432,7 @@ changed.
 - The hub keeps copies of files you've opened, and of small ones, in a
   cache of its own, so they still open while your machine is off. A file
   you remove from your folders leaves the hub's cache within a few minutes
-  of the node's next look; removing your node from your profile deletes
+  of the node's next look; removing your node on **Your node** deletes
   everything the hub kept of it.
 
 ## Tests
