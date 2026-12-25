@@ -22,6 +22,21 @@ export const isLook = look => !!look && 'string' === typeof look.url && /^\/asse
 
 export const lookUrl = look => (isLook(look) ? look.url : null);
 
+//  Whether a pointer's |hit|, on what's of |kind|, is on a shape not shown: the
+//  built-in one of a thing, a mob or a person, hidden once its look came
+//  (the raycaster hits it all the same). A place's floor under its own
+//  model, or a clear gate's opening, is hidden and still clicked
+export function unseen(hit, kind) {
+    if ('built' !== kind && 'object' !== kind && 'person' !== kind) {
+        return false;
+    }
+    let o = hit.object;
+    while (o && o.visible) {
+        o = o.parent;
+    }
+    return !!o;
+}
+
 //  The triangles a model draws
 export function triangles(model) {
     let n = 0;

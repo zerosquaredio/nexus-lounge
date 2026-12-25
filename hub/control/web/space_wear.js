@@ -516,6 +516,10 @@ export class Wearing {
         //  (and how it was asked for: lighten)
         this.wornAs.set(model, worn);
         group.add(model);
+        //  what of it can be stood on (space_ground.js)
+        if (clickAs && ('built' === clickAs.kind || 'gate' === clickAs.kind) && this.v.grounds) {
+            this.v.grounds.put(group, model, clickAs);
+        }
         if (vrm) {
             model.userData.vrm = vrm;
             //  and on what wears it, for its hand (inHand)

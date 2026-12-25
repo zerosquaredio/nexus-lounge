@@ -8,7 +8,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { outlineOf, turnOf as wallTurn } from './room_shape.js';
 import {
-    BuildPitch, BuildPitchHigh, BuildPitchLow, lines, onTop, rad, WalkHelp, WallHeight,
+    BuildPitch, BuildPitchHigh, BuildPitchLow, lines, onTop, rad, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { label } from './space_labels.js';
 
@@ -283,7 +283,7 @@ export class Builder {
             while (o && !o.userData.kind) {
                 o = o.parent;
             }
-            if (!o) {
+            if (!o || unseen(hit, o.userData.kind)) {
                 continue;
             }
             const k = o.userData.kind;

@@ -294,4 +294,16 @@ Left (it went live with these open, for the owner to walk through):
   street's model.
 - Coming out on the Old Street, the view starts with the door's frame in the way.
 - A model without normals is black at High: work them out as it loads.
+
+**Models' own ground** (2026-12-25, the owner's: one waded through the water
+tower's slab, and a click on it did nothing). The 3D view finds, from a thing's
+or a gate frame's shape, the level surfaces under 0.75 m wide enough to stand on
+(`web/ground.js`, 1 to 14 ms a model, once). People are drawn on top of them and
+a click there walks; a held or right click is still the thing's. The hub's word
+of where people are stays flat. Things' hidden built-in shapes no longer catch
+clicks. Later, with the hub knowing of it: things in the way stop one (walls,
+the dragon gate's posts); higher floors and stairs; steps too narrow to count
+now (the ruined house's); people seen through a gate stand on it too; clicks
+past small plants.
+
 - Later: the next street; moving signs; people and sounds; rain.

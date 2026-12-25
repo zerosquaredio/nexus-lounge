@@ -34,9 +34,10 @@ import { Builder } from './space_build.js';
 import { ChessPlay } from './space_chess_play.js';
 import {
     BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, flipFrame, IndoorReflections, IndoorSun,
-    isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, WalkHelp, WallHeight,
+    isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { HipDecks } from './space_decks.js';
+import { Grounds } from './space_ground.js';
 import { Effects } from './space_fx.js';
 import { Gateways } from './space_gateways.js';
 import { PickPixels, StarSky } from './space_globe.js';
@@ -181,6 +182,7 @@ class View3D {
         this.map = map;
         //  its parts, each its own file; what they share is kept here
         this.wearing = new Wearing(this);
+        this.grounds = new Grounds(this);
         this.gateways = new Gateways(this);
         this.roomMaker = new RoomMaker(this);
         this.people = new People(this);
@@ -990,7 +992,7 @@ class View3D {
                     o = o.parent;
                 }
                 const d = o && o.userData;
-                if (!d || ('person' === d.kind && d.id === this.map.you())) {
+                if (!d || unseen(hit, d.kind) || ('person' === d.kind && d.id === this.map.you())) {
                     continue;
                 }
                 if ('object' === d.kind || 'built' === d.kind || 'chess' === d.kind) {
@@ -1026,16 +1028,23 @@ class View3D {
                 continue;
             }
             const d = o.userData;
+            if (unseen(hit, d.kind)) {
+                continue;
+            }
             //  a chessboard's set: a piece picked, or where it goes
             if ('chess' === d.kind) {
                 this.chessPlay.chessClick(d.key, hit);
                 return;
             }
+            //  a thing's or a gate's own ground (space_ground.js) is walked on
+            //  as the floor is; held or right-clicked, or a tool aimed, it's
+            //  the thing
+            const ground = go && here && ('built' === d.kind || 'gate' === d.kind) && !(this.map.useAim && this.map.useAim()) && this.grounds.clicked(hit);
             //  a way through that one is in, or the camera is (the door
             //  one just came through, the camera against the wall behind),
             //  isn't what one clicks at until one is out of it: look past
             //  it, and past oneself
-            if (('door' === d.kind || 'gate' === d.kind || 'portal' === d.kind) && this.inside(o)) {
+            if (!ground && ('door' === d.kind || 'gate' === d.kind || 'portal' === d.kind) && this.inside(o)) {
                 continue;
             }
             if ('person' === d.kind && d.id === this.map.you()) {
@@ -1061,7 +1070,7 @@ class View3D {
                 }
                 return;
             }
-            if ('floor' === d.kind) {
+            if ('floor' === d.kind || ground) {
                 //  a throw being aimed (10b): there
                 if (here && this.map.throwAim && this.map.throwAim()) {
                     this.map.throwAt({ x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
@@ -1244,6 +1253,9 @@ class View3D {
             let o = hit.object;
             while (o && !o.userData.kind) {
                 o = o.parent;
+            }
+            if (o && unseen(hit, o.userData.kind)) {
+                continue;
             }
             if (o && 'built' === o.userData.kind) {
                 this.hovered = o.userData.id;
@@ -1673,11 +1685,20 @@ class View3D {
                 if (m.item.seat && !held) {
                     p = this.people.seatedAt(m, p);
                 }
-                m.group.position.set(p.x, p.y || 0, p.z);
+                const above = p.y || 0;
                 this.moveLook(m, p);
+                //  on top of a thing's own ground (a slab, a house's floor):
+                //  who walks, and what was dropped there
+                const stands = !held && !m.item.seat && !m.item.heldBy && (m.item.carry || 'built' !== m.group.userData.kind);
+                if (stands && 'weightless' !== this.map.physicsOf(zone).mode) {
+                    p = this.grounds.raised(m, p, dt);
+                } else {
+                    m.lift = undefined;
+                }
+                m.group.position.set(p.x, p.y || 0, p.z);
                 //  (none where there's no floor: a weightless sphere's)
-                m.shadow.visible = (p.y || 0) > 0.05 && (this.low || 0) >= 0;
-                m.shadow.position.set(p.x, 0.02, p.z);
+                m.shadow.visible = above > 0.05 && (this.low || 0) >= 0;
+                m.shadow.position.set(p.x, (m.lift || 0) + 0.02, p.z);
                 if (id === this.map.you()) {
                     me = p;
                 }
