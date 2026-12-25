@@ -447,8 +447,8 @@ export function makeFileRoutes(site: SiteContext) {
         }
 
         //  a model in the hub's viewer: |about| (HTML) over it, |back| (HTML)
-        //  under it
-        const viewerPage = (name: string, about: string, url: string, size: number, back: string, cache: string) =>
+        //  under it (|now|: shown at once, not when its button is pressed)
+        const viewerPage = (name: string, about: string, url: string, size: number, back: string, cache: string, now = false) =>
             send(
                 res,
                 200,
@@ -457,7 +457,7 @@ export function makeFileRoutes(site: SiteContext) {
                     `${about}
 <style>${ViewerStyle}</style>
 <p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(size / 1024)} KB)</span></p>
-<div id="model-viewer" data-model="${esc(url)}" data-label="${esc(name)}"></div>
+<div id="model-viewer" data-model="${esc(url)}" data-label="${esc(name)}"${now ? ' data-now="true"' : ''}></div>
 <p id="model-stats" class="dim"></p>
 <p>${back}</p>
 <script type="module" src="/web/model_page.js"></script>`,
@@ -480,7 +480,8 @@ export function makeFileRoutes(site: SiteContext) {
                 `/node/files/${nodeModel[1]!}`,
                 row.size,
                 `<a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a>`,
-                'private, no-store'
+                'private, no-store',
+                true
             );
         }
         //  a model in the hub's library, in its viewer (a node terminal's

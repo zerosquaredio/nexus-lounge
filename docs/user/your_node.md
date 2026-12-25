@@ -48,6 +48,7 @@ computer.
 - **3D models** show their picture. Click it, and the model opens in a small
   window underneath, where you can turn it and play its movements. Only one
   is open at a time: click another picture, the same one again, or **Close**.
+  **Open it in a new tab** shows it larger.
   The picture is the file with the same name beside the model (`door.glb`
   and `door.png`), and isn't listed again by itself.
 - **Find a file** looks in every folder at once, in names, titles, makers,

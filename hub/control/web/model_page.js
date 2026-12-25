@@ -1,7 +1,8 @@
 //  The hub's page for one 3D model (/art/<short id>): wires the page's
 //  Load 3D button to the viewer (model_viewer.js). The page names the model
 //  file in its viewer element's data-model and its name in data-label;
-//  nothing is fetched until the button is pressed. Without scripts the page
+//  nothing is fetched until the button is pressed, or at once where the page
+//  says so (data-now: whoever came has asked for it already). Without scripts the page
 //  shows the model's preview picture and its description, and the button
 //  stays hidden. Once the model is shown, the picture and the button
 //  give way to it.
@@ -18,6 +19,7 @@ const ask = document.getElementById('model-ask');
 const model = container?.dataset.model ?? '';
 if (container && load && (model.startsWith('/assets/') || model.startsWith('/node/files/'))) {
     let viewer = null;
+    const now = 'true' === container.dataset.now;
     //  the picture gives way to the model once it is there
     new MutationObserver(() => {
         const state = container.dataset.state;
@@ -26,7 +28,7 @@ if (container && load && (model.startsWith('/assets/') || model.startsWith('/nod
             preview.hidden = shown;
         }
         if (ask) {
-            ask.hidden = shown;
+            ask.hidden = shown || (now && 'loading' === state);
         }
         if (state === 'failed' || state === 'closed') {
             load.disabled = false;
@@ -44,4 +46,7 @@ if (container && load && (model.startsWith('/assets/') || model.startsWith('/nod
         load.disabled = true;
         viewer.load();
     });
+    if (now) {
+        load.click();
+    }
 }

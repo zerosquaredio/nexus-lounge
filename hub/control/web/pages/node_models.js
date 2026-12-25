@@ -57,7 +57,9 @@ async function show3d(link) {
     const more = document.createElement('p');
     const page = document.createElement('a');
     page.href = link.href;
-    page.textContent = 'Open it on a page of its own';
+    page.target = '_blank';
+    page.rel = 'noopener';
+    page.textContent = 'Open it in a new tab';
     more.append(page);
     inside.append(head, stage, more);
     const mine = { link, box: putUnder(link, inside), viewer: null };

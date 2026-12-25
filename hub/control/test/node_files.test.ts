@@ -594,6 +594,7 @@ describe("resource nodes' files on the hub", () => {
             assert.equal(model.status, 200);
             assert.match(model.body.toString(), new RegExp(`data-model="/node/files/${glb}"`));
             assert.match(model.body.toString(), /Only you see it/);
+            assert.match(model.body.toString(), /data-now="true"/, 'shown at once');
             assert.equal((await get(`/node/model/${glb}`, 'ben')).status, 404);
             assert.equal((await get(`/node/model/${cat}`, 'ana')).status, 404, 'a picture is no model');
             assert.match(model.body.toString(), /href="\/me\/models"/);
