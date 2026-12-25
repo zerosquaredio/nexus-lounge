@@ -212,7 +212,9 @@ export class RoomMaker {
         //  it, so a floor of any look shows them (a sphere's glass one too: what
         //  stands on it would seem to float)
         if (this.v.shadows() && (!sphere || glass) && !far) {
-            const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.v.detail ? 0.35 : 0.25 }));
+            const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.v.detail ? 0.35 : 0.25, depthWrite: false }));
+            //  over a see-through floor (a wet road), never in its way
+            catcher.renderOrder = 1;
             catcher.rotation.x = -Math.PI / 2;
             catcher.position.y = 0.004;
             catcher.receiveShadow = true;

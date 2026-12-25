@@ -88,6 +88,9 @@
 //             the wall, if some of it goes behind, seen through the
 //             opening as through a hole; "round" for a ring's; "whole"
 //             for a frame that stands out of doors, drawn whole behind too
+//  --stay     kept where it stands, neither stood on the floor nor put in the
+//             middle: a place's own model that isn't lit as by day (a
+//             street at night; --outdoors does this too)
 //  --outdoors for a place's own model that is its ground and sky, not a
 //             room: lit by the sun
 //  --opens    for a door or gate with "open" and "close" clips: whether
@@ -117,7 +120,7 @@ import { apply, blend, multiply } from '../../src/cutdown_vrm.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--glow MATERIAL=#RRGGBB[:GAIN]] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round][,whole]] [--viewer-still] [--outdoors] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--glow MATERIAL=#RRGGBB[:GAIN]] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round][,whole]] [--viewer-still] [--outdoors] [--stay] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -927,7 +930,7 @@ holder.setScale([scale, scale, scale]);
 //  standing on the floor, in the middle (a place's ground and sky stays where
 //  it was made: its floor is at 0, whatever lies lower)
 const after = sceneBounds(scene);
-holder.setTranslation(args.includes('--outdoors') ? [0, 0, 0] : [-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
+holder.setTranslation(args.includes('--outdoors') || args.includes('--stay') ? [0, 0, 0] : [-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
 const done = sceneBounds(scene);
 console.log(`size ${done.max.map((v, i) => (v - done.min[i]!).toFixed(3)).join(' by ')} m (x, y, z)`);
 

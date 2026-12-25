@@ -263,3 +263,33 @@ model), HW 4 Cyberpunk Sci-fi Building (after another artist's concept),
 Japanese Shop 2 (its picture is not the maker's). To check on download: brands
 on the drinks machine and food stall, the poster in the traffic set, and each
 sign of the neon set. The noodle kiosk, station and neon set need cutting down.
+
+**Built on the local hub** (2026-12-25), the owner's choice of look: a mix,
+realistic buildings with the stylised board's neon. Not live. Its tools and
+models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
+
+- The place is the road alone, 14 by 72 m; the buildings stand outside its
+  walls, one model with the towers and the sky. Its light is worked out
+  beforehand and kept in the model, so it looks much the same at each detail.
+- The wet road is see-through where the puddles are, over a copy of the signs
+  and shopfronts upside down.
+- Lucky Cat, a wok stall, two drinks carts and six machines stand in it as
+  things. A door leads to the Old Street and back.
+- What it needed of the hub: `fit_model.ts --stay` (a place's model kept where
+  it stands, without daylight), and the 3D view's sheet that catches shadows
+  no longer hides see-through ground.
+- Drawn on the owner's PC at 60 fps at each detail: Low about 530,000
+  triangles and 250 calls, Medium 700,000 and 430, High 1.9 million and 1,080
+  (each pass over the scene counted).
+
+Left, before it goes live:
+
+- Low's limit is 300,000 triangles a place: the street needs a lighter copy of
+  its own. The hub's was refused (41,846 triangles, of 30,000 allowed a room).
+- About 55 MB fetched on a first visit at Medium: smaller, or in parts.
+- The apartment's and the future room's doors, and the arcade, are only fronts.
+- The dragon gate's posts can be walked through; the gate is part of the
+  street's model.
+- Coming out on the Old Street, the view starts with the door's frame in the way.
+- A model without normals is black at High: work them out as it loads.
+- Later: the next street; moving signs; people and sounds; rain.
