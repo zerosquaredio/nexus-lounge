@@ -180,3 +180,25 @@ Left, for later:
 **Live:** the entryway's white door leads to the street. The Garden, which
 that door used to reach, has a white door of its own in the street's east
 wall; the rocket leads to an airlock in Earth Orbit.
+
+## 9. The city's first street: layouts offered (2026-12-25)
+
+Four, to scale, drawn as a plan and a rough view each (kept outside the
+repo, `art-drafts/city-layouts`); the owner to choose:
+
+- **A, the Alley** (44 x 44 m): a lane 8 m wide that turns into a small
+  court. The least in view at once. No room for the dragon gate, the inn or
+  Vaporwave Tokyo.
+- **B, the Long Street** (32 x 72 m): straight, 14 m wide, stalls down it,
+  towers beyond its end. The most street in view at once.
+- **C, the Night Market** (56 x 56 m): a square 40 m across, room for all
+  we have and for a crowd. The most in view from its middle.
+- **D, Round the Block** (60 x 60 m): a lane 9 m wide round one block with
+  Vaporwave Tokyo in it; never all in view.
+
+In all: arrival from the Old Street in the south, doors to the arcade, the
+apartment and the futuristic room, and a way on to a next street later. Not
+settled: Vaporwave Tokyo, the inn and the Lucky Cat are more stylised than
+the realistic look asked for (§8), and Vaporwave Tokyo alone is 142,000
+triangles as made, of the 300,000 Low allows a place. The arcade room is not
+made yet.
