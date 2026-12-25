@@ -55,8 +55,23 @@ export function typeOf(name: string): string {
     return Types[extname(name).toLowerCase()] ?? 'application/octet-stream';
 }
 
-//  Whether |name| is of a kind the hub can open
-export const isKnownKind = (name: string): boolean => extname(name).toLowerCase() in Types;
+//  What its owner may add from the hub's page (inbox.ts): what the hub opens,
+//  and what objects are made from. Not here, as a double click would run
+//  them or they can hide what does: .js (Windows runs it), .html, .svg,
+//  archives and game engines' packages. A program (.wasm) runs only where
+//  the config names it, in its sandbox (screens.ts)
+export const AddedKinds: ReadonlySet<string> = new Set([
+    ...Object.keys(Types),
+    //  objects' programs, their source and definitions
+    '.wasm', '.ts', '.json',
+    //  models as they're made, and their textures
+    '.gltf', '.bin', '.fbx', '.obj', '.mtl', '.stl', '.ply', '.dae', '.blend',
+    '.ktx2', '.hdr', '.exr', '.tga',
+    //  animations
+    '.vrma', '.bvh',
+    '.wav', '.mp3', '.flac',
+]);
+export const mayBeAdded = (name: string): boolean => AddedKinds.has(extname(name).toLowerCase());
 
 export function hashFile(file: string): Promise<string> {
     return new Promise((resolve, reject) => {

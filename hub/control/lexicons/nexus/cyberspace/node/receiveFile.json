@@ -16,7 +16,7 @@
           "from": { "type": "string", "maxLength": 63, "description": "The node it came from." },
           "owner": { "type": "string", "maxLength": 2048, "description": "That node's owner's DID." },
           "path": { "type": "string", "maxLength": 1024, "description": "Its path on that node." },
-          "into": { "type": "string", "maxLength": 1024, "description": "Given for a file the node's owner put on the hub's page (1.7): the folder to keep it in, by its listed path, one of listFiles' uploads or inside one. The node takes only its own owner's (owner), of kinds the hub opens, and answers once it has kept it, or with why it didn't." }
+          "into": { "type": "string", "maxLength": 1024, "description": "Given for a file the node's owner put on the hub's page (1.7): the folder to keep it in, by its listed path, one of listFiles' uploads or inside one. The node takes only its own owner's (owner), of kinds it lists for itself, and answers once it has kept it, or with why it didn't." }
         }
       },
       "output": {

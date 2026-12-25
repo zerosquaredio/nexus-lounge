@@ -10,12 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { makeConfig } from '../src/config.ts';
-import { nodeFilesView } from '../src/node_page.ts';
+import { NodeAccepts, nodeFilesView } from '../src/node_page.ts';
 import { NodeFiles } from '../src/node_files.ts';
 import { NodeUploads } from '../src/node_upload.ts';
 import { throughTunnel } from '../src/tunnel_fetch.ts';
 import { makeConfig as nodeConfig, type NodeConfig } from '../../../node/src/config.ts';
-import { Files } from '../../../node/src/files.ts';
+import { AddedKinds, Files } from '../../../node/src/files.ts';
 import { Inbox } from '../../../node/src/inbox.ts';
 import { createNodeServer } from '../../../node/src/server.ts';
 import { checkOutput } from './lexicon_check.ts';
@@ -138,6 +138,10 @@ describe('files put on one’s own node from the hub’s page', () => {
         const refused = await ask(`/xrpc/nexus.cyberspace.node.receiveFile?token=${'a'.repeat(32)}&sha256=${'b'.repeat(64)}&size=1&name=a.txt&from=anasnode&owner=${Ana}&into=pictures`);
         checkOutput('nexus.cyberspace.node.receiveFile', refused);
         assert.equal((refused as { accepted: boolean }).accepted, false);
+    });
+
+    it('are of the kinds the node takes, as the page offers', () => {
+        assert.deepEqual(NodeAccepts.split(',').sort(), [...AddedKinds].sort());
     });
 
     it('have a place on the page only where they’d be taken', () => {

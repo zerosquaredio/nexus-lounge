@@ -13,8 +13,10 @@ export const NodePagePath = '/node';
 //  the node's own settings page, on its owner's computer
 export const NodeSettingsUrl = 'http://localhost:8831/';
 const Guide = 'https://github.com/zerosquaredio/nexus-lounge/blob/master/node/README.md';
-//  what the node takes (its files.ts Types)
-const NodeAccepts = '.png,.jpg,.jpeg,.webp,.txt,.md,.hjson,.ans,.glb,.vrm,.opus,.ogg,.kokoro';
+//  what the node takes (its files.ts AddedKinds; a test compares them)
+export const NodeAccepts =
+    '.png,.jpg,.jpeg,.webp,.txt,.md,.hjson,.ans,.glb,.vrm,.opus,.ogg,.kokoro,.wasm,.ts,.json,' +
+    '.gltf,.bin,.fbx,.obj,.mtl,.stl,.ply,.dae,.blend,.ktx2,.hdr,.exr,.tga,.vrma,.bvh,.wav,.mp3,.flac';
 //  files on a page
 export const PerPage = 100;
 
@@ -73,7 +75,7 @@ export function moreAboutNodes(how = false): string {
 <p>Only the folders you list, and the files in them: their names, sizes and contents. Hidden files, shortcuts and everything else on your computer are left out. Your computer connects out to the hub, so nothing on it is opened to the internet.</p>
 <p>The hub keeps copies of files that have been opened, and of small ones, so that they still open while your computer is off. Remove a file from your folder and its copy goes too, soon after your node next connects. Remove the node and all its copies go.</p></details>
 <details><summary>Can the hub change my files?</summary>
-<p>No. You can add files to your node from this page, on any device you’re signed in on, but only to folders you’ve allowed on the node itself. Your node takes only pictures, text, models and sound that way, and never replaces or deletes a file.</p></details>
+<p>No. You can add files to your node from this page, on any device you’re signed in on, but only to folders you’ve allowed on the node itself. Your node takes only the kinds of file the world uses that way, and never replaces or deletes one. An object’s program runs only if you name it in the node’s settings, shut in so that it can’t reach your files.</p></details>
 <details><summary>Who else can see my files?</summary>
 <p>No one, to begin with: they’re shown to you alone. You can share a folder with people you name, or with anyone signed in, in the node’s own settings. The hub’s admin decides which nodes may share.</p></details>
 <details><summary>Does my computer have to stay on?</summary>
@@ -173,7 +175,7 @@ function addFiles(folder: string, { folders, maxMB, connected }: Adds): string {
     }
     return `<section id="node-add" class="panel" data-to="${NodeUploadPath}" data-in="${esc(folder)}" data-max="${maxMB}"><h3>Add files to ${esc(folder)}</h3>
 <p><label for="node-add-files">Choose files, or drop them here</label><br><input id="node-add-files" type="file" multiple accept="${NodeAccepts}"></p>
-<p class="hint">Pictures, text, ANSI art, models (.glb, .vrm), Ogg sound and voices, up to ${maxMB} MB each. They go through the hub to your computer. Nothing there is ever replaced: a name that’s taken gets a number.</p>
+<p class="hint">Pictures, text, ANSI art, models, animations, sounds, voices, and objects’ programs (.wasm, .ts, .json), up to ${maxMB} MB each. No zips: unpack them first. They go through the hub to your computer. Nothing there is ever replaced: a name that’s taken gets a number.</p>
 <ul id="node-add-list"></ul><p id="node-add-said" role="status"></p>
 <noscript><p class="warn">Adding files needs this page’s script.</p></noscript></section>
 <script src="${NodeUploadScriptPath}" defer></script>`;

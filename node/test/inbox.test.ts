@@ -80,10 +80,13 @@ describe("a node's inbox", () => {
                 await assert.rejects(inbox.put(d, into), /takes no files|not a folder|isn't there/, into);
             }
             //  nothing that runs or acts, whatever it's called
-            for (const name of ['x.exe', 'x.png.lnk', 'desktop.ini', 'x.bat', 'x.html', 'x.svg', 'x.js', 'x.zip', 'x', 'png', 'a.exe:b.png.url']) {
+            for (const name of ['x.exe', 'x.png.lnk', 'desktop.ini', 'x.bat', 'x.html', 'x.svg', 'x.js', 'x.mjs', 'x.vbs', 'x.ps1', 'x.py', 'x.zip', 'x.unitypackage', 'x', 'png', 'a.exe:b.png.url']) {
                 await assert.rejects(inbox.put({ ...d, name }, 'art'), /not a kind of file/, name);
             }
             assert.equal(await inbox.put({ ...d, name: '../../../CON.png' }, 'art/sketches'), 'art/sketches/_CON.png');
+            for (const name of ['lamp.wasm', 'lamp.ts', 'lamp.type.json', 'lamp.FBX', 'wave.vrma', 'wave.bvh']) {
+                assert.equal(await inbox.put({ ...d, name }, 'art'), `art/${name}`);
+            }
             const then = asked;
             await assert.rejects(inbox.put({ ...d, owner: 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb' }, 'art'), /only its owner/);
             const { owner: _, ...unnamed } = d;

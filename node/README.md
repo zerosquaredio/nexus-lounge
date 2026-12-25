@@ -331,8 +331,15 @@ on and doesn't store the upload.
 
 - Only you can add files, and only to folders you allowed on the settings
   page. Your node checks both itself, whatever the hub says.
-- Only kinds the hub can open: pictures, text, ANSI art, `.glb` and `.vrm`
-  models, Ogg sound and voices. No programs, shortcuts or archives.
+- Only kinds the world uses: pictures and textures, text, ANSI art, sounds
+  and voices; models and what they're made from (`.glb`, `.vrm`, `.gltf`,
+  `.fbx`, `.obj`, `.blend` and others); animations (`.vrma`, `.bvh`); and
+  objects' programs (`.wasm`, their `.ts` source, `.json`). Nothing your
+  computer would run by a double click, no shortcuts, no archives: unpack a
+  zip first.
+- An object's program runs only where `node.json` names it, metered and
+  shut in. Blender can keep scripts inside a `.blend`: leave its **Auto Run
+  Python Scripts** off, as it is to begin with.
 - Nothing is replaced or deleted: a name that's taken gets a number.
 - Each file is checked against its size and hash. On Windows it's marked as
   come from the internet, like a browser's download.

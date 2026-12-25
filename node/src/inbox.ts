@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, stat, statfs, writeFile } from 'node:fs/promises';
 import { extname, basename, join } from 'node:path';
 import type { Folder } from './config.ts';
-import { hashFile, isKnownKind, MaxDepth } from './files.ts';
+import { hashFile, MaxDepth, mayBeAdded } from './files.ts';
 import { FetchError, fetchListed, httpsGet, type Getter } from './net.ts';
 
 export const DefaultReceiveBytes = 64 * 1024 * 1024;
@@ -145,11 +145,11 @@ export class Inbox {
         if (d.owner !== this.config.owner) {
             throw new FetchError('only its owner puts files on this node');
         }
-        //  only kinds that are looked at or listened to: nothing that runs,
-        //  no shortcuts, no archives
+        //  only kinds the world uses: nothing the system would run, no
+        //  shortcuts, no archives
         const name = safeName(d.name);
-        if (!isKnownKind(name)) {
-            throw new FetchError('not a kind of file this node takes: pictures, text, ANSI art, models (.glb, .vrm), Ogg sound and voices');
+        if (!mayBeAdded(name)) {
+            throw new FetchError('not a kind of file this node takes from the hub');
         }
         const dir = await this.placeFor(into);
         const disk = await this.disk(dir);
