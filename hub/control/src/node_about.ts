@@ -9,6 +9,8 @@ export interface FileAbout {
     licence?: string;
     triangles?: number;
     clips?: number;
+    //  its owner has said something of it (1.9)
+    own?: boolean;
     tags: string[];
 }
 
@@ -37,6 +39,7 @@ export function fileAbout(raw: unknown): FileAbout | null {
         licence: clean(r.licence, 40),
         triangles: whole(r.triangles),
         clips: whole(r.clips),
+        own: true === r.own,
     }).filter(([, v]) => v);
     const tags = Array.isArray(r.tags) ? [...new Set(r.tags.slice(0, 100).map(fileTag).filter(Boolean))].slice(0, MaxFileTags) : [];
     return said.length || tags.length ? { ...Object.fromEntries(said), tags } : null;

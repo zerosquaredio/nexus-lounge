@@ -1,0 +1,212 @@
+//  What the node's owner says of their files, over what the node worked out
+//  (about.ts; hub plan H55): a title, maker or licence of their own, tags
+//  added and taken off, and tags hidden everywhere. Said on the hub's page,
+//  from any device (node 1.9), and kept here in a file of its own, which
+//  nothing the node works out ever writes over. The files themselves aren't
+//  changed.
+//
+//  Kept by a file's place and its contents' hash, so a file moved or renamed
+//  keeps what was said of it, and so does a newer version put in its place.
+
+import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+export const OwnFields = ['title', 'by', 'licence'] as const;
+export type OwnWords = Partial<Record<(typeof OwnFields)[number], string>>;
+
+export interface Correction extends OwnWords {
+    path: string;
+    sha256: string;
+    add: string[];
+    hide: string[];
+}
+
+//  A change to one file: only what's named in it changes. An empty title,
+//  maker or licence goes back to what the node worked out
+export interface Change extends OwnWords {
+    add?: string[];
+    remove?: string[];
+    //  everything said of it forgotten
+    reset?: boolean;
+}
+
+const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40 };
+export const MaxOwnTags = 20;
+export const MaxHidden = 200;
+export const MaxCorrections = 20_000;
+
+//  |v| on one line, without what isn't seen, at most |max| characters
+export const oneLine = (v: unknown, max: number): string =>
+    'string' === typeof v ? Array.from(v.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()).slice(0, max).join('').trim() : '';
+
+//  A tag as it's kept: lowercase, with hyphens
+export const cleanTag = (v: unknown): string =>
+    Array.from(
+        oneLine(v, 200)
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, '-')
+    )
+        .slice(0, 40)
+        .join('')
+        .replace(/^-+|-+$/g, '');
+
+const tagList = (v: unknown, most: number): string[] => (Array.isArray(v) ? [...new Set(v.map(cleanTag).filter(Boolean))].slice(0, most) : []);
+
+export class CorrectionError extends Error {}
+
+export class Corrections {
+    private file: string;
+    private log: (line: string) => void;
+    private all: Correction[] = [];
+    private hiddenTags = new Set<string>();
+    private byHash = new Map<string, Correction[]>();
+    private byPath = new Map<string, Correction>();
+    //  why nothing may be written: the file is there but couldn't be read
+    private stuck = '';
+    //  one change at a time
+    private turn: Promise<unknown> = Promise.resolve();
+
+    constructor(file: string, log: (line: string) => void = () => {}) {
+        this.file = file;
+        this.log = log;
+    }
+
+    async load(): Promise<void> {
+        let written: string;
+        try {
+            written = await readFile(this.file, 'utf8');
+        } catch (e) {
+            if ('ENOENT' !== (e as NodeJS.ErrnoException).code) {
+                this.stuck = `${this.file} can't be read: ${(e as Error).message}`;
+                this.log(this.stuck);
+            }
+            return;
+        }
+        try {
+            const raw = JSON.parse(written) as { hidden?: unknown; files?: unknown };
+            if (!raw || 'object' !== typeof raw || (undefined !== raw.files && !Array.isArray(raw.files))) {
+                throw new Error('not a list of files');
+            }
+            this.hiddenTags = new Set(tagList(raw.hidden, MaxHidden));
+            this.all = ((raw.files ?? []) as Record<string, unknown>[])
+                .filter(c => c && 'string' === typeof c.path && 'string' === typeof c.sha256)
+                .map(c => ({ path: c.path as string, sha256: c.sha256 as string, ...this.words(c), add: tagList(c.add, MaxOwnTags), hide: tagList(c.hide, 100) }));
+            this.index();
+        } catch (e) {
+            //  its owner's words: left as they are, for them to mend
+            this.stuck = `${this.file} is damaged (${(e as Error).message}): mend it, or move it away to begin again; ${this.file}.last is the one before`;
+            this.log(this.stuck);
+        }
+    }
+
+    private words(c: Record<string, unknown>): OwnWords {
+        return Object.fromEntries(OwnFields.map(k => [k, oneLine(c[k], MostWords[k])]).filter(([, v]) => v)) as OwnWords;
+    }
+
+    private index(): void {
+        this.byHash.clear();
+        this.byPath.clear();
+        for (const c of this.all) {
+            this.byPath.set(c.path, c);
+            //  (one that says nothing is for its own place alone)
+            if (c.add.length || c.hide.length || OwnFields.some(k => c[k])) {
+                this.byHash.set(c.sha256, [...(this.byHash.get(c.sha256) ?? []), c]);
+            }
+        }
+    }
+
+    //  Tags its owner wants shown on nothing
+    get hidden(): string[] {
+        return [...this.hiddenTags].sort();
+    }
+
+    //  What was said of the file |sha256| at |path|: of that very file; or of
+    //  those contents wherever they were; or of what was at that place, where
+    //  that is nowhere now (|listed|: whether a hash is among the files)
+    of(path: string, sha256: string, listed: (sha256: string) => boolean): Correction | null {
+        const there = this.byPath.get(path);
+        if (there?.sha256 === sha256) {
+            return there;
+        }
+        return this.byHash.get(sha256)?.at(-1) ?? (there && !listed(there.sha256) ? there : null);
+    }
+
+    //  |change| what's said of the file |sha256| at |path|, whose tags as the
+    //  node suggests them are |suggested|
+    //  (|still|: whether what's at a path now has those contents)
+    change(path: string, sha256: string, suggested: readonly string[], change: Change, listed: (sha256: string) => boolean, still: (path: string, sha256: string) => boolean): Promise<void> {
+        return this.inTurn(() => {
+            const was = this.of(path, sha256, listed);
+            const c: Correction = { ...(was ?? { add: [], hide: [] }), path, sha256 };
+            for (const k of OwnFields) {
+                const v = change[k];
+                if (undefined !== v) {
+                    c[k] = oneLine(v, MostWords[k]);
+                    if (!c[k]) {
+                        delete c[k];
+                    }
+                }
+            }
+            const add = tagList(change.add, 100);
+            const hidden = add.filter(t => this.hiddenTags.has(t));
+            if (hidden.length) {
+                throw new CorrectionError(`you've hidden the tag "${hidden[0]}" everywhere: show it again first`);
+            }
+            const gone = new Set(tagList(change.remove, 100).filter(t => !add.includes(t)));
+            c.add = [...new Set([...c.add, ...add.filter(t => !suggested.includes(t))])].filter(t => !gone.has(t));
+            c.hide = [...new Set([...c.hide, ...[...gone].filter(t => suggested.includes(t))])].filter(t => !add.includes(t));
+            if (c.add.length > MaxOwnTags) {
+                throw new CorrectionError(`a file has at most ${MaxOwnTags} tags of your own`);
+            }
+            const says = !change.reset && (c.add.length || c.hide.length || OwnFields.some(k => c[k]));
+            //  one record a file: this one's old one goes, unless it's still
+            //  the word on another copy
+            const rest = this.all.filter(x => x.path !== path && !(x === was && !still(x.path, x.sha256)));
+            if (says && rest.length >= MaxCorrections) {
+                throw new CorrectionError('this node keeps no more corrections');
+            }
+            //  a copy put back to what was worked out says so, or the word on
+            //  the other copy would be this one's too
+            return { files: says || rest.some(x => x.sha256 === sha256) ? [...rest, says ? c : { path, sha256, add: [], hide: [] }] : rest };
+        });
+    }
+
+    //  |tag| hidden everywhere, or shown again
+    hideTag(tag: string, hide: boolean): Promise<void> {
+        return this.inTurn(() => {
+            const t = cleanTag(tag);
+            if (!t) {
+                throw new CorrectionError('that is no tag');
+            }
+            const hidden = new Set(this.hiddenTags);
+            if (hide) {
+                hidden.add(t);
+            } else {
+                hidden.delete(t);
+            }
+            if (hidden.size > MaxHidden) {
+                throw new CorrectionError(`at most ${MaxHidden} tags are hidden`);
+            }
+            return { hidden };
+        });
+    }
+
+    //  Kept first, then so
+    private inTurn(work: () => { files?: Correction[]; hidden?: Set<string> }): Promise<void> {
+        const next = this.turn.then(async () => {
+            if (this.stuck) {
+                throw new CorrectionError("the node can't read the corrections it has, so it changes none: its log says why");
+            }
+            const { files = this.all, hidden = this.hiddenTags } = work();
+            await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
+            await writeFile(`${this.file}.new`, JSON.stringify({ hidden: [...hidden].sort(), files }, null, 1), { mode: 0o600 });
+            await copyFile(this.file, `${this.file}.last`).catch(() => {});
+            await rename(`${this.file}.new`, this.file);
+            this.all = files;
+            this.hiddenTags = hidden;
+            this.index();
+        });
+        this.turn = next.catch(() => {});
+        return next;
+    }
+}

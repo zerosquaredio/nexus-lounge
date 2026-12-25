@@ -56,8 +56,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  running (build_looks_content.md §13); 1.6: watchFiles, a node
         //  saying its list changed (node_file_watch.ts); 1.7: files its owner
         //  puts on it from the hub's page (listFiles' uploads, receiveFile's
-        //  into, kept and why); 1.8: what each file is (about)
-        version: '1.8',
+        //  into, kept and why); 1.8: what each file is (about);
+        //  1.9: what its owner says of a file or a tag (describeFile, hideTag;
+        //  listFiles' hidden, about's own)
+        version: '1.9',
         includes: { leaf: '1.0' },
         about: "A resource node: its owner's files, sites and accounts, listed for the hub",
         lexicons: 'nexus.cyberspace.node',

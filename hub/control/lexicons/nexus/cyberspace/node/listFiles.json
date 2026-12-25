@@ -44,6 +44,12 @@
               "items": { "type": "string", "maxLength": 40 },
               "description": "The folders, by name, its owner may put files in from the hub's page (1.7): the owner's choice, made on the node."
             },
+            "hidden": {
+              "type": "array",
+              "maxLength": 200,
+              "items": { "type": "string", "maxLength": 400 },
+              "description": "The tags its owner hid everywhere (1.9); given by a node that takes describeFile and hideTag."
+            },
             "files": {
               "type": "array",
               "items": {

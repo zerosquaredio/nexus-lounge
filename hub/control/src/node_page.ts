@@ -11,6 +11,9 @@ import type { NodeFile } from './node_files.ts';
 import { NodeUploadPath, NodeUploadScriptPath } from './node_upload.ts';
 
 export const NodePagePath = '/node';
+//  what one says of a file, and of a tag (node_describe.ts)
+export const DescribePath = '/node/describe';
+export const HideTagPath = '/node/hide-tag';
 //  the node's own settings page, on its owner's computer
 export const NodeSettingsUrl = 'http://localhost:8831/';
 const Guide = 'https://github.com/zerosquaredio/nexus-lounge/blob/master/node/README.md';
@@ -46,6 +49,8 @@ section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } secti
 .node-files .n { white-space: nowrap; text-align: right; }
 .node-files small, .node-tags { font-size: var(--t-sm); } .node-tags > * { display: inline-block; margin-right: var(--s2); }
 .node-find { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .node-find input { flex: 0 1 18rem; min-width: 0; } .node-find > * { margin: 0; }
+.node-files .edit { font-size: var(--t-sm); margin-left: var(--s2); }
+h3.node-one { overflow-wrap: anywhere; } form.node-one :is(input, textarea) { width: 100%; max-width: 30rem; box-sizing: border-box; }
 .node-files .kind { display: inline-block; width: 1.6em; }
 `;
 
@@ -79,7 +84,7 @@ export function moreAboutNodes(how = false): string {
 <p>Only the folders you list, and the files in them: their names, sizes and contents. Hidden files, shortcuts and everything else on your computer are left out. Your computer connects out to the hub, so nothing on it is opened to the internet.</p>
 <p>The hub keeps copies of files that have been opened, and of small ones, so that they still open while your computer is off. Remove a file from your folder and its copy goes too, soon after your node next connects. Remove the node and all its copies go.</p></details>
 <details><summary>Can the hub change my files?</summary>
-<p>No. You can add files to your node from this page, on any device you’re signed in on, but only to folders you’ve allowed on the node itself. Your node takes only the kinds of file the world uses that way, and never replaces or deletes one. An object’s program runs only if you name it in the node’s settings, shut in so that it can’t reach your files.</p></details>
+<p>No. You can add files to your node from this page, on any device you’re signed in on, but only to folders you’ve allowed on the node itself. Your node takes only the kinds of file the world uses that way, and never replaces or deletes one. Titles and tags you give files here are kept on your node beside them, and the files stay as they are. An object’s program runs only if you name it in the node’s settings, shut in so that it can’t reach your files.</p></details>
 <details><summary>Who else can see my files?</summary>
 <p>No one, to begin with: they’re shown to you alone. You can share a folder with people you name, or with anyone signed in, in the node’s own settings. The hub’s admin decides which nodes may share.</p></details>
 <details><summary>Does my computer have to stay on?</summary>
@@ -158,6 +163,8 @@ export interface Adds {
     folders: readonly string[];
     maxMB: number;
     connected: boolean;
+    //  tags hidden everywhere; none given where the node takes no corrections
+    hidden?: readonly string[] | null;
 }
 
 //  Adding files to |folder|, from any device its owner is signed in on
@@ -232,6 +239,41 @@ function finder(files: readonly NodeFile[], { find = '' }: Looking): string {
 ${common.length ? `<p class="node-tags">Tags: ${common.map(([t, n]) => `<span><a href="${esc(link('', 1, { tag: t }))}">${esc(t)}</a> <span class="dim">${n}</span></span>`).join(' ')}</p>` : ''}`;
 }
 
+export const nodeFileLink = (path: string, saved = false) => `${NodePagePath}?${new URLSearchParams({ file: path, ...(saved ? { saved: '1' } : {}) })}#files`;
+export const nodeTagLink = (tag: string) => link('', 1, tag ? { tag } : {});
+
+//  whether what's said of |f| can be changed (Dropbox's files aren't yet)
+const mayDescribe = (f: NodeFile, adds: Adds) => !!adds.hidden && !f.path.startsWith('@');
+
+const tagForm = (tag: string, act: 'hide' | 'show', words: string) =>
+    `<form class="inline" method="post" action="${HideTagPath}"><input type="hidden" name="tag" value="${esc(tag)}"><input type="hidden" name="do" value="${act}"><button class="small">${words}</button></form>`;
+
+//  One file, and what its owner may say of it
+function oneFile(f: NodeFile, adds: Adds, saved: boolean): string {
+    const at = f.path.lastIndexOf('/');
+    const a = f.about ?? { tags: [] };
+    const field = (name: 'title' | 'by' | 'licence', label: string, max: number) =>
+        `<p><label for="file-${name}">${label}</label><br><input id="file-${name}" name="${name}" maxlength="${max}" value="${esc(a[name] ?? '')}"><input type="hidden" name="was-${name}" value="${esc(a[name] ?? '')}"></p>`;
+    const tags = esc(a.tags.join(', '));
+    const who = `<input type="hidden" name="file" value="${esc(f.path)}"><input type="hidden" name="sha256" value="${f.sha256}">`;
+    return `<nav aria-label="Folder"><a href="${link('')}">All folders</a>${at > 0 ? ` / <a href="${esc(link(f.path.slice(0, at)))}">${esc(f.path.slice(0, at))}</a>` : ''}</nav>
+${saved ? '<p class="notice ok" role="status">Saved on your node.</p>' : ''}
+<h3 class="node-one">${esc(f.path.slice(at + 1))}</h3>
+<p class="dim">${Kinds[f.form ?? '']?.[1] ?? 'file'} · ${sizeText(f.size)}${a.triangles ? ` · ${a.triangles.toLocaleString('en')} triangles` : ''}${a.clips ? ` · ${a.clips} movement${1 === a.clips ? '' : 's'}` : ''}</p>
+${
+    !mayDescribe(f, adds)
+        ? '<p class="hint">Its details can’t be changed from here: the node’s program needs an update, or it has only just connected.</p>'
+        : `<form method="post" action="${DescribePath}" class="node-one">${who}
+${field('title', 'Title', 120)}
+${field('by', 'Made by', 120)}
+${field('licence', 'Licence', 40)}
+<p><label for="file-tags">Tags, with commas between</label><br><textarea id="file-tags" name="tags" rows="3" maxlength="2000">${tags}</textarea><input type="hidden" name="was-tags" value="${tags}"></p>
+<p class="hint">Empty a title, maker or licence to go back to what the file or its CREDITS.md says. This is kept on your node; the file itself isn’t changed.</p>
+<p><button class="primary">Save</button></p></form>
+${a.own ? `<form method="post" action="${DescribePath}">${who}<input type="hidden" name="reset" value="1"><p><button>Undo all my changes to this file</button></p></form>` : ''}`
+}`;
+}
+
 //  What a file is, under its name
 function described(f: NodeFile): string {
     const a = f.about;
@@ -254,6 +296,11 @@ function described(f: NodeFile): string {
 export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams, adds: Adds = { folders: [], maxMB: 0, connected: false }): string {
     const find = (query.get('find') ?? '').trim().slice(0, 100);
     const tag = fileTag(query.get('tag'));
+    const one = query.get('file');
+    const file = one ? files.find(f => f.path === one) : null;
+    if (file) {
+        return oneFile(file, adds, query.has('saved'));
+    }
     const looking: Looking = { ...(find ? { find } : {}), ...(tag ? { tag } : {}) };
     const found = find || tag ? findFiles(files, looking) : null;
     const asked = found ? '' : (query.get('in') ?? '').slice(0, 2000);
@@ -282,18 +329,19 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
             const at = f.path.lastIndexOf('/');
             const name = esc(f.path.slice(at + 1));
             const where = found && at > 0 ? `<br><small>in <a href="${esc(link(f.path.slice(0, at)))}">${esc(f.path.slice(0, at).replace(/^@dropbox/, 'Dropbox'))}</a></small>` : '';
+            const edit = mayDescribe(f, adds) ? ` <a class="edit" href="${esc(nodeFileLink(f.path))}" aria-label="Edit the details of ${name}">Edit</a>` : '';
             const [sign, kind] = Kinds[f.form ?? ''] ?? ['·', 'file'];
             //  a voice or a track isn't a page of its own
             const opens = f.form && !f.problem && 'voice' !== f.form && 'audio' !== f.form;
             const open = 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`;
-            return `<tr><td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}${where}${described(f)}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
+            return `<tr><td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}${edit}${where}${described(f)}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
         }),
     ].join('\n');
     const turn =
         pages > 1
             ? `<p>${page > 1 ? `<a href="${esc(link(folder, page - 1, looking))}">Previous</a> · ` : ''}Page ${page} of ${pages}${page < pages ? ` · <a href="${esc(link(folder, page + 1, looking))}">Next</a>` : ''}</p>`
             : '';
-    return `${shown ? '' : '<p class="warn">That folder isn’t on your node now.</p>'}
+    return `${shown && !one ? '' : one ? '<p class="warn">That file isn’t on your node now.</p>' : '<p class="warn">That folder isn’t on your node now.</p>'}
 ${finder(files, looking)}
 ${
     found
@@ -303,5 +351,7 @@ ${
 <table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col" class="n">Size</th></tr></thead>
 <tbody>${rows || `<tr><td colspan="3" class="dim">${found ? 'Nothing found.' : 'Nothing in it yet.'}</td></tr>`}</tbody></table>
 ${turn}
+${tag && adds.hidden ? `<p>${adds.hidden.includes(tag) ? `You’ve hidden this tag. ${tagForm(tag, 'show', 'Show it again')}` : tagForm(tag, 'hide', `Hide the tag “${esc(tag)}” everywhere`)}</p>` : ''}
+${!found && !folder && adds.hidden?.length ? `<details><summary>Hidden tags (${adds.hidden.length})</summary><ul>${adds.hidden.map(t => `<li>${esc(t)} ${tagForm(t, 'show', 'Show again')}</li>`).join('')}</ul></details>` : ''}
 ${found ? '' : addFiles(folder, adds)}`;
 }

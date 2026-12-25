@@ -359,7 +359,7 @@
     },
     "about": {
       "type": "object",
-      "description": "What a file is (1.8): read from the file itself and a CREDITS.md beside it, its tags suggested from those, its name and its folders.",
+      "description": "What a file is (1.8): read from the file itself and a CREDITS.md beside it, its tags suggested from those, its name and its folders. Its owner's own words, where they gave any, instead (1.9).",
       "required": [
         "tags"
       ],
@@ -400,6 +400,10 @@
             "maxGraphemes": 40,
             "maxLength": 400
           }
+        },
+        "own": {
+          "type": "boolean",
+          "description": "Whether its owner has said something of it themselves (1.9: describeFile)."
         }
       }
     }

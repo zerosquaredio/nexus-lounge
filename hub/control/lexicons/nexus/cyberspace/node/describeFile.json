@@ -1,0 +1,101 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.describeFile",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "What the node's owner says of one of its files on the hub's page (1.9), kept by the node over what it works out itself, and told in listFiles' about. Only what is named changes. The file itself doesn't. Answered once kept.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "owner",
+          "path",
+          "sha256"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The DID of whoever says so: the node takes only its owner's word."
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The file's path, as listed."
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "Its hash, as listed."
+          },
+          "title": {
+            "type": "string",
+            "maxGraphemes": 120,
+            "maxLength": 1200,
+            "description": "Its title; empty goes back to what the node works out."
+          },
+          "by": {
+            "type": "string",
+            "maxGraphemes": 120,
+            "maxLength": 1200,
+            "description": "Who made it; empty likewise."
+          },
+          "licence": {
+            "type": "string",
+            "maxGraphemes": 40,
+            "maxLength": 400,
+            "description": "Its licence; empty likewise."
+          },
+          "add": {
+            "type": "array",
+            "maxLength": 100,
+            "items": {
+              "type": "string",
+              "maxGraphemes": 40,
+              "maxLength": 400
+            },
+            "description": "Tags to give it."
+          },
+          "remove": {
+            "type": "array",
+            "maxLength": 100,
+            "items": {
+              "type": "string",
+              "maxGraphemes": 40,
+              "maxLength": 400
+            },
+            "description": "Tags to take off it."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "Everything its owner said of it forgotten."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "accepted"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "accepted": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "Not accepted: why, for the owner."
+            }
+          }
+        }
+      }
+    }
+  }
+}

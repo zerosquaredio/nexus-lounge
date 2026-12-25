@@ -11,6 +11,7 @@ import { ConfigFile, takeUp } from './config_file.ts';
 import { Browsers } from './browsers.ts';
 import { Dropbox, SyncEveryMs } from './dropbox.ts';
 import { Abouts } from './about.ts';
+import { Corrections } from './corrections.ts';
 import { Files } from './files.ts';
 import { openTokenStore } from './secrets.ts';
 import { createNodeServer, listedFiles, nodeHandler, NodeProtocol } from './server.ts';
@@ -49,8 +50,11 @@ await new Promise<void>(resolve => {
 });
 
 const files = new Files(config.folders);
-//  what each is, for the hub's page (about.ts)
-const abouts = new Abouts(join(config.dataDir, 'about.json'), log);
+//  what each is, for the hub's page (about.ts), and what its owner says
+//  instead (corrections.ts)
+const corrections = new Corrections(join(config.dataDir, 'corrections.json'), log);
+await corrections.load();
+const abouts = new Abouts(join(config.dataDir, 'about.json'), log, corrections);
 //  (its sites first: a station of its own tracks is read after each look)
 const sites = new Sites(config.sites, { log });
 let said = '';

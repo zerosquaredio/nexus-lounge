@@ -1,0 +1,58 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.hideTag",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A tag the node's owner wants shown on none of its files, or again (1.9). Answered once kept.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "owner",
+          "tag"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The DID of whoever says so: the node takes only its owner's word."
+          },
+          "tag": {
+            "type": "string",
+            "maxGraphemes": 40,
+            "maxLength": 400,
+            "description": "The tag."
+          },
+          "hidden": {
+            "type": "boolean",
+            "default": true,
+            "description": "False to show it again."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "accepted"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "accepted": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "Not accepted: why, for the owner."
+            }
+          }
+        }
+      }
+    }
+  }
+}

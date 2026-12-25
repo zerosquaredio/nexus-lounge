@@ -8,6 +8,8 @@ import { isPersonId, Moderation } from './moderation.ts';
 import { MudPagePath } from './mud_keys.ts';
 import { lookOptionsOf, MaxLookHeight, MinLookHeight } from './profiles.ts';
 import type { WebSession } from './signin.ts';
+import { NodeDescribes } from './node_describe.ts';
+import { DescribePath, HideTagPath, NodePageStyle } from './node_page.ts';
 import { PortalRe } from './signon.ts';
 import { type Answered, type FormVisit, NotMine } from './site_visit.ts';
 import { BoardThemePath, ThemeDeletePath, themeEditor, ThemePath } from './theme_page.ts';
@@ -20,6 +22,8 @@ export function makeMyForms(site: SiteContext) {
         mudKeys, chat, world, send, themesListFor, redirect, sessionCookie, accountTooNew, dashboard,
         registerPage, controlsHeaders, mudShut, mudUrl, mudPage, nodeSection, nodeCredentials, setVoice,
     } = site;
+
+    const describes = deps.nodeFiles ? new NodeDescribes({ config, registry, files: deps.nodeFiles }) : null;
 
     //  one's own page's forms, for someone signed in
     async function myForms({ req, res, url, path, token, who, form }: FormVisit & { who: WebSession }): Promise<Answered> {
@@ -251,6 +255,14 @@ export function makeMyForms(site: SiteContext) {
             profiles.setLookFrom(who.did, 'auto' === value ? null : value, options);
             site.live?.tick();
             return redirect(res, LookPath);
+        }
+
+        //  what one says of a file on one's own node, or of a tag
+        if (describes && (DescribePath === path || HideTagPath === path)) {
+            const done = await describes.take(path, who.did, form);
+            return 'to' in done
+                ? redirect(res, done.to)
+                : send(res, done.status, page('Your node', `<style>${NodePageStyle}</style>${nodeSection(who, done.why, done.query)}`, who));
         }
 
         //  a resource node of one's own (build_resource_nodes.md)

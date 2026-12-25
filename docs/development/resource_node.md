@@ -262,6 +262,9 @@ direction, 2026-12-06):
   `about` on a listed file, its title, maker, licence, triangles, movements
   and tags, worked out on the node (`about.ts`). The hub cleans it
   (`node_about.ts`) and shows it to the node's owner alone.
+- **Its owner corrects that from the hub's page** (2026-12-25, node 1.9):
+  `describeFile` and `hideTag`, from the hub alone and in its owner's name,
+  kept on the node (`corrections.ts`) over what it works out.
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

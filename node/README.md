@@ -375,10 +375,18 @@ tells the hub with the list, so **Your node** can show it and find it:
   file. A `CREDITS.md` beside it comes first: a table with the headings
   `File`, `Work`, `Maker` and `Licence`.
 - **Tags** suggested from the names of its folders, its own name and title,
-  and its kind. To tag a file, put it in a folder with that name.
+  and its kind.
 
 What it read is kept in `node-data/about.json`, so each file is read once.
-Your files aren't changed.
+
+**To change any of it**, press **Edit** beside a file on **Your node**: its
+title, maker, licence and tags. To be rid of a tag altogether, click it, then
+**Hide the tag everywhere**; the hidden ones are listed under the files, to
+show again. What you say comes before what the node works out, and is never
+written over. It's kept on your node, in `node-data/corrections.json` (the
+one before beside it, `.last`), and follows a file you move or rename. Back
+it up with your files if it matters to you. The files themselves aren't
+changed.
 
 ## What it serves, and what it leaves out
 

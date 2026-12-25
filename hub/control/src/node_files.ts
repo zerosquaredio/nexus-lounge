@@ -5,7 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
-import { fileAbout, type FileAbout } from './node_about.ts';
+import { fileAbout, fileTag, type FileAbout } from './node_about.ts';
 import type { NodeLines } from './node_lines.ts';
 import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash, randomBytes } from 'node:crypto';
@@ -119,6 +119,9 @@ export class NodeFiles {
     //  the folders each node takes its owner's files into, as its list last
     //  said (its owner's to choose, on the node): none until it has said
     private uploads = new Map<string, string[]>();
+    //  the tags its owner hid everywhere (1.9); null from a node that takes no
+    //  corrections
+    private hidden = new Map<string, string[] | null>();
     static readonly DeliverMs = 10 * 60_000;
     //  how long a node may take to fetch and keep a file from its owner
     static readonly UploadMs = 4 * 60_000;
@@ -157,6 +160,8 @@ export class NodeFiles {
             [`${NodePath}screens.json`]: 'nexus.cyberspace.node.watchScreens',
             [`${NodePath}changes.json`]: 'nexus.cyberspace.node.watchFiles',
             [`${NodePath}receive`]: 'nexus.cyberspace.node.receiveFile',
+            [`${NodePath}describeFile`]: 'nexus.cyberspace.node.describeFile',
+            [`${NodePath}hideTag`]: 'nexus.cyberspace.node.hideTag',
         };
         if (names[p]) {
             return `/xrpc/${names[p]}${query ? `?${query}` : ''}`;
@@ -235,6 +240,8 @@ export class NodeFiles {
             }
             const takes = (parsed as { uploads?: unknown }).uploads;
             this.uploads.set(node.name, Array.isArray(takes) ? takes.filter((f): f is string => 'string' === typeof f && /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(f)).slice(0, 20) : []);
+            const hidden = (parsed as { hidden?: unknown }).hidden;
+            this.hidden.set(node.name, Array.isArray(hidden) ? hidden.slice(0, 200).map(fileTag).filter(Boolean) : null);
             const max = this.deps.config.nodes.maxListed;
             const rows: { path: string; sha256: string; size: number; type: string; for: string[]; about: FileAbout | null }[] = [];
             const seen = new Set<string>();
@@ -636,6 +643,28 @@ export class NodeFiles {
     //  The folders |node|'s owner may put files in from the hub's page
     takesUploads(node: string): readonly string[] {
         return this.uploads.get(node) ?? [];
+    }
+
+    //  The tags |node|'s owner hid everywhere; null where it can't be told
+    hiddenTags(node: string): readonly string[] | null {
+        return this.hidden.get(node) ?? null;
+    }
+
+    //  What |node|'s owner |said| of a file or a tag, for the node to keep
+    //  (node 1.9); why it didn't, or null
+    async describe(node: Bbs, call: 'describeFile' | 'hideTag', said: [string, string][]): Promise<string | null> {
+        const q = new URLSearchParams([['owner', node.sysopDid], ...said]).toString();
+        //  (asked in an address, which has its limits)
+        if (q.length > 12_000) {
+            return "that's too much at once: change a few tags at a time";
+        }
+        try {
+            const r = JSON.parse((await this.fetchVia(node.name, `${NodePath}${call}?${q}`, 64 * 1024)).toString('utf8')) as Record<string, unknown>;
+            return true === r.accepted ? null : 'string' === typeof r.why ? r.why.slice(0, 300) : 'it gave no reason';
+        } catch (e) {
+            this.log(`${node.name}: ${call} wasn't answered: ${(e as Error).message}`);
+            return "it didn't answer: look at whether it's still running";
+        }
     }
 
     //  |body|, which |node|'s owner put on the hub's page, sent on to the node

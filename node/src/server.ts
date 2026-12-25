@@ -22,6 +22,7 @@ import { createReadStream } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { forOf, type NodeConfig } from './config.ts';
 import type { Abouts } from './about.ts';
+import { CorrectionError } from './corrections.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
 import type { Inbox } from './inbox.ts';
@@ -109,8 +110,44 @@ export function nodeHandler(
         //  a copy sent to it (inbox.ts): taken at once, fetched and kept after
         //  From the hub alone, through the tunnel: not from a page in a
         //  browser, on this computer or another
+        const fromHub = host === `${config.name}.${config.domain}` && !req.headers.origin && !req.headers.referer && !req.headers['sec-fetch-site'];
+        //  what its owner says of a file, or of a tag, on the hub's page (1.9;
+        //  corrections.ts): answered once kept, or with why not
+        if ('/_node/describe' === path || '/_node/hide-tag' === path) {
+            if (!fromHub || 'GET' !== req.method) {
+                return send(403, 'Only the hub says this here.');
+            }
+            const q = new URLSearchParams(query);
+            const said = (k: string) => (q.has(k) ? { [k]: q.get(k)! } : {});
+            const work = async () => {
+                if (q.get('owner') !== config.owner) {
+                    throw new CorrectionError("this node isn't theirs");
+                }
+                if (!abouts) {
+                    throw new CorrectionError('this node keeps no corrections');
+                }
+                await ('/_node/hide-tag' === path
+                    ? abouts.hideTag(q.get('tag') ?? '', 'false' !== q.get('hidden'))
+                    : abouts.change(q.get('path') ?? '', q.get('sha256') ?? '', {
+                          ...said('title'),
+                          ...said('by'),
+                          ...said('licence'),
+                          add: q.getAll('add'),
+                          remove: q.getAll('remove'),
+                          reset: 'true' === q.get('reset'),
+                      }));
+                changes?.check();
+            };
+            void work()
+                .then(() => json({ node: config.name, accepted: true }))
+                .catch((e: Error) => {
+                    log(`a correction wasn't kept: ${e.message}`);
+                    json({ node: config.name, accepted: false, why: e instanceof CorrectionError ? e.message : "it couldn't be written there; the node's log says why" });
+                });
+            return;
+        }
         if ('/_node/receive' === path) {
-            if (host !== `${config.name}.${config.domain}` || req.headers.origin || req.headers.referer || req.headers['sec-fetch-site']) {
+            if (!fromHub) {
                 return send(403, 'Only the hub sends copies here.');
             }
             const q = new URLSearchParams(query);
@@ -185,6 +222,7 @@ export function nodeHandler(
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
                 uploads: config.folders.filter(f => f.uploads).map(f => f.name),
+                ...(abouts?.own ? { hidden: abouts.own.hidden } : {}),
                 files: listedFiles(config, files, sites, dropbox, abouts),
             });
             res.writeHead(200, {
@@ -231,7 +269,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.8';
+export const NodeProtocol = 'node=1.9';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have
@@ -246,6 +284,8 @@ export function pathOf(asked: string, query: string): string | null {
         'nexus.cyberspace.node.watchScreens': '/_node/screens.json',
         'nexus.cyberspace.node.watchFiles': '/_node/changes.json',
         'nexus.cyberspace.node.receiveFile': '/_node/receive',
+        'nexus.cyberspace.node.describeFile': '/_node/describe',
+        'nexus.cyberspace.node.hideTag': '/_node/hide-tag',
     };
     const name = asked.slice('/xrpc/'.length);
     if (lists[name]) {

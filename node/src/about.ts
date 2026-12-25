@@ -7,6 +7,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 import { licenceName, readCredits, type Credited } from './credits.ts';
+import { cleanTag, CorrectionError, OwnFields, oneLine, type Change, type Corrections } from './corrections.ts';
 import type { Files, Known } from './files.ts';
 import { readGlb, trianglesIn, type Gltf } from './glb.ts';
 import { tagOf, TagWords } from './tag_words.ts';
@@ -19,18 +20,22 @@ export interface About {
     triangles?: number;
     //  how many movements are in it
     clips?: number;
+    //  whether its owner has said something of it (corrections.ts)
+    own?: boolean;
     tags: string[];
 }
 
 //  what's kept is for this way of reading files: another, and they're read again
 const Reading = 1;
 export const MaxTags = 12;
+//  and with its owner's own
+const MaxTold = 20;
 const MaxCredits = 1024 * 1024;
 
-type Facts = Omit<About, 'tags'>;
+type Facts = Omit<About, 'tags' | 'own'>;
 
 const text = (v: unknown, max = 120): string =>
-    'string' === typeof v ? Array.from(v.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069\s]+/gu, ' ').trim()).slice(0, max).join('') : '';
+    oneLine(v, max);
 //  "Maker (https://...)", as Sketchfab writes it
 const named = (v: unknown): string => text(v).replace(/\s*\(https?:[^)]*\)?$/, '');
 
@@ -121,7 +126,7 @@ export function tagsFor(path: string, facts: Facts): string[] {
     }
     const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
     const folders = parts.reverse().flatMap(p => {
-        const tag = tagOf(p).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+        const tag = cleanTag(tagOf(p));
         //  (a name such as "Quaternius" isn't the plural of anything)
         const t = known(tag) ?? (/(us|is|ss)$/.test(tag) ? tag : one(tag).at(-1)!);
         return t && !Plain.has(t) ? [t] : [];
@@ -142,17 +147,54 @@ export class Abouts {
     private log: (line: string) => void;
     //  by the file's hash: what it says of itself
     private facts = new Map<string, Facts>();
-    //  by its path, whole
+    //  by its path, as worked out; and as its owner has it
+    private made = new Map<string, { sha256: string; about: About }>();
     private now = new Map<string, About>();
+    private hashes = new Set<string>();
     private loaded = false;
+    readonly own: Corrections | null;
 
-    constructor(file: string, log: (line: string) => void = () => {}) {
+    constructor(file: string, log: (line: string) => void = () => {}, own: Corrections | null = null) {
         this.file = file;
+        this.own = own;
         this.log = log;
     }
 
     of(path: string): About | undefined {
         return this.now.get(path);
+    }
+
+    //  Each as worked out, with its owner's corrections over it
+    private correct(): void {
+        const hidden = new Set(this.own?.hidden ?? []);
+        const listed = (h: string) => this.hashes.has(h);
+        this.now = new Map(
+            [...this.made].map(([path, { sha256, about }]) => {
+                const c = this.own?.of(path, sha256, listed);
+                const said = !!c && (c.add.length > 0 || c.hide.length > 0 || OwnFields.some(k => c[k]));
+                const tags = [...new Set([...(c?.add ?? []), ...about.tags.filter(t => !c?.hide.includes(t))])].filter(t => !hidden.has(t)).slice(0, MaxTold);
+                return [path, { ...about, ...(c ? given({ title: c.title, by: c.by, licence: c.licence }) : {}), ...(said ? { own: true } : {}), tags }];
+            })
+        );
+    }
+
+    //  Its owner's |change| to the file |sha256| at |path|; throws a
+    //  CorrectionError saying why not
+    async change(path: string, sha256: string, change: Change): Promise<void> {
+        const made = this.made.get(path);
+        if (!this.own || !made || made.sha256 !== sha256) {
+            throw new CorrectionError('that file has changed, moved or gone: look at the page again');
+        }
+        await this.own.change(path, sha256, made.about.tags, change, h => this.hashes.has(h), (p, s) => this.made.get(p)?.sha256 === s);
+        this.correct();
+    }
+
+    async hideTag(tag: string, hide: boolean): Promise<void> {
+        if (!this.own) {
+            throw new CorrectionError('this node keeps no corrections');
+        }
+        await this.own.hideTag(tag, hide);
+        this.correct();
     }
 
     //  What's known of |files| as they now are: those not read before, read
@@ -162,7 +204,7 @@ export class Abouts {
         }
         const all = files.known();
         const credits = await this.credits(all);
-        const next = new Map<string, About>();
+        const next = new Map<string, { sha256: string; about: About }>();
         const kept = new Map<string, Facts>();
         let read = 0;
         for (const f of all) {
@@ -176,11 +218,13 @@ export class Abouts {
             //  its owner's own record of it before what the file says
             const c = credits.get(f.path);
             const whole = c ? { ...facts, ...given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40) }) } : facts;
-            next.set(f.path, { ...whole, tags: tagsFor(f.path, whole) });
+            next.set(f.path, { sha256: f.sha256, about: { ...whole, tags: tagsFor(f.path, whole) } });
         }
         const changed = read > 0 || kept.size !== this.facts.size;
         this.facts = kept;
-        this.now = next;
+        this.made = next;
+        this.hashes = new Set(kept.keys());
+        this.correct();
         if (changed) {
             await this.keep();
         }
