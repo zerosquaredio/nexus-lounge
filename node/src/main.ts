@@ -234,18 +234,29 @@ const pages = ['127.0.0.1', '::1'].map(address => {
 });
 log(`settings: ${settings.link}`);
 
+let stopping = false;
+const stop = () => {
+    if (stopping) {
+        return;
+    }
+    stopping = true;
+    pages.forEach(p => p.close());
+    if (opened) {
+        rmSync(opener, { force: true });
+    }
+    screens.stop();
+    folderWatch.stop();
+    if (server) {
+        server.close(() => process.exit(0));
+    } else {
+        void line?.stop().finally(() => process.exit(0));
+    }
+};
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => {
-        pages.forEach(p => p.close());
-        if (opened) {
-            rmSync(opener, { force: true });
-        }
-        screens.stop();
-        folderWatch.stop();
-        if (server) {
-            server.close(() => process.exit(0));
-        } else {
-            void line?.stop().finally(() => process.exit(0));
-        }
-    });
+    process.on(signal, stop);
+}
+//  Windows has no such signals between programs: the launcher (windows/)
+//  holds its input open, and closing it, or going, stops the node
+if ('1' === process.env.CYBERNODE_LAUNCHER) {
+    process.stdin.on('end', stop).on('error', stop).resume();
 }

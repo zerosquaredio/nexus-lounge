@@ -243,7 +243,32 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
 Within a few minutes, **Your node** on the hub says how many files it
 listed, and the map shows a small diamond beside you that opens them.
 
+## The Windows installer (on trial)
+
+One file sets all this up on Windows 10 or 11 (64-bit), with its own copy of
+Node.js, and needs no administrator. It isn't offered for download yet. It
+asks for the two files from **New token**, the folder to show, whether to
+start when you sign in, and a drive letter for the folder if you'd like one.
+An icon by the clock then opens the node's settings, and stops it.
+
+- The program is in `%LOCALAPPDATA%\Programs\Cyberspace Node`; your settings,
+  token and log are in `%LOCALAPPDATA%\Cyberspace Node`, and a newer version
+  leaves those alone.
+- Remove it in Windows' **Settings → Apps**. It asks whether your node's
+  settings should go too; the files you share always stay.
+- After setting up, delete the downloaded `node-token.txt`: your node has its
+  own copy.
+
+To make it, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later:
+
+```powershell
+node windows\installer\build.ts --inno "C:\path\to\Inno Setup" --out "C:\path\for\it"
+```
+
 ## Starting with Windows
+
+(For a node set up by hand; the installer sees to this itself.)
+
 
 With the node connecting by itself (below), this has it start whenever you
 sign in, in a small window on the taskbar. It needs no administrator. In
