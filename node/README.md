@@ -236,6 +236,21 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
 Within a few minutes, your profile on the hub says how many files it
 listed, and the map shows a small diamond beside you that opens them.
 
+## Starting with Windows
+
+With the node connecting by itself (below), this has it start whenever you
+sign in, in a small window on the taskbar. It needs no administrator. In
+PowerShell, in this folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\start_at_signin.ps1
+```
+
+Add `-Remove` to stop that; it's also in Windows' own **Settings → Apps →
+Startup**. To start the node now, open `windows\run_node.cmd`. Closing the
+window stops it, and it starts again by itself after a fault. Its log is
+`node-data\node.log`.
+
 ## Without the tunnel agent (on trial)
 
 A node can connect to its hub by itself, with no `frpc` beside it, where the

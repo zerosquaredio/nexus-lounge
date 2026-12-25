@@ -33,9 +33,24 @@ try {
     process.exit(1);
 }
 
+//  One at a time: two of a node would each take the hub's connection from
+//  the other. The settings page's port says whether one is running
+await new Promise<void>(resolve => {
+    const probe = createServer();
+    probe.once('error', (e: NodeJS.ErrnoException) => {
+        if ('EADDRINUSE' === e.code) {
+            log(`something is using port ${config.settingsPort} already: this node, running in another window? (or give another settingsPort)`);
+            process.exit(3);
+        }
+        resolve();
+    });
+    probe.listen(config.settingsPort, '127.0.0.1', () => probe.close(() => resolve()));
+});
+
 const files = new Files(config.folders);
 //  (its sites first: a station of its own tracks is read after each look)
 const sites = new Sites(config.sites, { log });
+let said = '';
 const look = async () => {
     await files.scan();
     for (const p of sites.playlists()) {
@@ -44,9 +59,11 @@ const look = async () => {
         sites.setPlaylist(p.name, tracks);
         log(`station ${p.name}: ${tracks.length} track(s)${problems.length ? `; left out: ${problems.slice(0, 5).join('; ')}` : ''}`);
     }
-    log(`${files.list().length} files in ${config.folders.length} folder(s)${files.truncated ? ' (stopped at the most a node lists)' : ''}`);
-    for (const p of files.problems.slice(0, 20)) {
-        log(`  ${p}`);
+    //  (said when it changes, not each minute)
+    const now = `${files.list().length} files in ${config.folders.length} folder(s)${files.truncated ? ' (stopped at the most a node lists)' : ''}${files.problems.slice(0, 20).map(p => `\n  ${p}`).join('')}`;
+    if (now !== said) {
+        said = now;
+        log(now);
     }
 };
 await look();
