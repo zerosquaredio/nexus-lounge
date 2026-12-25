@@ -86,3 +86,16 @@ test('what a model holds: each picture and shape once, packed pictures as they a
     const parts = [{ geometry, material: { map: plain, alphaMap: plain } }, { geometry, material: [{ map: packed }, { uniforms: { x: { value: plain } } }] }, {}];
     assert.equal(heldBytes({ traverse: (fn: (o: object) => void) => parts.forEach(fn) }), 1600 + 125 + 36 + 6);
 });
+
+test('a room over its total has its heaviest looks lowered, as many as it takes', () => {
+    const { overTotal } = guess as { overTotal: (worn: Map<string, { weight: number }>, drawn: object, limit: object) => string[] };
+    const worn = new Map([['small', { weight: 10 }], ['big', { weight: 1000 }], ['middle', { weight: 200 }]]);
+    const limit = { calls: 100, triangles: 1000 };
+    assert.deepEqual(overTotal(worn, { calls: 50, triangles: 1500 }, limit), ['big']);
+    assert.deepEqual(overTotal(worn, { calls: 50, triangles: 2000 }, limit), ['big', 'middle']);
+    assert.deepEqual(overTotal(worn, { calls: 150, triangles: 500 }, limit), ['big'], 'too many draw calls alone: one at a time');
+    assert.deepEqual(overTotal(worn, { calls: 50, triangles: 9000 }, limit), ['big', 'middle', 'small']);
+    worn.set('tiny', { weight: 9 });
+    assert.deepEqual(overTotal(worn, { calls: 50, triangles: 9000 }, limit), ['big', 'middle', 'small'], 'not one that would save nothing to speak of');
+    assert.deepEqual(overTotal(new Map(), { calls: 150, triangles: 5000 }, limit), []);
+});

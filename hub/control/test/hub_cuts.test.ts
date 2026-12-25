@@ -633,3 +633,43 @@ test("an older copier's failure is tried again, and an avatar's plain copy made 
         s.done();
     }
 });
+
+test("folded bones: a vertex held by joints bound half a turn apart stays with the body as it moves (2026-12-25)", async () => {
+    const { Document } = await import('@gltf-transform/core');
+    const { apply, blend, foldBones, multiply } = await import('../src/cutdown_vrm.ts');
+    const doc = new Document();
+    const buffer = doc.createBuffer();
+    //  a hip; a thigh hanging from it, turned over, bound as if it weren't;
+    //  and a twist bone in the thigh, bound a little elsewhere again
+    const hip = doc.createNode('hip');
+    const thigh = doc.createNode('thigh').setRotation([0, 0, 1, 0]);
+    const twist = doc.createNode('twist').setTranslation([0, 0.1, 0]);
+    hip.addChild(thigh);
+    thigh.addChild(twist);
+    const acc = (type: 'VEC3' | 'VEC4' | 'MAT4', a: Float32Array<ArrayBuffer> | Uint16Array<ArrayBuffer>) => doc.createAccessor().setType(type).setArray(a).setBuffer(buffer);
+    const one = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const skin = doc.createSkin().setInverseBindMatrices(acc('MAT4', new Float32Array([...one, ...one, ...one])));
+    [hip, thigh, twist].forEach(n => skin.addJoint(n));
+    const position = acc('VEC3', new Float32Array([0.1, 0.5, 0, 0.2, 0.5, 0, 0.1, 0.4, 0.1]));
+    const prim = doc.createPrimitive().setAttribute('POSITION', position).setAttribute('JOINTS_0', acc('VEC4', new Uint16Array([0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0]))).setAttribute('WEIGHTS_0', acc('VEC4', new Float32Array([0.5, 0.48, 0.02, 0, 0.5, 0.49, 0.01, 0, 0.5, 0.47, 0.03, 0])));
+    doc.createScene().addChild(hip).addChild(doc.createNode('body').setMesh(doc.createMesh().addPrimitive(prim)).setSkin(skin));
+    const held = (): number[][] => {
+        const s = doc.getRoot().listSkins()[0]!;
+        const ms = s.listJoints().map((j, k) => multiply(j.getWorldMatrix(), s.getInverseBindMatrices()!.getElement(k, [])));
+        return [0, 1, 2].map(v => {
+            const js = prim.getAttribute('JOINTS_0')!.getElement(v, []);
+            return apply(blend(js.map(j => ms[j]!), prim.getAttribute('WEIGHTS_0')!.getElement(v, [])), prim.getAttribute('POSITION')!.getElement(v, []), 1);
+        });
+    };
+    const far = (a: number[][], b: number[][]) => Math.max(...a.map((p, v) => Math.hypot(...p.map((x, i) => x - b[v]![i]!))));
+    const bend = (on: boolean) => thigh.setRotation(on ? [Math.sin(0.4), 0, Math.cos(0.4), 0] : [0, 0, 1, 0]);
+    const stood = held();
+    bend(true);
+    const bent = held();
+    bend(false);
+    const nodes = doc.getRoot().listNodes();
+    assert.equal(foldBones(doc, nodes, 2, { humanoid: new Set([0, 1]), fingers: [], springs: [], head: [], json: {} } as never)?.after, 2);
+    assert.ok(far(held(), stood) < 1e-5, 'stands as it did');
+    bend(true);
+    assert.ok(far(held(), bent) < 0.5, `bends with the leg, not metres off it: ${far(held(), bent)}`);
+});

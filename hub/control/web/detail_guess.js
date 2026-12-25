@@ -83,6 +83,26 @@ export function seenSize(radius, distance) {
     return (2 * radius) / Math.max(0.5, distance - radius);
 }
 
+//  Which looks to lower for a room that draws |drawn| ({ calls, triangles })
+//  where |limit| is its most: of |worn| (by look: |weight|, its triangles
+//  times how often it's here), the heaviest first, until they'd save
+//  enough; one, where it's only draw calls that are over. None that'd save
+//  too little to matter (WorthLowering of the limit)
+const WorthLowering = 0.01;
+export function overTotal(worn, drawn, limit) {
+    let over = drawn.triangles - limit.triangles;
+    const out = [];
+    for (const [sha256, { weight }] of [...worn].sort((a, b) => b[1].weight - a[1].weight)) {
+        if ((out.length && over <= 0) || weight < limit.triangles * WorthLowering) {
+            break;
+        }
+        out.push(sha256);
+        //  (a low version keeps about a tenth)
+        over -= weight * 0.9;
+    }
+    return out;
+}
+
 //  How much of what nothing shows any more is kept, in bytes on the graphics
 //  card, by Detail: the last place or two, for a quick way back, but not all
 //  those visited (hub plan H53 step 4)

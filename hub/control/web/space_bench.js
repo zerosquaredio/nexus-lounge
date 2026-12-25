@@ -3,6 +3,7 @@
 
 import { Group } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
+import { overTotal } from './detail_guess.js';
 import { DetailNames } from './space_common.js';
 
 //  What a room may draw at each Detail before its heaviest looks are drawn
@@ -69,30 +70,37 @@ export class Benching {
         this.roomCheck();
     }
 
-    //  The room against its Detail's total: over it, the heaviest look
-    //  with a hand-made low version is drawn as that instead, one at a
-    //  time, until the room is within it or none is left (the room as a
-    //  whole, build_asset_levels.md §7). Kept until the room changes
+    //  The room against its Detail's total: over it, the heaviest looks
+    //  with a low version are drawn as that instead, as many as it takes
+    //  (overTotal), until the room is within it or none is left (the room
+    //  as a whole, build_asset_levels.md §7). Kept until the room changes;
+    //  not where the person chose the Detail
     roomCheck() {
         const limit = RoomLimits[this.v.detail];
         const drawn = this.v.roomDrawn;
-        if (!limit || !drawn || (drawn.calls <= limit.calls && drawn.triangles <= limit.triangles)) {
+        if (!limit || !drawn || this.v.detailChosen) {
+            return;
+        }
+        //  (those lowered before, on things that came or got better since;
+        //  and their low versions on before more is judged)
+        this.v.wearing.lighten();
+        if (this.v.lowering.size || (drawn.calls <= limit.calls && drawn.triangles <= limit.triangles)) {
             return;
         }
         const worn = new Map();
         this.v.scene.traverse(o => {
             const look = o.userData.wornLook;
-            if (look && look.low && !this.v.lowered.has(look.sha256)) {
+            //  (not the place's own ground and sky, seen all round)
+            if (look && look.low && !this.v.lowered.has(look.sha256) && !this.v.wearing.isShell(o)) {
                 const had = worn.get(look.sha256) || { look, weight: 0 };
                 had.weight += o.userData.wornTriangles || 0;
                 worn.set(look.sha256, had);
             }
         });
-        const heaviest = [...worn.values()].sort((a, b) => b.weight - a.weight)[0];
-        if (heaviest) {
-            this.v.lowered.add(heaviest.look.sha256);
-            this.v.applyDetail();
+        for (const sha256 of overTotal(worn, drawn, limit)) {
+            this.v.lowered.add(sha256);
         }
+        this.v.wearing.lighten();
     }
 
     //  ── The bench (build_asset_levels.md §7) ──────────────────────────

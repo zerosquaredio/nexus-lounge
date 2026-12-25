@@ -6,7 +6,7 @@ import { AnimationMixer, Box3, LoopOnce, Vector3, WebGLRenderTarget } from '../v
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { firstDetail, heldBytes, KeepSpare, lightFirst, seenSize, tooSlow, toLetGo, WorthSeeing } from './detail_guess.js';
 import { applyOptions, readOptions } from './look_options.js';
-import { avatarClips, fetchGlb, freeModel, restingPose, sharedArmFit } from './model_load.js';
+import { avatarClips, fetchGlb, freeModel, plainGlass, restingPose, sharedArmFit } from './model_load.js';
 import { WakeNear, Waker } from './model_wake.js';
 import { DetailNames, fit, flipFrame, isLook, LookHeights, lookUrl, triangles } from './space_common.js';
 import { fitFrame, openingOf } from './space_gates.js';
@@ -150,6 +150,8 @@ export class Wearing {
     //  |v|: the view it is a part of (space_3d.js)
     constructor(v) {
         this.v = v;
+        //  each model on now, and how wear() was asked for it
+        this.wornAs = new WeakMap();
     }
 
     //  ── Looks ─────────────────────────────────────────────────────────
@@ -186,6 +188,9 @@ export class Wearing {
                             }
                         }
                     });
+                    if (r.gltf.scene) {
+                        plainGlass(r.gltf.scene, 'high' !== this.v.detail);
+                    }
                     //  (an avatar's own copies are warmed as they're read)
                     return (r.gltf.userData && r.gltf.userData.vrm ? Promise.resolve() : this.warm(r.gltf.scene)).then(() => r.gltf);
                 },
@@ -412,17 +417,22 @@ export class Wearing {
                 return null;
             }
             vrm = gltf.userData.vrm;
+            plainGlass(gltf.scene, 'high' !== this.v.detail);
             await this.warm(gltf.scene);
             if (this.v.stopped || group.userData.gone) {
                 freeModel(gltf.scene);
                 return null;
             }
         }
+        //  (read at another Detail, perhaps)
+        plainGlass(gltf.scene, 'high' !== this.v.detail);
         //  what its maker set on the model (glTF extras): a door's
         //  "opens", "near" or "use"
         const extras = (gltf.scene && gltf.scene.userData) || {};
         const model = vrm ? gltf.scene : cloneModel(gltf.scene);
-        //  in place of its light version: that taken off first
+        //  in place of its light version, or its full one: that taken off
+        //  first (one sitting stays sat)
+        const seated = !!(old && group.userData.moves && group.userData.moves.seated);
         if (old) {
             this.takeOff(group, old);
         }
@@ -478,6 +488,8 @@ export class Wearing {
         model.userData.wornLook = look;
         model.userData.wornUrl = url;
         model.userData.wornTriangles = triangles(model);
+        //  (and how it was asked for: lighten)
+        this.wornAs.set(model, worn);
         group.add(model);
         if (vrm) {
             model.userData.vrm = vrm;
@@ -633,6 +645,8 @@ export class Wearing {
                     wave: once('wave'),
                     dance: loop('dance'),
                     now: playing,
+                    seated,
+                    until: 0,
                 };
             }
             this.v.mixers.add(mixer);
@@ -643,6 +657,13 @@ export class Wearing {
     //  |group|'s model |old| taken off, and what moved, lit or opened as it
     takeOff(group, old) {
         group.remove(old);
+        //  an avatar's parts are its own, not shared
+        if (old.userData.vrm) {
+            if (group.userData.vrm === old.userData.vrm) {
+                delete group.userData.vrm;
+            }
+            this.v.dispose(old);
+        }
         const opening = group.userData.opening;
         if (opening) {
             this.v.mixers.delete(opening.mixer);
@@ -659,6 +680,36 @@ export class Wearing {
             }
         });
         this.v.lampsWanted = (this.v.lampsWanted || []).filter(w => w.model !== old);
+    }
+
+    //  Whether |model| is a place's own, all round one
+    isShell(model) {
+        return !!this.wornAs.get(model)?.shell;
+    }
+
+    //  Each model here whose look the room's total lowered, given its low
+    //  version in its place, all else left as it is (a door is left while
+    //  it stands open)
+    lighten() {
+        const { lowered, lowering } = this.v;
+        const heavy = [];
+        this.v.scene.traverse(o => {
+            const look = o.userData.wornLook;
+            if (look && look.low && lowered.has(look.sha256) && o.userData.wornUrl !== lookUrl(look.low) && !lowering.has(o) && this.wornAs.has(o)) {
+                heavy.push(o);
+            }
+        });
+        for (const model of heavy) {
+            const worn = this.wornAs.get(model);
+            const { group, look } = worn;
+            if (group.userData.gone || (group.userData.opening && group.userData.opening.isOpen)) {
+                continue;
+            }
+            lowering.add(model);
+            this.putOn(lookUrl(look.low), worn, model)
+                .catch(e => console.warn(`3D view: ${lookUrl(look.low)}: ${e.message}`))
+                .finally(() => lowering.delete(model));
+        }
     }
 
     //  Whether to stay with the light models: not where the person chose

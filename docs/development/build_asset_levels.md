@@ -453,6 +453,9 @@ after them.
   time, until within or none is left; kept until the room changes. Until
   the hub makes cut-down copies (step 6), only looks whose maker made a
   `low` can be lightened this way.
+  **Since 2026-12-25:** as many at once as it takes (`overTotal`), each
+  swapped in its place; not those too small to matter, the place's own
+  ground and sky, or anything where the person chose the Detail.
 - **Tried:** in a browser, the view starting at Medium with no choice
   kept, and with frames slowed on purpose, stepping to Low within about
   ten seconds and saying so, not kept; the live model carrying `low` by

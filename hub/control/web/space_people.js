@@ -44,8 +44,9 @@ export class People {
                 continue;
             }
             const vrm = m.group.userData.vrm || null;
-            if (!vrm && m.mouthRoot !== m.group.children.length) {
-                m.mouthRoot = m.group.children.length;
+            const parts = vrm ? '' : m.group.children.map(o => o.uuid).join();
+            if (!vrm && m.mouthRoot !== parts) {
+                m.mouthRoot = parts;
                 m.mouthMeshes = mouthMeshes(m.group);
             }
             applyMouth(vrm, m.mouthMeshes, w || null);

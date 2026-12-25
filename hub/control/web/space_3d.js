@@ -336,6 +336,9 @@ class View3D {
         this.pace = 0;
         //  looks drawn as their low version as the room is over its total
         this.lowered = new Set();
+        //  (kept while the room stays as it is, however often it's redrawn)
+        this.loweredIn = '';
+        this.lowering = new Set();
         //  light models first, then better ones (sharpen): those to better,
         //  the addresses read, how many first ones and better ones are on
         //  their way, light ones perhaps not needed any more, and how fast
@@ -1303,7 +1306,10 @@ class View3D {
         const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks, zone.grid, zone.tint], (k, v) => ('mid' === k || 'bytes' === k ? undefined : v)) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
-            this.lowered.clear();
+            if (key !== this.loweredIn) {
+                this.loweredIn = key;
+                this.lowered.clear();
+            }
             this.settleUntil = performance.now() + 5000;
             this.playSound();
             if (this.room) {

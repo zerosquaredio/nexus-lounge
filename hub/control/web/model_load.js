@@ -58,6 +58,49 @@ export function freeMaterial(material) {
     material.dispose();
 }
 
+//  Real glass (transmission) drawn as plain see-through where |plain|, or as
+//  made again. With any real glass in view three.js draws everything else
+//  in the scene a second time, to be seen through it, with a second shader
+//  for each material: too much for a crowd (2026-12-25)
+const GlassClear = 0.75;
+export function plainGlass(root, plain) {
+    root.traverse(o => {
+        for (const m of o.material ? [o.material].flat() : []) {
+            const was = m.userData.glass;
+            if (plain && !was && m.transmission > 0) {
+                //  glass here and there (by a picture): see-through there,
+                //  if it has a picture of its own to find the place by
+                const by = m.transmissionMap;
+                if (by && !m.map) {
+                    continue;
+                }
+                m.userData.glass = { transmission: m.transmission, opacity: m.opacity, transparent: m.transparent };
+                const clear = GlassClear * m.transmission;
+                if (by) {
+                    m.onBeforeCompile = shader => {
+                        shader.uniforms.glassMap = { value: by };
+                        shader.fragmentShader = shader.fragmentShader
+                            .replace('#include <common>', '#include <common>\nuniform sampler2D glassMap;')
+                            .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\ndiffuseColor.a *= 1.0 - ${clear.toFixed(3)} * texture2D(glassMap, vMapUv).r;`);
+                    };
+                    m.customProgramCacheKey = () => 'glass' + clear.toFixed(3);
+                } else {
+                    m.opacity = Math.min(m.opacity, 1 - clear);
+                }
+                m.transmission = 0;
+                m.transparent = true;
+                m.needsUpdate = true;
+            } else if (!plain && was) {
+                Object.assign(m, was);
+                delete m.userData.glass;
+                delete m.onBeforeCompile;
+                delete m.customProgramCacheKey;
+                m.needsUpdate = true;
+            }
+        }
+    });
+}
+
 //  hands back everything a loaded model holds on the graphics card
 export function freeModel(root) {
     root.traverse(object => {

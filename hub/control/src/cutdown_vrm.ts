@@ -338,15 +338,29 @@ export function foldBones(doc: Document, nodes: readonly Node[], limit: number, 
         const ibm = skin.getInverseBindMatrices();
         const own = new Map(old.map((j, k) => [j, ibm ? ibm.getElement(k, []) : invert(j.getWorldMatrix())]));
         const bind = (n: Node): number[] => own.get(n) ?? matrixOf(n);
-        //  where each joint holds a vertex as it stands, before and after
+        //  where each joint holds a vertex as it stands. Where a folded
+        //  bone holds it elsewhere than the one it folds into (a part
+        //  modelled bent, and straightened by its bones), the whole skin is
+        //  bound anew as it stands. (Until 2026-12-25 only such vertices
+        //  were moved, to where their new joints would hold them there: by
+        //  joints bound half a turn apart, that's nearly nowhere, and they
+        //  flew metres off as soon as the avatar moved)
         const before = old.map(j => multiply(j.getWorldMatrix(), bind(j)));
         const after = fresh.map(j => multiply(j.getWorldMatrix(), bind(j)));
-        for (const node of root.listNodes().filter(n => n.getSkin() === skin)) {
+        const anew = before.some((m, k) => !alike(m, after[map[k]!]!));
+        const wearers = root.listNodes().filter(n => n.getSkin() === skin);
+        const elsewhere = new Set(
+            root
+                .listNodes()
+                .filter(n => n.getMesh() && n.getSkin() !== skin)
+                .flatMap(n => n.getMesh()!.listPrimitives().flatMap(p => [p, ...p.listTargets()].flatMap(x => x.listAttributes())))
+        );
+        for (const node of wearers) {
             for (const prim of node.getMesh()?.listPrimitives() ?? []) {
-                refold(prim, map, before, after, done);
+                refold(doc, prim, map, anew ? before : null, done, elsewhere);
             }
         }
-        rebuild(doc, skin, fresh, bind);
+        rebuild(doc, skin, fresh, anew ? n => invert(n.getWorldMatrix()) : bind);
     }
     const after = new Set(skins.flatMap(s => s.listJoints())).size;
     return { before: joints.size, after, fingers, moved: stilled, springJoints: { kept: [...springJoints].filter(n => kept.has(n)).length, of: springJoints.size } };
@@ -371,6 +385,12 @@ export function apply(m: readonly number[], v: readonly number[], w: number): [n
     return [m[0]! * v[0]! + m[4]! * v[1]! + m[8]! * v[2]! + m[12]! * w, m[1]! * v[0]! + m[5]! * v[1]! + m[9]! * v[2]! + m[13]! * w, m[2]! * v[0]! + m[6]! * v[1]! + m[10]! * v[2]! + m[14]! * w];
 }
 
+//  Whether |a| and |b| put things in the same place, near enough
+function alike(a: readonly number[], b: readonly number[]): boolean {
+    const size = Math.max(...a.slice(0, 12).map(Math.abs));
+    return a.every((x, i) => Math.abs(x - b[i]!) <= (i < 12 ? 1e-4 * size : 1e-5));
+}
+
 //  the weighted sum of matrices
 export function blend(ms: readonly (readonly number[])[], ws: readonly number[]): Mat4 {
     const out = new Array<number>(16).fill(0);
@@ -380,12 +400,10 @@ export function blend(ms: readonly (readonly number[])[], ws: readonly number[])
 
 //  |prim|'s vertices given to the joints that stay: each one's joints
 //  renumbered by |map|, the weights of those made one added, the largest
-//  kept, made to sum to one again; and, where a folded bone held its
-//  vertices elsewhere than where they were made (a part modelled bent
-//  and straightened by its bones as it stands), the vertex moved to
-//  where it was held, so it stands as it did. |before| and |after| are
-//  where each joint, old and new, holds a vertex as it stands
-function refold(prim: Primitive, map: number[], before: Mat4[], after: Mat4[], done: Set<Accessor>): void {
+//  kept, made to sum to one again. |before|, where the skin is bound anew:
+//  where each old joint holds a vertex as it stands; the vertex, and what
+//  goes with it, is moved there, as every joint then holds it as it is
+function refold(doc: Document, prim: Primitive, map: number[], before: Mat4[] | null, done: Set<Accessor>, elsewhere: Set<Accessor>): void {
     const pairs = prim
         .listSemantics()
         .filter(x => x.startsWith('JOINTS_'))
@@ -395,14 +413,34 @@ function refold(prim: Primitive, map: number[], before: Mat4[], after: Mat4[], d
         return;
     }
     pairs.forEach(([j]) => done.add(j));
-    const position = prim.getAttribute('POSITION');
-    const directions = ['NORMAL', 'TANGENT'].map(s => prim.getAttribute(s)).filter((a): a is Accessor => !!a && !done.has(a));
-    const moving = position && !done.has(position) ? position : null;
-    [moving, ...directions].forEach(a => a && done.add(a));
+    //  its places, and its shapes' moves of them; those another skin's
+    //  parts, or none's, use too are copied first
+    const places = before ? [prim, ...prim.listTargets()].flatMap((at, k) =>
+        ['POSITION', 'NORMAL', 'TANGENT'].flatMap(name => {
+            const a = at.getAttribute(name);
+            if (!a || done.has(a)) {
+                return [];
+            }
+            const size = a.getElementSize();
+            const values = new Float32Array(a.getCount() * size);
+            const el: number[] = [];
+            for (let v = 0; v < a.getCount(); v++) {
+                values.set(a.getElement(v, el).slice(0, size), v * size);
+            }
+            const to = elsewhere.has(a) ? doc.createAccessor().setType(a.getType()).setBuffer(a.getBuffer()) : a;
+            to.setNormalized(false).setSparse(false).setArray(values);
+            if (to !== a) {
+                at.setAttribute(name, to);
+            }
+            done.add(to);
+            //  a direction is turned only, kept a length of one; a shape's
+            //  move of a place is turned and sized, but not put anywhere
+            return [{ values, size, point: 0 === k && 'POSITION' === name, unit: 0 === k && 'POSITION' !== name }];
+        })
+    ) : [];
     const count = pairs[0]![0].getCount();
     const j: number[] = [];
     const w: number[] = [];
-    const el: number[] = [];
     for (let v = 0; v < count; v++) {
         const sum = new Map<number, number>();
         const was: Mat4[] = [];
@@ -414,8 +452,10 @@ function refold(prim: Primitive, map: number[], before: Mat4[], after: Mat4[], d
                 if (w[k]! > 0) {
                     const to = map[j[k]!] ?? 0;
                     sum.set(to, (sum.get(to) ?? 0) + w[k]!);
-                    was.push(before[j[k]!] ?? before[0]!);
-                    wasW.push(w[k]!);
+                    if (before) {
+                        was.push(before[j[k]!] ?? before[0]!);
+                        wasW.push(w[k]!);
+                    }
                 }
             }
         }
@@ -429,25 +469,17 @@ function refold(prim: Primitive, map: number[], before: Mat4[], after: Mat4[], d
             js.setElement(v, part.map(([to]) => to));
             ws.setElement(v, part.map(([, x]) => x / total));
         });
-        if (!moving || !was.length) {
+        if (!before) {
             continue;
         }
+        //  (one no joint holds is drawn as the first one's)
         const wasTotal = wasW.reduce((t, x) => t + x, 0) || 1;
-        const held = blend(was, wasW.map(x => x / wasTotal));
-        const now = blend(top.map(([to]) => after[to]!), top.map(([, x]) => x / total));
-        const p = moving.getElement(v, el).slice(0, 3);
-        const there = apply(held, p, 1);
-        const here = apply(now, p, 1);
-        if (Math.hypot(there[0] - here[0], there[1] - here[1], there[2] - here[2]) < 1e-5) {
-            continue;
-        }
-        const back = invert(now);
-        moving.setElement(v, apply(back, there, 1));
-        for (const d of directions) {
-            const x = d.getElement(v, el);
-            const turned = apply(back, apply(held, x, 0), 0);
-            const l = Math.hypot(...turned) || 1;
-            d.setElement(v, 4 === x.length ? [turned[0] / l, turned[1] / l, turned[2] / l, x[3]!] : [turned[0] / l, turned[1] / l, turned[2] / l]);
+        const held = was.length ? blend(was, wasW.map(x => x / wasTotal)) : before[0]!;
+        for (const { values, size, point, unit } of places) {
+            const at = v * size;
+            const p = apply(held, [values[at]!, values[at + 1]!, values[at + 2]!], point ? 1 : 0);
+            const l = unit ? Math.hypot(...p) || 1 : 1;
+            values.set([p[0] / l, p[1] / l, p[2] / l], at);
         }
     }
 }

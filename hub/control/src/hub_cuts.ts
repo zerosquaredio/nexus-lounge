@@ -50,8 +50,9 @@ type Entry = { at: number; v?: number } & (
 //  and their VRM parts kept; their plain copies made again too; 3: an
 //  avatar's head keeps more of its triangles, so avatars are made again; 4: a
 //  heavy file gets a copy though its triangles are few, so what fitted is
-//  looked at again)
-export const CopierVersion = 4;
+//  looked at again; 5: folded bones' skins are bound anew, so copies whose
+//  bones were folded are made again, and only those)
+export const CopierVersion = 5;
 
 //  A file past this many bytes is heavy: a copy is made for its pictures alone
 const HeavyBytes = 1024 * 1024;
@@ -209,7 +210,9 @@ export class HubCuts {
         //  an avatar's plain copy, and one that glows (its glow's colour now
         //  said in the copy), made again
         if (e && (e.v ?? 1) < CopierVersion) {
-            if ('failed' in e || 'fits' in e || ('sha256' in e && (((e.v ?? 1) < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"')))) {
+            const v = e.v ?? 1;
+            const folded = 'sha256' in e && (e.figures.bonesAfter ?? 0) < (e.figures.bonesBefore ?? 0);
+            if (folded || (v < 4 && ('failed' in e || 'fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"')))) {
                 this.index.delete(key);
                 e = undefined;
             } else {
