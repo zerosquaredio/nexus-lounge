@@ -319,8 +319,15 @@ arcade. Space protocol 1.46.
 
 - To do: the Old Street's things made solid (the water tower's legs, the trailer,
   the houses' walls).
-- Later: a way found round a wall on a click (one goes straight and stops);
-  thrown things stopped by solids; something to find in the alleys (a hidden
+**Not sticking to them** (on the test hub 2026-12-25, the owner's: brushing a
+solid thing stopped one dead). Keys: the page steers along a thing just before
+one is at it, and sideways past its end or a post (`Slider`, `web/own_walk.js`).
+Clicks: the shortest way round (`web/way_round.js`), sent to the hub a leg at a
+time. The Neo-Fizz machines' front is the model's side: turned to suit, and
+moved into the alleys, clear of the shops' doors.
+
+- Later: walking up to someone or something finds a way round too (now only a
+  click on the floor does); thrown things stopped by solids; something to find in the alleys (a hidden
   door, a seller, stairs down to the Cellar).
 
 - Later: the next street; moving signs; people and sounds; rain.

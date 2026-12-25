@@ -88,7 +88,7 @@ function wanted() {
 //  Sent only when the way or speed, rounded as the hub rounds them,
 //  changes, and at most one in SteerMs (the latest kept), well under
 //  what the hub takes in a second (live.ts, MaxMovesPerSecond)
-var AgainMs = 120, againTimer = null;
+var AgainMs = 60, againTimer = null;
 var SteerMs = 100, HeadSteps = 64, steerAt = 0, steerTimer = null;
 function steer() {
     if (!inWorld()) { return; }
@@ -102,7 +102,7 @@ function steer() {
     clearTimeout(againTimer);
     if (Math.abs(v.x) + Math.abs(v.z) >= 0.1) {
         againTimer = setTimeout(steer, AgainMs);
-        var along = alongWall({ x: v.x, y: v.y, z: v.z });
+        var along = alongWall({ x: v.x, y: v.y, z: v.z }, v.run);
         v = { x: along.x, y: along.y, z: along.z, run: v.run };
     }
     //  the way in HeadSteps, the speed in quarters (own_walk.js)

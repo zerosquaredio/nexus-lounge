@@ -112,6 +112,13 @@ function apply(message) {
 
 //  Moving (H23), for someone in the world
 function send(kind, fields) {
+    if ('walk' === kind && fields && isFinite(fields.x) && isFinite(fields.z)) { walkTo({ x: Number(fields.x), z: Number(fields.z) }); return; }
+    if (MovesOne.indexOf(kind) >= 0) { legsOff(); }
+    sendNow(kind, fields);
+}
+//  what ends a walk round something (map_place.js, walkTo)
+var MovesOne = ['go', 'approach', 'jump', 'head', 'stop'];
+function sendNow(kind, fields) {
     if (!ws || 1 !== ws.readyState || !base) { return; }
     var m = { $type: base + '.' + kind };
     //  (its kind is what was asked: a view's fields can't make it another)

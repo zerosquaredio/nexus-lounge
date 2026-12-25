@@ -26,7 +26,11 @@ export interface HubWord {
 }
 export const HeadSteps: number;
 export function headingOf(from: P3, dir: P3, run: boolean, room: Room): { u: P3; speed: number; t: number } | null;
-export function slideOf(from: P3, dir: P3, room: Room): P3;
+export function slideOf(from: P3, dir: P3, room: Room, run?: boolean): P3;
+export class Slider {
+    way(from: P3, dir: P3, room: Room, run: boolean, now: number): P3;
+    forget(): void;
+}
 export class OwnWalk<S extends HubWord = HubWord> {
     constructor(posAt: (standing: S, when: number) => P3 & { moving: boolean });
     steps: { id: string; t: number }[];

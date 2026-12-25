@@ -66,8 +66,8 @@ import('/web/own_walk.js').then(function (m) {
     ownWalk = new m.OwnWalk(function (s, when) { return hubPosAt(s, state.entities.get(s.place) || {}, when); });
     if (state) { ownWalk.heard(standing(), hubNow()); }
 }).catch(function () { /* the hub's word alone, as it comes */ });
-var slideOf = null;
-import('/web/own_walk.js').then(function (m) { slideOf = m.slideOf; }).catch(function () { /* one stops at a wall */ });
+var slider = null;
+import('/web/own_walk.js').then(function (m) { slider = new m.Slider(); }).catch(function () { /* one stops at a wall */ });
 var partitions = null;
 import('/web/partition.js').then(function (m) { partitions = m; }).catch(function () { /* the hub stops one at them */ });
 //  a step sent: |dir|, or null for a stop; its name, for the hub to
@@ -86,10 +86,43 @@ function walkRoom(zone) {
     return { size: zone.layout.size, mode: ph.mode, fly: mayFly(), height: ph.height || 10, blocks: blocks, walkSpeed: ph.walkSpeed, maxSpeed: ph.maxSpeed };
 }
 //  The way to go for |dir|: along a wall one stands against, not into it
-function alongWall(dir) {
-    var mine = standing(), zone = mine && state.entities.get(mine.place), room = slideOf && ownWalk && zone && walkRoom(zone);
+function alongWall(dir, run) {
+    var mine = standing(), zone = mine && state.entities.get(mine.place), room = slider && ownWalk && zone && walkRoom(zone);
     var at = room && ownWalk.at(hubNow());
-    return at ? slideOf(at, dir, room) : dir;
+    return at ? slider.way(at, dir, room, run, hubNow()) : dir;
+}
+//  A walk to a spot, round what's solid (web/way_round.js): the hub walks one
+//  straight, so it's asked for a leg at a time, the next as one comes to the
+//  corner. Anything else asked for meanwhile ends it
+var wayRound = null, legs = null, legTimer = null;
+import('/web/way_round.js').then(function (m) { wayRound = m; }).catch(function () { /* straight, up to what's in the way */ });
+function legsOff() { clearTimeout(legTimer); legs = null; }
+function walkTo(to) {
+    legsOff();
+    var mine = standing(), zone = mine && state.entities.get(mine.place), room = wayRound && zone && walkRoom(zone), at = mine && zone && posAt(mine, zone);
+    var ways = room && !room.fly && !mine.seat && at ? wayRound.wayRound(at, to, room.blocks, room.size) : [to];
+    if (ways.length > 1) { legs = { place: mine.place, ways: ways, blocks: room.blocks }; }
+    leg(ways[0]);
+}
+function leg(p) {
+    var x = Math.round(p.x * 100) / 100, z = Math.round(p.z * 100) / 100;
+    sendNow('walk', { x: x, z: z });
+    if (legs) {
+        legs.ways.shift();
+        legs.at = { x: x, z: z };
+        legs.sent = Date.now();
+        legTimer = legs.ways.length ? setTimeout(legOn, 50) : null;
+        if (!legs.ways.length) { legs = null; }
+    }
+}
+function legOn() {
+    var mine = standing(), zone = mine && state.entities.get(mine.place);
+    if (!legs || !zone || mine.place !== legs.place || mine.seat) { legsOff(); return; }
+    //  gone somewhere else, by another page's asking or the hub's: no more
+    if (Date.now() - legs.sent > 1500 && Math.hypot(mine.at.x - legs.at.x, mine.at.z - legs.at.z) > 0.3) { legsOff(); return; }
+    var p = posAt(mine, zone), d = Math.hypot(p.x - legs.at.x, p.z - legs.at.z);
+    if (d < 0.03 || (d < 0.5 && wayRound.clearWay(legs.blocks, p, legs.ways[0]))) { leg(legs.ways[0]); return; }
+    legTimer = setTimeout(legOn, 50);
 }
 function stepped(dir, run) {
     var id = stepName + ':' + (++stepCount), mine = standing(), zone = mine && state.entities.get(mine.place);

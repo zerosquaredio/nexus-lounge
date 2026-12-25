@@ -356,7 +356,8 @@ only while someone is in the room. In build mode, choose
 `/wakes THING room` (`/wakes THING near` puts it back).
 
 Some things are solid: you stop at them, and walk round. Walking into a wall
-at a slant takes you along it. People walk through what isn't said to be
+at a slant takes you along it, and brushing the end of something takes you
+past it. A click on the floor walks you round what's in the way. People walk through what isn't said to be
 solid. In build mode, choose **Solid** under **Look** in a thing's panel, or
 type `/solid THING on` (`/solid THING off` for one to walk through).
 
