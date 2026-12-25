@@ -198,6 +198,10 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      folder named for the node it came from, beside a `.from.txt` note of
      where it came from, never over a file already there. `receiveMB`
      (default 64) is the largest copy it takes.
+   - `compute` (optional) says which programs may run here:
+     `{ "stopped": ["wall"], "everySeconds": 10 }` stops the program of the
+     screen `wall`, and leaves at least 10 seconds (2 unless you say, up to
+     3600) between any program's runs.
    - `dropbox` (optional) holds the keys of the project's two Dropbox
      apps, to connect your Dropbox on the settings page (below):
 
@@ -255,10 +259,34 @@ When it starts, the node prints a line like
 settings: http://localhost:8831/?t=…
 ```
 
-Open that link in your browser on the same machine. The page shows your
-folders and sites, and lets you connect Dropbox. Only that link opens it
-(its token changes each time the node starts), only from this machine,
-and nothing of it is reachable through the hub.
+Open that link in your browser on the same machine, or open the file
+`open-settings.html` in the node's data folder (`node-data`), which goes to
+it. The link is new each time the node starts, but a browser that has opened
+it once is remembered: after that `http://localhost:8831/` is enough, until
+it hasn't been used for a month. **Forget the others**, at the end of the
+page, ends that for every other browser. The page opens only on this
+machine, and nothing of it is reachable through the hub.
+
+What you change there takes effect at once, with no restart:
+
+- **Folders:** add one (choose it, or type its path) or stop showing one.
+  Your files are never changed or deleted. A whole drive, your whole home
+  folder, and any folder holding the node's own files are refused.
+- **Who can see each folder:** only you, people you name, or anyone signed
+  in to the hub. You name people by handle (`ana.example`): the node asks
+  that handle's own domain whose it is, and keeps the person's DID, so
+  someone who takes over the handle later gets nothing. Others see a
+  folder only where the hub's admin lets your node share.
+- **Copies sent to you:** which folder they go into, and the largest to take.
+- **Programs that run here:** which of your screens' programs may run, and
+  the least time between runs.
+
+It's all kept in `node.json`: the page changes only the part you changed,
+and never writes a file the node couldn't start with. The file as it was
+is kept beside it as `node.json.last`, for **Undo the last change made
+here**. You can still change `node.json` yourself: then press **Read it
+again**. Sites, Dropbox's keys and the node's own name and ports are set
+only in the file, and need a restart; the page says when one is waiting.
 
 **Connecting Dropbox:** choose how much the node may read.
 

@@ -132,7 +132,7 @@ describe("a node's files and what it serves", () => {
         assert.equal(await ask({ Host }), 409, 'the hub: told why not (no inbox here)');
         assert.equal(await ask({ Host: 'localhost:0' }), 403, 'on this computer');
         for (const from of [{ Origin: 'https://evil.example' }, { Referer: 'https://evil.example/' }, { 'Sec-Fetch-Site': 'cross-site' }]) {
-            assert.equal(await ask({ Host, ...from } as Record<string, string>), 403);
+            assert.equal(await ask({ Host, ...from } as unknown as Record<string, string>), 403);
         }
     });
 

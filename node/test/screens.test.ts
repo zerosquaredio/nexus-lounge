@@ -30,7 +30,7 @@ describe("a screen's program on the node", () => {
             const first = screens.after(0, 5000);
             await screens.start();
             const a = await first;
-            const wall = a.screens[0] as { values: { show: string; line: string }; compute: { steps: number; share: number }; problem: string | null };
+            const wall = a.screens[0] as unknown as { values: { show: string; line: string }; compute: { steps: number; share: number }; problem: string | null };
             assert.equal(wall.problem, null);
             assert.equal(wall.values.show, 'One');
             assert.match(wall.values.line, /^PRIMES FOUND: 551 TO 4001$/);
@@ -48,7 +48,7 @@ describe("a screen's program on the node", () => {
             const again = new ScreenPrograms(config.sites, config.folders, config.dataDir);
             const next = again.after(0, 5000);
             await again.start();
-            const b = (await next).screens[0] as { values: { show: string; line: string } };
+            const b = (await next).screens[0] as unknown as { values: { show: string; line: string } };
             assert.equal(b.values.show, 'Two');
             assert.match(b.values.line, /TO 8001$/);
             again.stop();

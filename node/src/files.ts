@@ -78,6 +78,34 @@ export class Files {
         this.folders = folders;
     }
 
+    //  The folders are now these: what was listed from any other is gone at
+    //  once, a new one's files listed after the next look
+    setFolders(folders: Folder[]): void {
+        const gone = this.goneFrom(this.folders, folders);
+        this.folders = folders;
+        this.keep(new Map([...this.known].filter(([path]) => !gone.has(path.split('/')[0]!))));
+    }
+
+    //  The names of |before|'s folders that |after| doesn't have as they were
+    private goneFrom(before: Folder[], after: Folder[]): Set<string> {
+        return new Set(before.filter(b => !after.some(a => a.name === b.name && a.path === b.path)).map(f => f.name));
+    }
+
+    private keep(known: Map<string, Known>): void {
+        this.known = known;
+        this.byHash = new Map([...known.values()].map(k => [k.sha256, k]));
+    }
+
+    //  How many files each folder has listed
+    counts(): Map<string, number> {
+        const out = new Map<string, number>();
+        for (const path of this.known.keys()) {
+            const folder = path.split('/')[0]!;
+            out.set(folder, (out.get(folder) ?? 0) + 1);
+        }
+        return out;
+    }
+
     list(): Listed[] {
         return [...this.known.values()]
             .map(({ path, sha256, size, type }) => ({ path, sha256, size, type }))
@@ -152,7 +180,8 @@ export class Files {
                 }
             }
         };
-        for (const folder of this.folders) {
+        const walked = this.folders;
+        for (const folder of walked) {
             try {
                 const s = await lstat(folder.path);
                 if (!s.isDirectory()) {
@@ -165,8 +194,9 @@ export class Files {
             }
             await walk(folder, folder.path, '', 0);
         }
-        this.known = next;
-        this.byHash = new Map([...next.values()].map(k => [k.sha256, k]));
+        //  (a folder taken away during the look isn't brought back by it)
+        const gone = this.goneFrom(walked, this.folders);
+        this.keep(new Map([...next].filter(([path]) => !gone.has(path.split('/')[0]!))));
         this.problems = problems;
         this.truncated = truncated;
         this.scannedAt = new Date().toISOString();

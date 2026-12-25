@@ -1,5 +1,7 @@
 node_modules/
 node.json
+node.json.last
+node.json.new
 *-agent.toml
 frpc
 frpc.exe

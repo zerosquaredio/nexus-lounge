@@ -11,7 +11,8 @@
 //      "settingsPort": 8831,                its settings page, on loopback
 //      "dataDir": "node-data",              what it keeps of its own
 //      "dropbox": { "appFolderKey": "...", "fullKey": "..." },
-//      "dropboxCacheMB": 1024
+//      "dropboxCacheMB": 1024,
+//      "compute": { "stopped": ["wall"], "everySeconds": 2 }
 //    }
 //
 //  Folders are read-only: the node only reads them. Sites (step 2a) are
@@ -28,7 +29,6 @@
 //  are public; the node needs no app secret). A node needs at least one
 //  folder, site or Dropbox key.
 
-import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { MaxCredit, MaxDescription, MaxSites, MaxWord, MaxWords, ScreenStyles, WithMe, type SiteConfig } from './sites.ts';
 
@@ -78,11 +78,22 @@ export interface NodeConfig {
     //  its own connection to the hub (line.ts), in place of a tunnel agent:
     //  the hub's site, and the file its token is in. None: an agent's
     direct?: { hub: string; tokenFile: string };
+    //  what may run on it (screens.ts)
+    compute: ComputeRules;
+}
+
+export interface ComputeRules {
+    //  the screens whose programs its owner stopped, by name
+    stopped: string[];
+    //  the least time between two of a program's steps
+    everySeconds: number;
 }
 
 export interface ShareRule {
     who: 'anyone' | string[];
     folder: string;
+    //  people's handles as they were when named, by DID: only to show
+    names?: Record<string, string>;
 }
 
 //  The rules given, checked: each { "who": "anyone" | [DID...], "resource":
@@ -95,7 +106,7 @@ function rulesOf(raw: unknown, folders: ReadonlySet<string>): ShareRule[] {
         throw new ConfigError('rules lists up to 50 rules: [ { "who": "anyone", "resource": "folder:music", "do": ["read"] } ]');
     }
     return (raw as unknown[]).map((r, i) => {
-        const { who, resource, do: does } = (r ?? {}) as Record<string, unknown>;
+        const { who, resource, do: does, names } = (r ?? {}) as Record<string, unknown>;
         const folder = 'string' === typeof resource && resource.startsWith('folder:') ? resource.slice(7) : '';
         if (!folders.has(folder)) {
             throw new ConfigError(`rule ${i + 1}'s resource is one of the node's folders: "folder:<name>"`);
@@ -107,7 +118,8 @@ function rulesOf(raw: unknown, folders: ReadonlySet<string>): ShareRule[] {
             return { who: 'anyone' as const, folder };
         }
         if (Array.isArray(who) && who.length > 0 && who.length <= 100 && who.every(d => 'string' === typeof d && DidRe.test(d))) {
-            return { who: [...new Set(who as string[])], folder };
+            const said = Object.entries((names ?? {}) as Record<string, unknown>).filter(([did, n]) => who.includes(did) && 'string' === typeof n);
+            return { who: [...new Set(who as string[])], folder, ...(said.length ? { names: Object.fromEntries(said) as Record<string, string> } : {}) };
         }
         throw new ConfigError(`rule ${i + 1}'s who is "anyone" or a list of people's DIDs`);
     });
@@ -157,6 +169,19 @@ function receiveOf(raw: unknown): number {
     return (raw as number) * 1024 * 1024;
 }
 
+//  "compute": { "stopped": ["wall"], "everySeconds": 10 }: a program named on
+//  a screen runs unless it's stopped here
+function computeOf(raw: unknown): ComputeRules {
+    const { stopped = [], everySeconds = 2 } = (raw ?? {}) as Record<string, unknown>;
+    if (!Array.isArray(stopped) || stopped.length > MaxSites || !stopped.every(n => 'string' === typeof n)) {
+        throw new ConfigError('compute.stopped lists the screens whose programs don\'t run, by name');
+    }
+    if (!Number.isInteger(everySeconds) || (everySeconds as number) < 2 || (everySeconds as number) > 3600) {
+        throw new ConfigError('compute.everySeconds is the least time between a program\'s runs, 2 to 3600 seconds');
+    }
+    return { stopped: [...new Set(stopped as string[])], everySeconds: everySeconds as number };
+}
+
 //  Whom |path| (a file in "<folder>/...") is for: its owner, and whoever
 //  the rules let read its folder
 export function forOf(config: Pick<NodeConfig, 'owner' | 'rules'>, path: string): string[] {
@@ -177,20 +202,10 @@ const AppKeyRe = /^[a-z0-9]{8,40}$/;
 
 const NameRe = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
 const DomainRe = /^[a-z0-9.-]{1,253}$/;
-const DidRe = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/;
-const FolderNameRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
+export const DidRe = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/;
+export const FolderNameRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
 
 export class ConfigError extends Error {}
-
-export function readConfig(file: string): NodeConfig {
-    let raw: unknown;
-    try {
-        raw = JSON.parse(readFileSync(file, 'utf8'));
-    } catch (e) {
-        throw new ConfigError(`can't read ${file}: ${(e as Error).message}`);
-    }
-    return makeConfig(raw, resolve(file, '..'));
-}
 
 //  |raw| checked, with folders' paths made absolute from |base|
 export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
@@ -270,6 +285,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         ...inboxOf(c.inbox, folders),
         receiveBytes: receiveOf(c.receiveMB),
         ...directOf(c.direct, c.domain.toLowerCase(), base),
+        compute: computeOf(c.compute),
     };
 }
 

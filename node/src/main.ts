@@ -4,16 +4,19 @@
 //    node src/main.ts node.json
 
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ConfigError, readConfig } from './config.ts';
+import { ConfigError, type NodeConfig } from './config.ts';
+import { ConfigFile, takeUp } from './config_file.ts';
+import { Browsers } from './browsers.ts';
 import { Dropbox, SyncEveryMs } from './dropbox.ts';
 import { Files } from './files.ts';
 import { openTokenStore } from './secrets.ts';
 import { createNodeServer, listedFiles, nodeHandler, NodeProtocol } from './server.ts';
 import { HubLine } from './line.ts';
 import { FolderWatch, ListChanges } from './changes.ts';
-import { settingsHandler } from './settings.ts';
+import { openerPage, settingsHandler } from './settings.ts';
+import { ConfigPages } from './settings_config.ts';
 import { readPlaylist } from './playlists.ts';
 import { Inbox } from './inbox.ts';
 import { ScreenPrograms } from './screens.ts';
@@ -21,10 +24,10 @@ import { Sites } from './sites.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
 
-const file = process.argv[2] ?? 'node.json';
-let config;
+const configFile = new ConfigFile(process.argv[2] ?? 'node.json');
+let config: NodeConfig;
 try {
-    config = readConfig(file);
+    config = configFile.read();
 } catch (e) {
     console.error(e instanceof ConfigError ? `node.json: ${e.message}` : (e as Error).message);
     process.exit(1);
@@ -102,7 +105,7 @@ if (config.dropbox.folder || config.dropbox.full) {
 }
 
 //  screens whose programs run here (screens.ts)
-const screens = new ScreenPrograms(config.sites, config.folders, config.dataDir, { log });
+const screens = new ScreenPrograms(config.sites, config.folders, config.dataDir, { log, rules: config.compute });
 await screens.start();
 //  copies sent to it, into its inbox folder (inbox.ts), where it has one
 const inbox = new Inbox(config, { log });
@@ -136,7 +139,34 @@ if (config.direct) {
 
 //  the settings page, on loopback only (both of its addresses, as a
 //  browser may try either for "localhost"), never through the tunnel
-const settings = settingsHandler({ config, dropbox, store: store.kind, log });
+//  A change to the config file, taken up by the parts that are running (they
+//  share |config|): what's no longer shown or shared is gone at once
+const apply = (next: NodeConfig) => {
+    takeUp(config, next);
+    files.setFolders(config.folders);
+    screens.setRules(config.compute);
+    changes?.check();
+    folderWatch.stop();
+    folderWatch.start(config.folders.map(f => f.path), log);
+    lookAgain();
+};
+const settings = settingsHandler({
+    config,
+    dropbox,
+    store: store.kind,
+    log,
+    browsers: new Browsers(join(config.dataDir, 'settings-browsers.json')),
+    pages: new ConfigPages({
+        config,
+        file: configFile,
+        apply,
+        folders: () => ({ counts: files.counts(), problems: files.problems, looking }),
+        programs: () => screens.list().screens,
+    }),
+});
+//  the file that opens it: only from the node that has the port
+const opener = join(config.dataDir, 'open-settings.html');
+let opened = false;
 const pages = ['127.0.0.1', '::1'].map(address => {
     const s = createServer(settings.handle);
     s.on('error', e => {
@@ -144,7 +174,20 @@ const pages = ['127.0.0.1', '::1'].map(address => {
             log(`the settings page couldn't open on ${address}:${config.settingsPort}: ${e.message}`);
         }
     });
-    s.listen(config.settingsPort, address);
+    s.listen(config.settingsPort, address, () => {
+        if ('::1' === address) {
+            return;
+        }
+        try {
+            mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
+            rmSync(opener, { force: true });
+            writeFileSync(opener, openerPage(settings.link), { mode: 0o600 });
+            opened = true;
+            log(`or open ${opener}`);
+        } catch (e) {
+            log(`couldn't write ${opener}: ${(e as Error).message}`);
+        }
+    });
     return s;
 });
 log(`settings: ${settings.link}`);
@@ -152,6 +195,9 @@ log(`settings: ${settings.link}`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
         pages.forEach(p => p.close());
+        if (opened) {
+            rmSync(opener, { force: true });
+        }
         screens.stop();
         folderWatch.stop();
         if (server) {

@@ -37,24 +37,40 @@ export function safeName(name: string): string {
     return base || 'file';
 }
 
+export interface InboxConfig {
+    name: string;
+    domain: string;
+    inbox?: string;
+    folders: { name: string; path: string }[];
+    receiveBytes?: number;
+}
+
 export class Inbox {
     private domain: string;
-    private folder: string | null;
+    private config: InboxConfig;
     private get: Getter;
     private log: (line: string) => void;
-    private maxBytes: number;
     private name: string;
 
     constructor(
-        config: { name: string; domain: string; inbox?: string; folders: { name: string; path: string }[]; receiveBytes?: number },
+        config: InboxConfig,
         opts: { get?: Getter; log?: (line: string) => void } = {}
     ) {
         this.domain = config.domain;
         this.name = config.name;
-        this.folder = config.inbox ? (config.folders.find(f => f.name === config.inbox)?.path ?? null) : null;
-        this.maxBytes = config.receiveBytes ?? DefaultReceiveBytes;
+        this.config = config;
         this.get = opts.get ?? httpsGet;
         this.log = opts.log ?? (() => {});
+    }
+
+    //  (as the config says now: the settings page may change them)
+    private get folder(): string | null {
+        const { inbox, folders } = this.config;
+        return inbox ? (folders.find(f => f.name === inbox)?.path ?? null) : null;
+    }
+
+    private get maxBytes(): number {
+        return this.config.receiveBytes ?? DefaultReceiveBytes;
     }
 
     get open(): boolean {
@@ -82,12 +98,13 @@ export class Inbox {
         if (why) {
             throw new FetchError(why);
         }
+        const into = this.folder!;
         const reply = await fetchListed(`https://${this.domain}/node/deliver/${d.token}?node=${encodeURIComponent(this.name)}`, new Set([this.domain]), { maxBytes: d.size + 1, timeoutMs: 120_000 }, this.get);
         if (reply.body.length !== d.size || createHash('sha256').update(reply.body).digest('hex') !== d.sha256) {
             throw new FetchError('what came is not the file offered');
         }
         const from = safeName(d.from);
-        const dir = join(this.folder!, from);
+        const dir = join(into, from);
         await mkdir(dir, { recursive: true });
         const name = safeName(d.name);
         const ext = extname(name);

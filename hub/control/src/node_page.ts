@@ -85,7 +85,7 @@ export function nodeSettings(): string {
     return `<section class="panel"><h2>Settings</h2>
 <p>Your folders, sharing and accounts are set on your own computer, not on the hub.</p>
 <p><a href="${NodeSettingsUrl}" rel="noreferrer noopener" target="_blank">Open my node’s settings</a> <span class="dim">(only on the computer it runs on, while it’s running)</span></p>
-<p class="hint">If it turns you away, use the link the node shows in its window when it starts. That link is new each time.</p></section>`;
+<p class="hint">The first time in a browser, use the link the node shows when it starts, or open the file <code>open-settings.html</code> in its data folder (<code>node-data</code>). After that the browser is remembered.</p></section>`;
 }
 
 const Kinds: Record<string, [string, string]> = {
