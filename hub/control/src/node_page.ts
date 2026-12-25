@@ -21,7 +21,10 @@ export const NodeFilesScriptPath = '/node/files.js';
 export const NodeFilesScript = pageScript(['node_files.js'], null);
 //  the node's own settings page, on its owner's computer
 export const NodeSettingsUrl = 'http://localhost:8831/';
-const Guide = 'https://github.com/zerosquaredio/nexus-lounge/blob/master/node/README.md';
+const Docs = 'https://github.com/zerosquaredio/nexus-lounge/blob/master';
+//  running one, and using this page
+const Guide = `${Docs}/node/README.md`;
+const PageGuide = `${Docs}/docs/user/your_node.md`;
 //  what the node takes (its files.ts AddedKinds; a test compares them)
 export const NodeAccepts =
     '.png,.jpg,.jpeg,.webp,.txt,.md,.hjson,.ans,.glb,.vrm,.opus,.ogg,.kokoro,.wasm,.ts,.json,' +
@@ -97,7 +100,7 @@ export function moreAboutNodes(how = false): string {
 <p>No one, to begin with: they’re shown to you alone. You can share a folder with people you name, or with anyone signed in, in the node’s own settings. The hub’s admin decides which nodes may share.</p></details>
 <details><summary>Does my computer have to stay on?</summary>
 <p>No. While it’s off, files the hub has a copy of still open, and the rest wait until your node is back.</p></details>
-<p><a href="${Guide}" rel="noopener">The full guide</a> covers every setting.</p></section>`;
+<p><a href="${PageGuide}" rel="noopener">How to use this page</a> goes through finding, adding and tidying your files. <a href="${Guide}" rel="noopener">The node’s own guide</a> covers every setting.</p></section>`;
 }
 
 //  How to get one running, as it is now: by hand
