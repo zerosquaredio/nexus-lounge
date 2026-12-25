@@ -51,6 +51,8 @@ export class HubLine {
     private readonly o: LineOptions;
     private readonly server: Http2Server;
     private session: ServerHttp2Session | null = null;
+    //  the connection the session is on
+    private socket: Duplex | null = null;
     private timer: ReturnType<typeof setTimeout> | null = null;
     private abandon: (() => void) | null = null;
     private stopped = false;
@@ -84,11 +86,12 @@ export class HubLine {
             clearTimeout(this.timer);
         }
         this.abandon?.();
-        const { session } = this;
+        const { session, socket } = this;
         if (session && !session.destroyed) {
             session.goaway();
             await new Promise(r => setTimeout(r, GoodbyeMs));
             session.destroy();
+            socket?.destroy();
         }
     }
 
@@ -184,11 +187,13 @@ export class HubLine {
         if (head.length) {
             socket.unshift(head);
         }
+        this.socket = socket;
         this.server.emit('connection', socket);
     }
 
     private opened(session: ServerHttp2Session): void {
         this.session = session;
+        const { socket } = this;
         const since = Date.now();
         let why = '';
         let missed = 0;
@@ -196,7 +201,10 @@ export class HubLine {
         const beat = setInterval(() => {
             if (missed >= MissedBeats) {
                 this.log('the hub stopped answering');
-                return session.destroy();
+                return over();
+            }
+            if (session.destroyed) {
+                return over();
             }
             missed++;
             session.ping(e => {
@@ -207,13 +215,23 @@ export class HubLine {
         }, this.o.beatMs ?? BeatMs);
         session.on('goaway', (_code, _last, said) => {
             why = said ? Buffer.from(said).toString('utf8').slice(0, 40) : '';
-            //  over: nothing more is asked on it
-            session.close();
+            over();
         });
         session.on('error', () => {});
-        session.once('close', () => {
+        //  Ended here, once. A session closes only when its connection has,
+        //  and a web server between may leave that half open for good: so
+        //  the connection is ended with it
+        let ended = false;
+        const over = () => {
+            if (ended) {
+                return;
+            }
+            ended = true;
             clearInterval(beat);
+            session.destroy();
+            socket?.destroy();
             this.session = null;
+            this.socket = null;
             if (this.stopped) {
                 return;
             }
@@ -226,7 +244,9 @@ export class HubLine {
             }
             this.log('refused' === why ? 'the hub ended the connection: the token changed, or the node was suspended' : 'the connection to the hub ended');
             this.again();
-        });
+        };
+        session.once('close', over);
+        socket?.once('close', over);
     }
 
     private get refusedWait(): number {

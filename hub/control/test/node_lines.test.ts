@@ -206,6 +206,33 @@ describe('a node connected by itself', () => {
         assert.ok(!logs.some(l => l.includes('heartbeats')));
     });
 
+    it('cut by the hub while asked something, connects again, though the way between stays open', async t => {
+        await setUp();
+        const relay = createRelay(near => {
+            const far = connect(Number(new URL(hub).port), '127.0.0.1');
+            sockets.push(near, far);
+            for (const [from, to] of [[near, far], [far, near]] as const) {
+                from.on('error', () => {});
+                from.on('data', d => void to.write(d));
+            }
+        });
+        await new Promise<void>(r => relay.listen(0, '127.0.0.1', r));
+        t.after(() => relay.close());
+        //  far fewer than three heartbeats: told, not found out
+        start(() => {}, { hub: `http://127.0.0.1:${(relay.address() as AddressInfo).port}`, beatMs: 700, refusedWaitMs: 50 });
+        await until(() => lines.has('anasnode'));
+        const asked = assert.rejects(lines.fetch('anasnode', '/', 10, 10_000));
+        await new Promise(r => setTimeout(r, 30));
+        const next = registry.rotateToken('anasnode');
+        await until(() => !lines.has('anasnode'));
+        token = next;
+        await asked;
+        await until(() => lines.has('anasnode'), 1500);
+        //  past a heartbeat of the old line's
+        await new Promise(r => setTimeout(r, 900));
+        assert.ok(lines.has('anasnode'));
+    });
+
     it('is given up when it stops answering, and a question with it', async t => {
         await setUp();
         //  a relay between them that, once deaf, passes nothing on and

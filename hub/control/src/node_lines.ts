@@ -64,6 +64,7 @@ export class Pace {
 
 interface Line {
     name: string;
+    socket: Duplex;
     session: ClientHttp2Session;
     pace: Pace | null;
     beat: ReturnType<typeof setInterval>;
@@ -161,7 +162,11 @@ export class NodeLines {
             }
             if (missed >= MissedBeats) {
                 this.log(`${name}: no answer to ${missed} heartbeats; cut`);
-                return session.destroy();
+                session.destroy();
+                return void socket.destroy();
+            }
+            if (session.destroyed) {
+                return void socket.destroy();
             }
             missed++;
             session.ping(e => {
@@ -173,14 +178,17 @@ export class NodeLines {
         beat.unref();
 
         const rate = bandwidthBytes(config.tunnel.bandwidthLimit);
-        const line: Line = { name, session, pace: rate ? new Pace(rate) : null, beat };
+        const line: Line = { name, socket, session, pace: rate ? new Pace(rate) : null, beat };
         this.lines.set(name, line);
         registry.proxyOpened(name, `${DirectPrefix}${name}`, null);
         this.log(`${name}: connected`);
 
         session.on('error', e => this.log(`${name}: ${e.message}`));
         //  the node said it's stopping: over at once, held questions too
-        session.on('goaway', () => session.destroy());
+        session.on('goaway', () => {
+            session.destroy();
+            socket.destroy();
+        });
         session.once('close', () => {
             clearInterval(beat);
             //  (a newer one may have its place)
@@ -198,12 +206,15 @@ export class NodeLines {
         if (!line) {
             return;
         }
-        const { session } = line;
+        const { session, socket } = line;
         if (!session.closed && !session.destroyed) {
             session.goaway(constants.NGHTTP2_NO_ERROR, 0, Buffer.from(why));
         }
         //  a moment for the word to leave, then ended whatever's under way
-        setTimeout(() => session.destroy(), 100).unref();
+        setTimeout(() => {
+            session.destroy();
+            socket.destroy();
+        }, 100).unref();
         clearInterval(line.beat);
         this.lines.delete(name);
         this.deps.registry.proxyClosed(name, `${DirectPrefix}${name}`);
@@ -295,8 +306,9 @@ export class NodeLines {
     }
 
     stop(): void {
-        for (const { session } of [...this.lines.values()]) {
+        for (const { session, socket } of [...this.lines.values()]) {
             session.destroy();
+            socket.destroy();
         }
     }
 

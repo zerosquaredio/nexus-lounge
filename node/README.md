@@ -234,7 +234,7 @@ listed, and the map shows a small diamond beside you that opens them.
 ## Without the tunnel agent (on trial)
 
 A node can connect to its hub by itself, with no `frpc` beside it, where the
-hub's admin has turned this on (`nodes.direct`). The public hub hasn't yet.
+hub's admin has turned this on (`nodes.direct`).
 Put the node's token by itself in a file, `node-token.txt` (keep it private,
 like the agent config), and name it in `node.json`:
 
