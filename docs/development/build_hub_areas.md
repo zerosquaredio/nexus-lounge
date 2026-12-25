@@ -264,8 +264,8 @@ Japanese Shop 2 (its picture is not the maker's). To check on download: brands
 on the drinks machine and food stall, the poster in the traffic set, and each
 sign of the neon set. The noodle kiosk, station and neon set need cutting down.
 
-**Built on the local hub** (2026-12-25), the owner's choice of look: a mix,
-realistic buildings with the stylised board's neon. Not live. Its tools and
+**Live** (2026-12-25), the owner's choice of look: a mix, realistic
+buildings with the stylised board's neon. Its tools and
 models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
 
 - The place is the road alone, 14 by 72 m; the buildings stand outside its
@@ -284,7 +284,7 @@ models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
   triangles and 250 calls, Medium 700,000 and 430, High 1.9 million and 1,080
   (each pass over the scene counted).
 
-Left, before it goes live:
+Left (it went live with these open, for the owner to walk through):
 
 - Low's limit is 300,000 triangles a place: the street needs a lighter copy of
   its own. The hub's was refused (41,846 triangles, of 30,000 allowed a room).
