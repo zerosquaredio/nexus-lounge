@@ -8,8 +8,9 @@ import { isPersonId, Moderation } from './moderation.ts';
 import { MudPagePath } from './mud_keys.ts';
 import { lookOptionsOf, MaxLookHeight, MinLookHeight } from './profiles.ts';
 import type { WebSession } from './signin.ts';
+import { NodeArranges } from './node_arrange.ts';
 import { NodeDescribes } from './node_describe.ts';
-import { DescribePath, HideTagPath, NodePageStyle } from './node_page.ts';
+import { ArrangePath, DescribePath, HideTagPath, NodePageStyle } from './node_page.ts';
 import { PortalRe } from './signon.ts';
 import { type Answered, type FormVisit, NotMine } from './site_visit.ts';
 import { BoardThemePath, ThemeDeletePath, themeEditor, ThemePath } from './theme_page.ts';
@@ -24,6 +25,8 @@ export function makeMyForms(site: SiteContext) {
     } = site;
 
     const describes = deps.nodeFiles ? new NodeDescribes({ config, registry, files: deps.nodeFiles }) : null;
+
+    const arranges = deps.nodeFiles ? new NodeArranges({ config, registry, files: deps.nodeFiles }) : null;
 
     //  one's own page's forms, for someone signed in
     async function myForms({ req, res, url, path, token, who, form }: FormVisit & { who: WebSession }): Promise<Answered> {
@@ -257,6 +260,10 @@ export function makeMyForms(site: SiteContext) {
             return redirect(res, LookPath);
         }
 
+        //  one's own node's files moved, renamed, deleted
+        if (arranges && ArrangePath === path) {
+            return redirect(res, await arranges.take(who.did, form));
+        }
         //  what one says of a file on one's own node, or of a tag
         if (describes && (DescribePath === path || HideTagPath === path)) {
             const done = await describes.take(path, who.did, form);

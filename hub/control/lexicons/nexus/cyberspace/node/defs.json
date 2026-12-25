@@ -406,6 +406,45 @@
           "description": "Whether its owner has said something of it themselves (1.9: describeFile)."
         }
       }
+    },
+    "binned": {
+      "type": "object",
+      "description": "Something in the node's bin (1.10).",
+      "required": [
+        "id",
+        "path",
+        "at",
+        "files",
+        "size",
+        "folder"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Where it was."
+        },
+        "at": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When it was deleted."
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "folder": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

@@ -21,6 +21,7 @@ import { openerPage, settingsHandler } from './settings.ts';
 import { ConfigPages } from './settings_config.ts';
 import { readPlaylist } from './playlists.ts';
 import { Inbox } from './inbox.ts';
+import { Manager } from './manage.ts';
 import { ScreenPrograms } from './screens.ts';
 import { Sites } from './sites.ts';
 
@@ -55,12 +56,15 @@ const files = new Files(config.folders);
 const corrections = new Corrections(join(config.dataDir, 'corrections.json'), log);
 await corrections.load();
 const abouts = new Abouts(join(config.dataDir, 'about.json'), log, corrections);
+//  its files moved, renamed and deleted from the hub's page (manage.ts)
+const manager = new Manager({ config, abouts, log });
 //  (its sites first: a station of its own tracks is read after each look)
 const sites = new Sites(config.sites, { log });
 let said = '';
 const look = async () => {
     await files.scan();
     await abouts.learn(files);
+    await manager.readBins();
     for (const p of sites.playlists()) {
         const problems: string[] = [];
         const tracks = await readPlaylist(p.tracks, config.folders, files, problems);
@@ -149,11 +153,11 @@ const inbox = new Inbox(config, { log });
 //  its list's changes, told to the hub as they come (watchFiles, 1.6):
 //  the folders after each look, and its sites' pictures and Dropbox's
 //  files every two seconds, by the whole list's fingerprint
-changes = new ListChanges(() => listedFiles(config, files, sites, dropbox, abouts));
+changes = new ListChanges(() => [listedFiles(config, files, sites, dropbox, abouts), files.empty, manager.manages, manager.bin]);
 changes.check();
 setInterval(() => changes!.check(), 2000).unref();
 //  reached by its own line to the hub, or by a tunnel agent on a port here
-const answers = [config, files, log, sites, dropbox, screens, inbox, changes, looked, abouts] as const;
+const answers = [config, files, log, sites, dropbox, screens, inbox, changes, looked, abouts, manager] as const;
 let line: HubLine | null = null;
 let server: ReturnType<typeof createNodeServer> | null = null;
 if (config.direct) {
@@ -199,6 +203,7 @@ const settings = settingsHandler({
         apply,
         folders: () => ({ counts: files.counts(), problems: files.problems, looking }),
         programs: () => screens.list().screens,
+        bin: manager,
     }),
 });
 //  the file that opens it: only from the node that has the port

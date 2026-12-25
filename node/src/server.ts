@@ -29,6 +29,7 @@ import type { Inbox } from './inbox.ts';
 import type { ScreenPrograms } from './screens.ts';
 import type { Sites } from './sites.ts';
 import { MaxWaitMs, type ListChanges } from './changes.ts';
+import { ManageError, type Asked, type Manager } from './manage.ts';
 import { FetchError } from './net.ts';
 
 //  The files as the hub reads them (listFiles), each with whom it's for:
@@ -65,7 +66,8 @@ export function nodeHandler(
     changes: ListChanges | null = null,
     //  called once a file is kept, to have it listed before the hub is told
     stored: (() => Promise<void>) | null = null,
-    abouts: Abouts | null = null
+    abouts: Abouts | null = null,
+    manager: Manager | null = null
 ): RequestListener {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -146,6 +148,37 @@ export function nodeHandler(
                 });
             return;
         }
+        //  its files moved, renamed, deleted (to the bin) and put back, and
+        //  folders made, by its owner on the hub's page (1.10; manage.ts):
+        //  answered once done, thing by thing
+        if ('/_node/arrange' === path) {
+            if (!fromHub || 'GET' !== req.method) {
+                return send(403, 'Only the hub asks this here.');
+            }
+            const q = new URLSearchParams(query);
+            const what = q.get('do') ?? '';
+            const work = async () => {
+                if (q.get('owner') !== config.owner) {
+                    throw new ManageError("this node isn't theirs");
+                }
+                if (!manager || !['folder', 'rename', 'move', 'delete', 'restore'].includes(what)) {
+                    throw new ManageError("this node doesn't do that");
+                }
+                const said = await manager.arrange({ do: what, paths: q.getAll('path'), to: q.get('to') ?? '', name: q.get('name') ?? '' } as Asked);
+                if (said.done.length) {
+                    await stored?.();
+                }
+                changes?.check();
+                return said;
+            };
+            void work()
+                .then(said => json({ node: config.name, accepted: true, ...said }))
+                .catch((e: Error) => {
+                    log(`nothing was arranged: ${e.message}`);
+                    json({ node: config.name, accepted: false, why: e instanceof ManageError ? e.message : "it couldn't be done; the node's log says why" });
+                });
+            return;
+        }
         if ('/_node/receive' === path) {
             if (!fromHub) {
                 return send(403, 'Only the hub sends copies here.');
@@ -223,6 +256,7 @@ export function nodeHandler(
                 truncated: files.truncated,
                 uploads: config.folders.filter(f => f.uploads).map(f => f.name),
                 ...(abouts?.own ? { hidden: abouts.own.hidden } : {}),
+                ...(manager ? { manages: manager.manages, shared: [...new Set(config.rules.map(r => r.folder))], empty: files.empty, bin: manager.bin } : {}),
                 files: listedFiles(config, files, sites, dropbox, abouts),
             });
             res.writeHead(200, {
@@ -269,7 +303,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.9';
+export const NodeProtocol = 'node=1.10';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have
@@ -286,6 +320,7 @@ export function pathOf(asked: string, query: string): string | null {
         'nexus.cyberspace.node.receiveFile': '/_node/receive',
         'nexus.cyberspace.node.describeFile': '/_node/describe',
         'nexus.cyberspace.node.hideTag': '/_node/hide-tag',
+        'nexus.cyberspace.node.arrangeFiles': '/_node/arrange',
     };
     const name = asked.slice('/xrpc/'.length);
     if (lists[name]) {

@@ -366,6 +366,25 @@ on and doesn't store the upload.
 If you think someone else has used your account, turn it off for the folder
 on the settings page: that takes effect at once.
 
+## Moving, renaming and deleting from another device
+
+On your own computer, use Explorer or Finder as always. To do it from the
+hub's **Your node** page, on any device you're signed in on, first allow it
+for each folder on the settings page ("Move, rename and delete its files from
+the hub's page", or `"manage": true` in `node.json`). It's separate from
+adding files, and off to begin with.
+
+- Nothing is ever replaced: a moved file whose name is taken gets a number,
+  and a rename to a taken name is refused.
+- What you delete goes to a bin, a hidden folder `.node-bin` in the shared
+  folder it was in. Put it back from the page. Only the settings page, on
+  this computer, can empty it; until then it takes up room on your disk.
+- A file keeps its ending (`.png`), so nothing can be turned into a program.
+- What your node's settings use (a screen's program, a station's tracks)
+  stays where it is, and so do the shared folders themselves.
+- A model's title, maker and licence from a `CREDITS.md` go with it when it
+  leaves that folder. Its picture doesn't: choose both.
+
 ## Tags and credits
 
 Your node works out what each file is, however it got into your folders, and

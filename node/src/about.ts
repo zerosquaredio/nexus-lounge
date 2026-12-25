@@ -189,6 +189,15 @@ export class Abouts {
         this.correct();
     }
 
+    //  What was at |from| is now at |to|. A credit from the CREDITS.md it
+    //  leaves goes with it, as its owner's word
+    async moved(from: string, to: string): Promise<void> {
+        const m = this.made.get(from);
+        const facts = m ? this.facts.get(m.sha256) : undefined;
+        const left = m && dirname(from) !== dirname(to) ? OwnFields.filter(k => m.about[k] && m.about[k] !== facts?.[k]) : [];
+        await this.own?.moved(from, to, Object.fromEntries(left.map(k => [k, m!.about[k]])), m?.sha256 ?? '');
+    }
+
     async hideTag(tag: string, hide: boolean): Promise<void> {
         if (!this.own) {
             throw new CorrectionError('this node keeps no corrections');

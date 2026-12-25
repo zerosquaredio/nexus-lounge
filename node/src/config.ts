@@ -54,6 +54,8 @@ export interface Folder {
     path: string;
     //  its owner may put files in it from the hub's page (inbox.ts)
     uploads?: true;
+    //  and may move, rename and delete what's in it from there (manage.ts)
+    manage?: true;
 }
 
 export interface NodeConfig {
@@ -236,7 +238,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
     }
     const folders: Folder[] = [];
     for (const f of rawFolders as unknown[]) {
-        const { name, path, uploads } = (f ?? {}) as Record<string, unknown>;
+        const { name, path, uploads, manage } = (f ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || folders.some(x => x.name === name)) {
             throw new ConfigError('each folder has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
@@ -246,7 +248,10 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         if (undefined !== uploads && 'boolean' !== typeof uploads) {
             throw new ConfigError(`folder ${name}'s uploads is true or false`);
         }
-        folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path), ...(uploads ? { uploads } : {}) });
+        if (undefined !== manage && 'boolean' !== typeof manage) {
+            throw new ConfigError(`folder ${name}'s manage is true or false`);
+        }
+        folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path), ...(uploads ? { uploads } : {}), ...(manage ? { manage } : {}) });
     }
     const sites = sitesOf(c.sites, new Set(folders.map(f => f.name)));
     const settingsPort = undefined === c.settingsPort ? DefaultSettingsPort : c.settingsPort;

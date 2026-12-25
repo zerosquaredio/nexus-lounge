@@ -7,13 +7,18 @@
 import { sizeText } from './board_files.ts';
 import { esc } from './html.ts';
 import { fileTag } from './node_about.ts';
-import type { NodeFile } from './node_files.ts';
+import type { NodeFile, NodeKeeping } from './node_files.ts';
+import { pageScript } from './page_script.ts';
 import { NodeUploadPath, NodeUploadScriptPath } from './node_upload.ts';
 
 export const NodePagePath = '/node';
 //  what one says of a file, and of a tag (node_describe.ts)
 export const DescribePath = '/node/describe';
 export const HideTagPath = '/node/hide-tag';
+//  its files moved, renamed, deleted (node_arrange.ts)
+export const ArrangePath = '/node/arrange';
+export const NodeFilesScriptPath = '/node/files.js';
+export const NodeFilesScript = pageScript(['node_files.js'], null);
 //  the node's own settings page, on its owner's computer
 export const NodeSettingsUrl = 'http://localhost:8831/';
 const Guide = 'https://github.com/zerosquaredio/nexus-lounge/blob/master/node/README.md';
@@ -45,10 +50,13 @@ export const NodePageStyle = `
 #node-add-list { overflow-wrap: anywhere; }
 section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } section.panel > :last-child { margin-bottom: 0; }
 .node-files td { overflow-wrap: anywhere; }
-.node-files td:nth-child(2) { overflow-wrap: normal; }
+.node-files td:nth-last-child(2) { overflow-wrap: normal; }
 .node-files .n { white-space: nowrap; text-align: right; }
 .node-files small, .node-tags { font-size: var(--t-sm); } .node-tags > * { display: inline-block; margin-right: var(--s2); }
 .node-find { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .node-find input { flex: 0 1 18rem; min-width: 0; } .node-find > * { margin: 0; }
+.node-files .c { width: 1.8rem; } .node-files .c input { width: 1.2rem; height: 1.2rem; margin: 0; }
+.node-do { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .node-do > * { margin: 0; } .node-do label:first-child { flex-basis: 100%; } .node-do select { max-width: 100%; }
+.node-do [hidden] { display: none; }
 .node-files .edit { font-size: var(--t-sm); margin-left: var(--s2); }
 h3.node-one { overflow-wrap: anywhere; } form.node-one :is(input, textarea) { width: 100%; max-width: 30rem; box-sizing: border-box; }
 .node-files .kind { display: inline-block; width: 1.6em; }
@@ -84,7 +92,7 @@ export function moreAboutNodes(how = false): string {
 <p>Only the folders you list, and the files in them: their names, sizes and contents. Hidden files, shortcuts and everything else on your computer are left out. Your computer connects out to the hub, so nothing on it is opened to the internet.</p>
 <p>The hub keeps copies of files that have been opened, and of small ones, so that they still open while your computer is off. Remove a file from your folder and its copy goes too, soon after your node next connects. Remove the node and all its copies go.</p></details>
 <details><summary>Can the hub change my files?</summary>
-<p>No. You can add files to your node from this page, on any device you’re signed in on, but only to folders you’ve allowed on the node itself. Your node takes only the kinds of file the world uses that way, and never replaces or deletes one. Titles and tags you give files here are kept on your node beside them, and the files stay as they are. An object’s program runs only if you name it in the node’s settings, shut in so that it can’t reach your files.</p></details>
+<p>Only where you’ve allowed it, folder by folder, on the node itself, and only when you ask on this page, on any device you’re signed in on. You can add files, of the kinds the world uses; and move, rename and delete them. Nothing is ever replaced, and what you delete goes to a bin on your computer, which only you can empty, there. Titles and tags you give files here are kept on your node beside them, and the files stay as they are. An object’s program runs only if you name it in the node’s settings, shut in so that it can’t reach your files.</p></details>
 <details><summary>Who else can see my files?</summary>
 <p>No one, to begin with: they’re shown to you alone. You can share a folder with people you name, or with anyone signed in, in the node’s own settings. The hub’s admin decides which nodes may share.</p></details>
 <details><summary>Does my computer have to stay on?</summary>
@@ -146,8 +154,9 @@ export function inFolder(files: readonly NodeFile[], folder: string, empty: read
         sub.size += f.size;
         folders.set(name, sub);
     }
-    for (const name of folder ? [] : empty) {
-        if (!folders.has(name)) {
+    for (const path of empty) {
+        const name = path.startsWith(start) ? path.slice(start.length).split('/')[0]! : '';
+        if (name && !folders.has(name)) {
             folders.set(name, { name, files: 0, size: 0 });
         }
     }
@@ -159,7 +168,7 @@ export function inFolder(files: readonly NodeFile[], folder: string, empty: read
     return { folders: [...folders.values()].sort(byName), files: named.map(x => x.f) };
 }
 
-export interface Adds {
+export interface Adds extends Partial<NodeKeeping> {
     folders: readonly string[];
     maxMB: number;
     connected: boolean;
@@ -274,6 +283,53 @@ ${a.own ? `<form method="post" action="${DescribePath}">${who}<input type="hidde
 }`;
 }
 
+//  whether what's at |path| may be moved, renamed and deleted from here
+const mayArrange = (path: string, adds: Adds) => adds.connected && path.includes('/') && !!adds.manages?.includes(path.split('/')[0]!);
+
+//  A form of ArrangePath's, sent back to |back|
+const arrangeForm = (back: string, act: string, fields: Record<string, string>, inside: string) =>
+    `<form method="post" action="${ArrangePath}"><input type="hidden" name="do" value="${act}"><input type="hidden" name="back" value="${esc(back)}">${Object.entries(fields)
+        .map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`)
+        .join('')}${inside}</form>`;
+
+const renameForm = (path: string, back: string) =>
+    `<details><summary>Rename or delete ${esc(path.split('/').pop()!)}</summary>
+${arrangeForm(back, 'rename', { item: path }, `<p><label for="node-name">New name</label><br><input id="node-name" name="name" maxlength="120" required value="${esc(path.split('/').pop()!)}"> <button>Rename</button></p>`)}
+${arrangeForm(path.split('/').slice(0, -1).length ? new URLSearchParams({ in: path.split('/').slice(0, -1).join('/') }).toString() : '', 'delete', { item: path }, '<p><button>Move it to the bin</button></p>')}</details>`;
+
+//  What to do with those chosen in the list
+function chosen(files: readonly NodeFile[], adds: Adds): string {
+    const places = new Set(adds.manages);
+    for (const path of [...files.map(f => f.path.split('/').slice(0, -1).join('/')), ...(adds.empty ?? [])]) {
+        const parts = path.split('/');
+        if (adds.manages!.includes(parts[0]!)) {
+            parts.forEach((_, i) => places.add(parts.slice(0, i + 1).join('/')));
+        }
+    }
+    const options = [...places]
+        .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+        .slice(0, 2000)
+        .map(p => `<option value="${esc(p)}">${esc(p)}${adds.shared?.includes(p.split('/')[0]!) ? ' (others can see it)' : ''}</option>`);
+    return `<p class="node-do"><label hidden><input type="checkbox" id="node-all"> Choose all of these</label>
+<label for="node-to">Move those chosen to</label> <select id="node-to" name="to"><option value="">a folder…</option>${options.join('')}</select> <button name="do" value="move">Move</button> <button name="do" value="delete">Move them to the bin</button></p>`;
+}
+
+function newFolder(folder: string, back: string, adds: Adds): string {
+    return folder && adds.connected && adds.manages?.includes(folder.split('/')[0]!)
+        ? `<details><summary>New folder in ${esc(folder)}</summary>${arrangeForm(back, 'folder', { to: folder }, '<p><label for="node-new">Its name</label><br><input id="node-new" name="name" maxlength="120" required> <button>Make it</button></p>')}</details>`
+        : '';
+}
+
+//  What was deleted, to put back
+function binView(adds: Adds): string {
+    const rows = (adds.bin ?? []).map(
+        b => `<tr><td><strong>${esc(b.path.split('/').pop()!)}</strong>${b.folder ? ` <small>(a folder, ${count(b.files)})</small>` : ''}<br><small>from ${esc(b.path.split('/').slice(0, -1).join('/'))}</small></td><td>${esc(b.at.slice(0, 16).replace('T', ' '))}</td><td class="n">${sizeText(b.size)}</td><td>${adds.connected ? arrangeForm('bin=1', 'restore', { item: b.id }, `<button class="small" aria-label="Put back ${esc(b.path.split('/').pop()!)}">Put back</button>`) : ''}</td></tr>`
+    );
+    return `<nav aria-label="Folder"><a href="${link('')}">All folders</a> / <strong>Bin</strong></nav>
+${rows.length ? `<table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">Deleted (UTC)</th><th scope="col" class="n">Size</th><th></th></tr></thead><tbody>${rows.join('\n')}</tbody></table>` : '<p>Nothing is in it.</p>'}
+<p class="hint">It’s on your node, and stays until you empty it on the node’s own settings page.${rows.length >= 100 ? ' Only the latest 100 are shown.' : ''}</p>`;
+}
+
 //  What a file is, under its name
 function described(f: NodeFile): string {
     const a = f.about;
@@ -299,14 +355,18 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
     const one = query.get('file');
     const file = one ? files.find(f => f.path === one) : null;
     if (file) {
-        return oneFile(file, adds, query.has('saved'));
+        return oneFile(file, adds, query.has('saved')) + (mayArrange(file.path, adds) ? renameForm(file.path, new URLSearchParams({ file: file.path }).toString()) : '');
+    }
+    if (query.has('bin') && adds.manages?.length) {
+        return binView(adds);
     }
     const looking: Looking = { ...(find ? { find } : {}), ...(tag ? { tag } : {}) };
     const found = find || tag ? findFiles(files, looking) : null;
     const asked = found ? '' : (query.get('in') ?? '').slice(0, 2000);
-    const shown = inFolder(files, asked, adds.folders);
+    const empty = [...adds.folders, ...(adds.manages ?? []), ...(adds.empty ?? [])];
+    const shown = inFolder(files, asked, empty);
     const folder = shown ? asked : '';
-    const top = shown ?? inFolder(files, '', adds.folders)!;
+    const top = shown ?? inFolder(files, '', empty)!;
     if (!folder && !top.folders.length && !top.files.length) {
         return '';
     }
@@ -320,12 +380,18 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
             i === parts.length - 1 ? `<strong>${esc(folderTitle(p))}</strong>` : `<a href="${esc(link(parts.slice(0, i + 1).join('/')))}">${esc(folderTitle(p))}</a>`
         ),
     ].join(' / ');
+    //  this very list, to come back to
+    const back = new URLSearchParams({ ...(folder ? { in: folder } : {}), ...looking, ...(page > 1 ? { page: String(page) } : {}) }).toString();
+    const listed = here.slice((page - 1) * PerPage, page * PerPage);
+    const under = (name: string) => (folder ? `${folder}/${name}` : name);
+    const some = listed.some(f => mayArrange(f.path, adds)) || (1 === page && folders.some(f => mayArrange(under(f.name), adds)));
+    const box = (path: string, name: string) => (some ? `<td class="c">${mayArrange(path, adds) ? `<input type="checkbox" name="item" value="${esc(path)}" aria-label="Choose ${esc(name)}">` : ''}</td>` : '');
     const rows = [
         ...(1 === page ? folders : []).map(
             f =>
-                `<tr><td><span class="kind" aria-hidden="true">📁</span><a href="${esc(link(folder ? `${folder}/${f.name}` : f.name))}">${esc(folderTitle(f.name))}</a></td><td>${count(f.files)}</td><td class="n">${sizeText(f.size)}</td></tr>`
+                `<tr>${box(under(f.name), f.name)}<td><span class="kind" aria-hidden="true">📁</span><a href="${esc(link(under(f.name)))}">${esc(folderTitle(f.name))}</a></td><td>${count(f.files)}</td><td class="n">${sizeText(f.size)}</td></tr>`
         ),
-        ...here.slice((page - 1) * PerPage, page * PerPage).map(f => {
+        ...listed.map(f => {
             const at = f.path.lastIndexOf('/');
             const name = esc(f.path.slice(at + 1));
             const where = found && at > 0 ? `<br><small>in <a href="${esc(link(f.path.slice(0, at)))}">${esc(f.path.slice(0, at).replace(/^@dropbox/, 'Dropbox'))}</a></small>` : '';
@@ -334,7 +400,7 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
             //  a voice or a track isn't a page of its own
             const opens = f.form && !f.problem && 'voice' !== f.form && 'audio' !== f.form;
             const open = 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`;
-            return `<tr><td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}${edit}${where}${described(f)}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
+            return `<tr>${box(f.path, f.path.slice(at + 1))}<td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}${edit}${where}${described(f)}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
         }),
     ].join('\n');
     const turn =
@@ -348,10 +414,12 @@ ${
         ? `<p role="status">${count(found.length)}${tag ? ` tagged <strong>${esc(tag)}</strong>` : ''}${find ? ` with “${esc(find)}”` : ''}. <a href="${link('')}">All folders</a></p>`
         : `<nav aria-label="Folder">${way}</nav>`
 }
-<table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col" class="n">Size</th></tr></thead>
-<tbody>${rows || `<tr><td colspan="3" class="dim">${found ? 'Nothing found.' : 'Nothing in it yet.'}</td></tr>`}</tbody></table>
+${some ? `<form method="post" action="${ArrangePath}"><input type="hidden" name="back" value="${esc(back)}">` : ''}<table class="node-files"><thead><tr>${some ? '<th class="c"></th>' : ''}<th scope="col">Name</th><th scope="col">Kind</th><th scope="col" class="n">Size</th></tr></thead>
+<tbody>${rows || `<tr><td colspan="3" class="dim">${found ? 'Nothing found.' : 'Nothing in it yet.'}</td></tr>`}</tbody></table>${some ? `
+${chosen(files, adds)}</form><script src="${NodeFilesScriptPath}" defer></script>` : ''}
 ${turn}
 ${tag && adds.hidden ? `<p>${adds.hidden.includes(tag) ? `You’ve hidden this tag. ${tagForm(tag, 'show', 'Show it again')}` : tagForm(tag, 'hide', `Hide the tag “${esc(tag)}” everywhere`)}</p>` : ''}
 ${!found && !folder && adds.hidden?.length ? `<details><summary>Hidden tags (${adds.hidden.length})</summary><ul>${adds.hidden.map(t => `<li>${esc(t)} ${tagForm(t, 'show', 'Show again')}</li>`).join('')}</ul></details>` : ''}
-${found ? '' : addFiles(folder, adds)}`;
+${found ? '' : `${newFolder(folder, back, adds)}${mayArrange(folder, adds) ? renameForm(folder, back) : ''}${addFiles(folder, adds)}`}
+${adds.bin?.length ? `<p><a href="${NodePagePath}?bin=1#files">Bin</a> <span class="dim">${adds.bin.length}</span></p>` : ''}`;
 }

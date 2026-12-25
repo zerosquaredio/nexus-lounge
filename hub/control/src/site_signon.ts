@@ -268,11 +268,13 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                           : 'No files yet: the hub reads your node’s list once it’s connected, then every few minutes.'
                   }${list?.problem ? ` <span class="warn">${esc(list.problem)}</span>` : ''}</p>`
                 : '';
+            const note = nodeFiles?.noteFor(who.did);
             return `${problem}
 <p><strong>${esc(node.name)}</strong>: ${state}.</p>
 ${node.lastConnectedAt ? `<section id="files"><h2>Files</h2>
+${note ? `<p class="notice ${note.ok ? 'ok' : 'bad'}" role="status">${esc(note.text)}</p>` : ''}
 ${held}
-${nodeFilesView(listed, query, { folders: nodeFiles?.takesUploads(node.name) ?? [], maxMB: config.nodes.uploadMB, connected: node.connected && 'active' === node.state, hidden: nodeFiles?.hiddenTags(node.name) ?? null })}</section>
+${nodeFilesView(listed, query, { folders: nodeFiles?.takesUploads(node.name) ?? [], maxMB: config.nodes.uploadMB, connected: node.connected && 'active' === node.state, hidden: nodeFiles?.hiddenTags(node.name) ?? null, ...nodeFiles?.keeping(node.name) })}</section>
 ${nodeSettings()}` : ''}
 <h2>Its connection to the hub</h2>
 <p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it', 'danger')}</p>

@@ -12,6 +12,7 @@ import type { Folder } from './config.ts';
 //  the most it lists, and how deep it goes
 export const MaxFiles = 10_000;
 export const MaxDepth = 16;
+const MaxEmpty = 500;
 
 //  Media types the hub can open, by extension; anything else is listed as
 //  application/octet-stream
@@ -37,6 +38,9 @@ const Types: Record<string, string> = {
 
 //  files no one means to share: Windows' and macOS's own
 const SystemFiles = new Set(['desktop.ini', 'thumbs.db', 'ehthumbs.db', 'icon\r']);
+
+//  whether a file or folder called |name| is listed at all
+export const isListed = (name: string): boolean => !name.startsWith('.') && !SystemFiles.has(name.toLowerCase());
 
 export interface Listed {
     //  the folder's name, then the path within it, with "/"
@@ -89,6 +93,8 @@ export class Files {
     //  what went wrong on the last look, for the log
     problems: string[] = [];
     truncated = false;
+    //  folders with nothing listed in them, so they can be shown
+    empty: string[] = [];
     scannedAt: string | null = null;
     folders: Folder[];
 
@@ -157,6 +163,7 @@ export class Files {
         const next = new Map<string, Known>();
         const problems: string[] = [];
         let truncated = false;
+        const empty: string[] = [];
         const walk = async (folder: Folder, dir: string, rel: string, depth: number): Promise<void> => {
             if (depth > MaxDepth) {
                 problems.push(`${folder.name}/${rel}: deeper than ${MaxDepth} folders; not looked into`);
@@ -176,7 +183,7 @@ export class Files {
                     return;
                 }
                 const name = entry.name;
-                if (name.startsWith('.') || SystemFiles.has(name.toLowerCase())) {
+                if (!isListed(name)) {
                     continue;
                 }
                 const file = join(dir, name);
@@ -186,7 +193,11 @@ export class Files {
                     continue;
                 }
                 if (entry.isDirectory()) {
+                    const before = next.size;
                     await walk(folder, file, rel ? `${rel}/${name}` : name, depth + 1);
+                    if (next.size === before && !truncated && empty.length < MaxEmpty) {
+                        empty.push(path);
+                    }
                     continue;
                 }
                 if (!entry.isFile()) {
@@ -220,6 +231,7 @@ export class Files {
         //  (a folder taken away during the look isn't brought back by it)
         const gone = this.goneFrom(walked, this.folders);
         this.keep(new Map([...next].filter(([path]) => !gone.has(path.split('/')[0]!))));
+        this.empty = empty.filter(path => !gone.has(path.split('/')[0]!));
         this.problems = problems;
         this.truncated = truncated;
         this.scannedAt = new Date().toISOString();

@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { ConfigError, FolderNameRe, type Folder, type NodeConfig, type ShareRule } from './config.ts';
 import { differences, type ConfigFile, type RawConfig } from './config_file.ts';
 import { esc } from './html.ts';
+import type { Manager } from './manage.ts';
 import { findPerson, PersonError } from './people.ts';
 
 export interface ConfigPagesDeps {
@@ -22,6 +23,8 @@ export interface ConfigPagesDeps {
     folders: () => { counts: Map<string, number>; problems: string[]; looking: boolean };
     //  its screens' programs, as the hub is told of them
     programs: () => { name: string; problem: string | null; compute: { steps: number; share: number } }[];
+    //  what was deleted from the hub's page (manage.ts)
+    bin?: Pick<Manager, 'binSize' | 'emptyBins'>;
     find?: typeof findPerson;
     home?: string;
 }
@@ -128,7 +131,7 @@ export class ConfigPages {
 
     //  The page's parts, in order
     sections(): string {
-        return this.waiting() + this.foldersPart() + this.inboxPart() + this.programsPart();
+        return this.waiting() + this.foldersPart() + this.binPart() + this.inboxPart() + this.programsPart();
     }
 
     //  Below the rest: the file itself
@@ -185,6 +188,9 @@ export class ConfigPages {
                 `<details><summary>${f.uploads ? 'You can add files to it from the hub’s page' : 'Add files to it from the hub’s page'}</summary><form method="post" action="/folders/uploads">${hidden}` +
                 `<p>${f.uploads ? 'Files you add on “Your node”, on the hub, are put in this folder.' : 'The node only reads this folder now. Allow it, and files you add on “Your node”, on the hub, are put in it.'} Only you can add them, and they never replace a file. Whoever can see the folder sees them.</p>` +
                 `<input type="hidden" name="allow" value="${f.uploads ? '' : 'yes'}"><p><button>${f.uploads ? 'Stop allowing it' : 'Allow it'}</button></p></form></details>` +
+                `<details><summary>${f.manage ? 'You can move, rename and delete its files from the hub’s page' : 'Move, rename and delete its files from the hub’s page'}</summary><form method="post" action="/folders/manage">${hidden}` +
+                `<p>Only you can, on “Your node”, from any device you’re signed in on. Nothing is ever replaced, and what you delete goes to a bin in this folder, on this computer. Only this page can empty it.</p>` +
+                `<input type="hidden" name="allow" value="${f.manage ? '' : 'yes'}"><p><button>${f.manage ? 'Stop allowing it' : 'Allow it'}</button></p></form></details>` +
                 `<details><summary>Stop showing this folder</summary><form method="post" action="/folders/remove">${hidden}` +
                 '<p>It leaves your node and the hub. The files on your computer aren’t touched.</p><p><button>Stop showing it</button></p></form></details></div>'
             );
@@ -207,6 +213,17 @@ export class ConfigPages {
                 : '<p><label>Path<br><input class="wide" name="path" required spellcheck="false" autocomplete="off"></label></p>') +
             `<p><label>Name on your node <span class="dim">(optional)</span><br><input name="name" maxlength="40" value="${esc(name)}" autocomplete="off"></label></p>` +
             '<p><button class="go">Add this folder</button> <span class="dim">Only you see it, until you share it.</span></p></form>'
+        );
+    }
+
+    private binPart(): string {
+        const { things, size } = this.deps.bin?.binSize ?? { things: 0, size: 0 };
+        if (!things) {
+            return '';
+        }
+        return (
+            `<section><h2>Bin</h2><p>${things} thing${1 === things ? '' : 's'} you deleted from the hub’s page, ${(size / 1024 / 1024).toFixed(1)} MB. You can put any of them back there.</p>` +
+            '<details><summary>Empty the bin</summary><form method="post" action="/bin/empty"><p>They’re deleted from this computer for good.</p><p><button>Delete them for good</button></p></form></details></section>'
         );
     }
 
@@ -350,20 +367,28 @@ export class ConfigPages {
                 });
                 return `${name} isn’t shown any more.`;
             }
+            case '/folders/manage':
             case '/folders/uploads': {
+                const key = '/folders/manage' === path ? 'manage' : 'uploads';
                 const name = this.folderIn(form);
                 const allow = 'yes' === form.get('allow');
                 change(raw => {
                     for (const f of listOf(raw, 'folders').filter(f => f?.name === name)) {
                         if (allow) {
-                            f.uploads = true;
+                            f[key] = true;
                         } else {
-                            delete f.uploads;
+                            delete f[key];
                         }
                     }
                 });
+                if ('manage' === key) {
+                    return allow ? `You can move, rename and delete ${name}’s files from the hub’s page.` : `${name}’s files can’t be moved, renamed or deleted from the hub’s page.`;
+                }
                 return allow ? `You can add files to ${name} from the hub’s page.` : `${name} takes no files from the hub’s page.`;
             }
+            case '/bin/empty':
+                await this.deps.bin?.emptyBins();
+                return 'The bin is empty.';
             case '/folders/share':
                 return this.share(form, change);
             case '/inbox': {

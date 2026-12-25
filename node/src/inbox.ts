@@ -10,11 +10,12 @@
 //  node 1.7), into a folder marked for it ("uploads"), and nowhere else.
 
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, stat, statfs, writeFile } from 'node:fs/promises';
+import { mkdir, stat, statfs, writeFile } from 'node:fs/promises';
 import { extname, basename, join } from 'node:path';
 import type { Folder } from './config.ts';
-import { hashFile, MaxDepth, mayBeAdded } from './files.ts';
+import { hashFile, mayBeAdded } from './files.ts';
 import { FetchError, fetchListed, httpsGet, type Getter } from './net.ts';
+import { folderAt } from './place.ts';
 
 export const DefaultReceiveBytes = 64 * 1024 * 1024;
 const TokenRe = /^[A-Za-z0-9_-]{20,100}$/;
@@ -176,15 +177,9 @@ export class Inbox {
         if (!folder) {
             throw new FetchError('that folder takes no files from the hub: its owner marks those that do on the node\'s settings page');
         }
-        if (inside.length > MaxDepth || inside.some(p => !p || p.startsWith('.') || /[\\/:\0]/.test(p))) {
-            throw new FetchError('not a folder on this node');
-        }
-        let at = folder.path;
-        for (const part of ['', ...inside]) {
-            at = part ? join(at, part) : at;
-            if (!(await lstat(at).then(s => s.isDirectory() && !s.isSymbolicLink(), () => false))) {
-                throw new FetchError('that folder isn\'t there any more');
-            }
+        const at = await folderAt(folder.path, inside);
+        if (!at) {
+            throw new FetchError('that folder isn\'t there any more');
         }
         return at;
     }

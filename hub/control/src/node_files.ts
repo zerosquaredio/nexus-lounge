@@ -92,6 +92,37 @@ export interface NodeModel {
     picture: string | null;
 }
 
+//  What a node lets its owner do with its files from the hub's page (1.10)
+export interface NodeKeeping {
+    //  the folders where they may move, rename and delete
+    manages: string[];
+    //  those others may see
+    shared: string[];
+    //  folders with nothing listed in them
+    empty: string[];
+    bin: { id: string; path: string; at: string; files: number; size: number; folder: boolean }[];
+}
+
+const NoKeeping: NodeKeeping = { manages: [], shared: [], empty: [], bin: [] };
+const FolderRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
+const strings = (v: unknown, most: number, ok: (s: string) => boolean): string[] => (Array.isArray(v) ? v.filter((s): s is string => 'string' === typeof s && ok(s)).slice(0, most) : []);
+const okPath = (p: string) => !!p && p.length <= 1024 && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(p);
+const amount = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+
+function keepingOf(raw: Record<string, unknown>): NodeKeeping {
+    return {
+        manages: strings(raw.manages, 20, s => FolderRe.test(s)),
+        shared: strings(raw.shared, 20, s => FolderRe.test(s)),
+        empty: strings(raw.empty, 500, okPath),
+        bin: (Array.isArray(raw.bin) ? raw.bin.slice(0, 100) : []).flatMap(b => {
+            const { id, path, at, files, size, folder } = (b ?? {}) as Record<string, unknown>;
+            return 'string' === typeof id && /^[0-9a-f-]{1,40}$/.test(id) && 'string' === typeof path && okPath(path) && 'string' === typeof at && !Number.isNaN(Date.parse(at))
+                ? [{ id, path, at: new Date(at).toISOString(), files: amount(files), size: amount(size), folder: true === folder }]
+                : [];
+        }),
+    };
+}
+
 export interface NodeFilesDeps {
     config: Pick<HubConfig, 'nodes' | 'domain' | 'tunnel'>;
     registry: Registry;
@@ -122,6 +153,9 @@ export class NodeFiles {
     //  the tags its owner hid everywhere (1.9); null from a node that takes no
     //  corrections
     private hidden = new Map<string, string[] | null>();
+    private kept = new Map<string, NodeKeeping>();
+    //  how something went, for the next page of whoever asked for it
+    private notes = new Map<string, { ok: boolean; text: string }>();
     static readonly DeliverMs = 10 * 60_000;
     //  how long a node may take to fetch and keep a file from its owner
     static readonly UploadMs = 4 * 60_000;
@@ -162,6 +196,7 @@ export class NodeFiles {
             [`${NodePath}receive`]: 'nexus.cyberspace.node.receiveFile',
             [`${NodePath}describeFile`]: 'nexus.cyberspace.node.describeFile',
             [`${NodePath}hideTag`]: 'nexus.cyberspace.node.hideTag',
+            [`${NodePath}arrangeFiles`]: 'nexus.cyberspace.node.arrangeFiles',
         };
         if (names[p]) {
             return `/xrpc/${names[p]}${query ? `?${query}` : ''}`;
@@ -242,6 +277,7 @@ export class NodeFiles {
             this.uploads.set(node.name, Array.isArray(takes) ? takes.filter((f): f is string => 'string' === typeof f && /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(f)).slice(0, 20) : []);
             const hidden = (parsed as { hidden?: unknown }).hidden;
             this.hidden.set(node.name, Array.isArray(hidden) ? hidden.slice(0, 200).map(fileTag).filter(Boolean) : null);
+            this.kept.set(node.name, keepingOf(parsed as Record<string, unknown>));
             const max = this.deps.config.nodes.maxListed;
             const rows: { path: string; sha256: string; size: number; type: string; for: string[]; about: FileAbout | null }[] = [];
             const seen = new Set<string>();
@@ -648,6 +684,40 @@ export class NodeFiles {
     //  The tags |node|'s owner hid everywhere; null where it can't be told
     hiddenTags(node: string): readonly string[] | null {
         return this.hidden.get(node) ?? null;
+    }
+
+    keeping(node: string): NodeKeeping {
+        return this.kept.get(node) ?? NoKeeping;
+    }
+
+    note(did: string, n: { ok: boolean; text: string }): void {
+        this.notes.set(did, n);
+    }
+
+    //  once
+    noteFor(did: string): { ok: boolean; text: string } | null {
+        const n = this.notes.get(did) ?? null;
+        this.notes.delete(did);
+        return n;
+    }
+
+    //  What |node|'s owner |asked| done with its files (node 1.10)
+    async arrange(node: Bbs, asked: [string, string][]): Promise<{ done: { path: string; now: string | null }[]; failed: { path: string; why: string }[] } | { why: string }> {
+        const q = new URLSearchParams([['owner', node.sysopDid], ...asked]);
+        try {
+            const r = JSON.parse((await this.fetchVia(node.name, `${NodePath}arrangeFiles?${q}`, 1024 * 1024, NodeFiles.UploadMs)).toString('utf8')) as Record<string, unknown>;
+            if (true !== r.accepted) {
+                return { why: 'string' === typeof r.why ? r.why.slice(0, 300) : 'your node gave no reason' };
+            }
+            const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).filter(x => x && 'string' === typeof x.path);
+            return {
+                done: list(r.done).map(d => ({ path: d.path as string, now: 'string' === typeof d.now ? d.now.slice(0, 1024) : null })),
+                failed: list(r.failed).map(f => ({ path: f.path as string, why: String(f.why ?? 'your node gave no reason').slice(0, 300) })),
+            };
+        } catch (e) {
+            this.log(`${node.name}: arrangeFiles wasn't answered: ${(e as Error).message}`);
+            return { why: 'your node didn’t answer: look at whether it’s still running, and at the folder, as it may have been done' };
+        }
     }
 
     //  What |node|'s owner |said| of a file or a tag, for the node to keep

@@ -149,6 +149,13 @@ describe('its folders', () => {
         await post('/folders/uploads', { folder: 'art', allow: '' });
         assert.equal(config.folders[0]!.uploads, undefined);
         assert.equal('uploads' in written().folders[0], false);
+        //  a leave of its own: adding files gives none to move or delete them
+        await post('/folders/uploads', { folder: 'art', allow: 'yes' });
+        assert.equal(config.folders[0]!.manage, undefined);
+        await post('/folders/manage', { folder: 'art', allow: 'yes' });
+        assert.deepEqual([config.folders[0]!.manage, written().folders[0].manage], [true, true]);
+        await post('/folders/manage', { folder: 'art', allow: '' });
+        assert.deepEqual([config.folders[0]!.manage, config.folders[0]!.uploads], [undefined, true]);
         await assert.rejects(post('/folders/uploads', { folder: 'other', allow: 'yes' }), /isn’t one of your node/);
     });
 

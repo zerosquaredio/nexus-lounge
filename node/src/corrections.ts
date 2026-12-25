@@ -171,6 +171,26 @@ export class Corrections {
         });
     }
 
+    //  What was |from| is now |to|, a file or a folder: what's said goes with
+    //  it. |credit| is the file |sha256|'s, where it was written beside it
+    //  and so would be left behind; its owner's own words still come first
+    moved(from: string, to: string, credit: OwnWords, sha256: string): Promise<void> {
+        const goes = (p: string) => p === from || p.startsWith(`${from}/`);
+        const has = OwnFields.some(k => credit[k]);
+        if (!has && !this.all.some(c => goes(c.path))) {
+            return Promise.resolve();
+        }
+        return this.inTurn(() => {
+            const files = this.all.filter(c => c.path !== to).map(c => (goes(c.path) ? { ...c, path: to + c.path.slice(from.length) } : c));
+            if (has) {
+                const at = files.findIndex(c => c.path === to);
+                const c = files[at] ?? { ...(this.of(from, sha256, () => true) ?? { add: [], hide: [] }), path: to, sha256 };
+                files.splice(at < 0 ? files.length : at, at < 0 ? 0 : 1, { ...credit, ...c });
+            }
+            return { files };
+        });
+    }
+
     //  |tag| hidden everywhere, or shown again
     hideTag(tag: string, hide: boolean): Promise<void> {
         return this.inTurn(() => {

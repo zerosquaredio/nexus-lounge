@@ -50,6 +50,30 @@
               "items": { "type": "string", "maxLength": 400 },
               "description": "The tags its owner hid everywhere (1.9); given by a node that takes describeFile and hideTag."
             },
+            "manages": {
+              "type": "array",
+              "maxLength": 20,
+              "items": { "type": "string", "maxLength": 40 },
+              "description": "The folders, by name, its owner may move, rename and delete in from the hub's page (1.10): their choice, made on the node."
+            },
+            "shared": {
+              "type": "array",
+              "maxLength": 20,
+              "items": { "type": "string", "maxLength": 40 },
+              "description": "The folders others may see (1.10)."
+            },
+            "empty": {
+              "type": "array",
+              "maxLength": 500,
+              "items": { "type": "string", "maxLength": 1024 },
+              "description": "Folders with nothing listed in them, by path (1.10)."
+            },
+            "bin": {
+              "type": "array",
+              "maxLength": 100,
+              "items": { "type": "ref", "ref": "nexus.cyberspace.node.defs#binned" },
+              "description": "What was deleted by arrangeFiles and can be put back, the latest first (1.10)."
+            },
             "files": {
               "type": "array",
               "items": {

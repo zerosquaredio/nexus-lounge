@@ -1,0 +1,127 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.arrangeFiles",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The owner's files moved, renamed, deleted or put back, or a folder made, as they asked on the hub's page (1.10): only in the folders they allowed it for on the node (listFiles' manages). The node replaces nothing (a name that is taken gets a number), keeps a name's ending, and puts what is deleted in a bin of its own, which no call empties. Answered once done, thing by thing.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "owner",
+          "do"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The DID of whoever asks: the node takes only its owner's word."
+          },
+          "do": {
+            "type": "string",
+            "maxLength": 16,
+            "knownValues": [
+              "folder",
+              "rename",
+              "move",
+              "delete",
+              "restore"
+            ]
+          },
+          "path": {
+            "type": "array",
+            "maxLength": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "description": "What to do it to, by listed path; for restore, by id in the bin."
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "move: the folder to move them to; folder: the one to make it in."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "rename, folder: the new name, made safe by the node."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "accepted"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "accepted": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "Not accepted: why, for the owner."
+            },
+            "done": {
+              "type": "array",
+              "maxLength": 200,
+              "items": {
+                "type": "ref",
+                "ref": "#done"
+              }
+            },
+            "failed": {
+              "type": "array",
+              "maxLength": 200,
+              "items": {
+                "type": "ref",
+                "ref": "#failed"
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "now": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its path now; none for what went to the bin."
+        }
+      }
+    },
+    "failed": {
+      "type": "object",
+      "required": [
+        "path",
+        "why"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    }
+  }
+}
