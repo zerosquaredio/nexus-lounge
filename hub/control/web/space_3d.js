@@ -346,6 +346,11 @@ class View3D {
         this.firsts = 0;
         this.bettering = 0;
         this.spare = new Set();
+        //  models nothing shows now, since when, and what they hold; and
+        //  those about to be put on, how many times each
+        this.idle = new Map();
+        this.wanted = new Map();
+        this.idleAt = 0;
         this.meter = new Meter();
         this.lightBy = null;
         this.sharpenAt = 0;
@@ -2231,6 +2236,7 @@ class View3D {
             p.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
         }
         this.models.clear();
+        this.idle.clear();
         this.warmTarget?.dispose();
         this.renderer?.dispose();
         this.box.textContent = '';

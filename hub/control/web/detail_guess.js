@@ -82,3 +82,60 @@ export function lightFirst(look, want) {
 export function seenSize(radius, distance) {
     return (2 * radius) / Math.max(0.5, distance - radius);
 }
+
+//  How much of what nothing shows any more is kept, in bytes on the graphics
+//  card, by Detail: the last place or two, for a quick way back, but not all
+//  those visited (hub plan H53 step 4)
+export const KeepSpare = { low: 48 * 1024 * 1024, medium: 160 * 1024 * 1024, high: 320 * 1024 * 1024 };
+//  and nothing is let go sooner than this, as it may be about to be shown
+export const SpareForMs = 10_000;
+
+//  What a model holds on the graphics card, about: its pictures (packed
+//  ones as they are, others four bytes a pixel, with their smaller sizes)
+//  and its shapes
+export function heldBytes(model) {
+    const seen = new Set();
+    let bytes = 0;
+    const picture = t => {
+        if (!t || !t.isTexture || seen.has(t.source || t)) {
+            return;
+        }
+        seen.add(t.source || t);
+        const image = t.image || {};
+        bytes += t.isCompressedTexture ? (t.mipmaps || []).reduce((n, m) => n + (m.data ? m.data.byteLength : 0), 0) : ((image.width || 0) * (image.height || 0) * 16) / 3;
+    };
+    model.traverse(o => {
+        const g = o.geometry;
+        if (g && !seen.has(g)) {
+            seen.add(g);
+            for (const a of [...Object.values(g.attributes || {}), ...Object.values(g.morphAttributes || {}).flat(), g.index]) {
+                const data = a && (a.isInterleavedBufferAttribute ? a.data : a);
+                if (data && data.array && !seen.has(data)) {
+                    seen.add(data);
+                    bytes += data.array.byteLength;
+                }
+            }
+        }
+        for (const m of o.material ? [o.material].flat() : []) {
+            Object.values(m).forEach(picture);
+            Object.values(m.uniforms || {}).forEach(u => picture(u && u.value));
+        }
+    });
+    return bytes;
+}
+
+//  Which of |idle| (by address: |since| when nothing has shown it, and its
+//  |bytes|) to let go of at |now|, to keep no more than |keep|: those unused
+//  longest first
+export function toLetGo(idle, keep, now) {
+    let held = [...idle.values()].reduce((n, i) => n + i.bytes, 0);
+    const out = [];
+    for (const [url, i] of [...idle].sort((a, b) => a[1].since - b[1].since)) {
+        if (held <= keep || now - i.since < SpareForMs) {
+            break;
+        }
+        out.push(url);
+        held -= i.bytes;
+    }
+    return out;
+}

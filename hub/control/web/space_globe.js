@@ -50,7 +50,8 @@ const Pictures = {
 };
 export const GlobeNames = Object.keys(Pictures);
 
-//  each picture once, whatever number of globes show it
+//  each picture once, whatever number of globes show it (|users|); off the
+//  graphics card with the last of them, and put back by the next
 const loader = new TextureLoader();
 const loaded = new Map();
 function picture(url) {
@@ -60,8 +61,15 @@ function picture(url) {
         t.colorSpace = SRGBColorSpace;
         t.anisotropy = 4;
         loaded.set(url, t);
+        t.userData.users = 0;
     }
+    t.userData.users++;
     return t;
+}
+function pictureDone(t) {
+    if (--t.userData.users === 0) {
+        t.dispose();
+    }
 }
 
 const GlobeVertex = `
@@ -224,7 +232,12 @@ export class Globe {
     }
 
     dispose() {
+        if (this.gone) {
+            return;
+        }
         this.gone = true;
+        pictureDone(this.material.uniforms.day.value);
+        pictureDone(this.material.uniforms.night.value);
         this.mesh.geometry.dispose();
         this.material.dispose();
         for (const t of this.epicTextures) {

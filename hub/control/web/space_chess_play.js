@@ -89,6 +89,8 @@ export class ChessPlay {
             }
             const set = new ChessSet(parts, { kind: 'chess', id, key }, this.v.colours.accent);
             set.group.traverse(m => m.isMesh && (m.userData.shared = true));
+            //  (so it isn't let go of while it's here)
+            set.group.userData.wornUrl = lookUrl(o.model);
             fit(set);
             into.add(set.group);
             this.v.chess.set(key, { key, id, set, screen: null, tagAt, tag: null, holder: into, title: o.title, said: '' });

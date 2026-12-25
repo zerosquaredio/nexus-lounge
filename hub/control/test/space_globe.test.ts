@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error: a browser script, plain JavaScript without types
-import { eciToRoom, raisedKm, siderealAngle, subsolar, sunDirection } from '../web/space_globe.js';
+import { eciToRoom, Globe, raisedKm, siderealAngle, subsolar, sunDirection } from '../web/space_globe.js';
 import { terminator } from '../web/sky_math.js';
 
 const at = (iso: string) => Date.parse(iso);
@@ -60,4 +60,27 @@ test("the night side's edge on a world map: day where the sun is overhead, night
     assert.ok(at(s.lon) < -60, `under the sun: ${at(s.lon)}`);
     const opposite = s.lon > 0 ? s.lon - 180 : s.lon + 180;
     assert.ok(at(opposite) > 60, `opposite: ${at(opposite)}`);
+});
+
+test("the Earth's pictures leave the graphics card with the last globe that shows them, and serve the next", t => {
+    //  what three.js asks of a page to fetch a picture
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
+    t.after(() => (had === undefined ? delete g.document : (g.document = had)));
+    const a = new Globe('earth', 2, 'high');
+    const b = new Globe('earth', 4, 'high');
+    const day = a.material.uniforms.day.value;
+    assert.equal(b.material.uniforms.day.value, day, 'one picture for both');
+    let freed = 0;
+    day.addEventListener('dispose', () => freed++);
+    a.dispose();
+    a.dispose();
+    assert.equal(freed, 0, 'the other still shows it, and a globe is only let go once');
+    b.dispose();
+    assert.equal(freed, 1);
+    const c = new Globe('earth', 2, 'high');
+    assert.equal(c.material.uniforms.day.value, day, 'the same picture again');
+    c.dispose();
+    assert.equal(freed, 2);
 });

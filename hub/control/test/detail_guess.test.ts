@@ -65,3 +65,24 @@ test('the light one first where it saves enough; how large a thing looks', () =>
     assert.equal(lightFirst({ low: { url: 'l' } }, { url: 'x' }), true, 'sizes not known');
     assert.ok(seenSize(1, 11) === 0.2 && seenSize(5, 1) > seenSize(5, 20));
 });
+
+test('models of places left are let go of, those unused longest first, once they’re more than is kept', () => {
+    const { toLetGo, SpareForMs, KeepSpare } = guess as { toLetGo: (idle: Map<string, { since: number; bytes: number }>, keep: number, now: number) => string[]; SpareForMs: number; KeepSpare: Record<string, number> };
+    const idle = new Map([['b', { since: 200, bytes: 50 }], ['a', { since: 100, bytes: 60 }], ['c', { since: 300, bytes: 40 }]]);
+    const later = 300 + SpareForMs;
+    assert.deepEqual(toLetGo(idle, 150, later), [], 'all of it may stay');
+    assert.deepEqual(toLetGo(idle, 90, later), ['a']);
+    assert.deepEqual(toLetGo(idle, 89, later), ['a', 'b']);
+    assert.deepEqual(toLetGo(idle, 0, later), ['a', 'b', 'c']);
+    assert.deepEqual(toLetGo(idle, 0, 200 + SpareForMs), ['a', 'b'], 'not one only just left');
+    assert.ok(KeepSpare.low! < KeepSpare.medium! && KeepSpare.medium! < KeepSpare.high!);
+});
+
+test('what a model holds: each picture and shape once, packed pictures as they are', () => {
+    const { heldBytes } = guess as { heldBytes: (model: object) => number };
+    const plain = { isTexture: true, source: {}, image: { width: 30, height: 10 } };
+    const packed = { isTexture: true, isCompressedTexture: true, source: {}, image: { width: 1024, height: 1024 }, mipmaps: [{ data: new Uint8Array(100) }, { data: new Uint8Array(25) }] };
+    const geometry = { attributes: { position: { array: new Float32Array(9) } }, index: { array: new Uint16Array(3) } };
+    const parts = [{ geometry, material: { map: plain, alphaMap: plain } }, { geometry, material: [{ map: packed }, { uniforms: { x: { value: plain } } }] }, {}];
+    assert.equal(heldBytes({ traverse: (fn: (o: object) => void) => parts.forEach(fn) }), 1600 + 125 + 36 + 6);
+});

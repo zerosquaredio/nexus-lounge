@@ -4,7 +4,7 @@
 
 import { AnimationMixer, Box3, LoopOnce, Vector3, WebGLRenderTarget } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
-import { firstDetail, lightFirst, seenSize, tooSlow, WorthSeeing } from './detail_guess.js';
+import { firstDetail, heldBytes, KeepSpare, lightFirst, seenSize, tooSlow, toLetGo, WorthSeeing } from './detail_guess.js';
 import { applyOptions, readOptions } from './look_options.js';
 import { avatarClips, fetchGlb, freeModel, restingPose, sharedArmFit } from './model_load.js';
 import { WakeNear, Waker } from './model_wake.js';
@@ -382,6 +382,19 @@ export class Wearing {
     //  The model at |url| put on as wear() was asked (|worn|), in place of
     //  |old| where it wears that; the model, or null if it wasn't put on
     async putOn(url, worn, old = null) {
+        const { wanted } = this.v;
+        wanted.set(url, (wanted.get(url) || 0) + 1);
+        try {
+            return await this.putOnNow(url, worn, old);
+        } finally {
+            wanted.set(url, wanted.get(url) - 1);
+            if (!wanted.get(url)) {
+                wanted.delete(url);
+            }
+        }
+    }
+
+    async putOnNow(url, worn, old) {
         const { group, look, size, hide, clickAs, frozen, shell, lampsInto } = worn;
         const read = await this.loadModel(url, !old);
         if (!read || !read.scene || this.v.stopped || group.userData.gone) {
@@ -682,6 +695,7 @@ export class Wearing {
         }
         this.v.sharpenAt = now;
         this.letGoSpare();
+        this.letGoIdle(now);
         const worth = WorthSeeing[this.v.detail];
         const at = new Vector3();
         const due = [];
@@ -742,20 +756,55 @@ export class Wearing {
         if (!this.v.spare.size) {
             return;
         }
-        for (const scene of [this.v.scene, ...this.v.portals.map(p => p.scene)]) {
-            scene?.traverse(o => {
-                if (o.userData.wornUrl) {
-                    this.v.spare.delete(o.userData.wornUrl);
-                }
-            });
-        }
+        const shown = this.shownNow();
         for (const url of this.v.spare) {
-            const p = this.v.models.get(url);
-            this.v.models.delete(url);
-            this.v.ready.delete(url);
-            p?.then(gltf => gltf && gltf.scene && this.freeLook(gltf.scene));
+            if (!shown.has(url)) {
+                this.forget(url);
+            }
         }
         this.v.spare.clear();
+    }
+
+    //  The addresses of the models worn here, or in a place seen through a
+    //  gate, or about to be
+    shownNow() {
+        const shown = new Set(this.v.wanted.keys());
+        for (const scene of [this.v.scene, ...this.v.portals.map(p => p.scene)]) {
+            scene?.traverse(o => o.userData.wornUrl && shown.add(o.userData.wornUrl));
+        }
+        return shown;
+    }
+
+    //  The model at |url| given back; read again if it's wanted again
+    forget(url) {
+        const p = this.v.models.get(url);
+        this.v.models.delete(url);
+        this.v.ready.delete(url);
+        this.v.idle.delete(url);
+        p?.then(gltf => gltf && gltf.scene && this.freeLook(gltf.scene));
+    }
+
+    //  Every few seconds: models of places left, given back once they're
+    //  more than the Detail keeps, those unused longest first
+    letGoIdle(now) {
+        if (now - this.v.idleAt < 3000) {
+            return;
+        }
+        this.v.idleAt = now;
+        const { idle, models, ready } = this.v;
+        const shown = this.shownNow();
+        for (const url of ready) {
+            if (shown.has(url)) {
+                idle.delete(url);
+            } else if (!idle.has(url)) {
+                const i = { since: now, bytes: 0 };
+                idle.set(url, i);
+                models.get(url)?.then(gltf => (i.bytes = gltf && gltf.scene ? heldBytes(gltf.scene) : 0));
+            }
+        }
+        for (const url of toLetGo(idle, KeepSpare[this.v.detail] ?? KeepSpare.medium, now)) {
+            this.forget(url);
+        }
     }
 
     //  A model read, handed back, and its flipbooks no longer turned
