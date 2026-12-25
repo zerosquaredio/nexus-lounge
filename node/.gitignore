@@ -3,6 +3,7 @@ node.json
 node.json.last
 node.json.new
 *-agent.toml
+node-token.txt
 frpc
 frpc.exe
 frp_*/
