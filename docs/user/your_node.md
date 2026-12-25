@@ -16,8 +16,9 @@ command line.
    it a name and press **Ask for a node**.
 2. On most hubs an admin approves it first. **Your node** joins the menu at
    the top of every page, and says whether you're still waiting.
-3. Once it's approved, press **New token** there and follow the node's guide.
-   The token is your node's password: keep it private.
+3. Once it's approved, press **New token** there, save the two files it gives
+   you, and follow the node's guide. The token is your node's password: keep
+   it private.
 
 When your node has connected, its files show on the page within a few
 minutes.

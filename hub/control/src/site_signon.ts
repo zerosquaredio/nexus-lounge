@@ -3,7 +3,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { nodeAgentConfig, tunnelName } from './generate.ts';
 import { esc, page } from './html.ts';
-import { aboutNodes, installNode, moreAboutNodes, nodeFilesView, NodePageStyle, nodeSettings } from './node_page.ts';
+import { aboutNodes, Guide as NodeGuide, installNode, moreAboutNodes, nodeFilesView, NodePageStyle, nodeSettings } from './node_page.ts';
 import { type MudKey, MudPagePath } from './mud_keys.ts';
 import { type Bbs, MaxApplicationNote } from './registry.ts';
 import type { WebSession } from './signin.ts';
@@ -250,7 +250,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                         ? 'connected'
                         : node.lastConnectedAt
                           ? `not connected (last ${esc(node.lastConnectedAt.slice(0, 16).replace('T', ' '))} UTC)`
-                          : 'not connected yet: press New token for its agent config'
+                          : 'not connected yet: press New token to set it up'
                     : `suspended by the hub's admin${node.stateReason ? `: ${esc(node.stateReason)}` : ''}`;
             const act = (path: string, label: string, look = '') =>
                 `<form class="inline" method="post" action="${path}"><input type="hidden" name="name" value="${esc(
@@ -305,8 +305,8 @@ ${
             return '<h2>A resource node</h2><p class="dim">This hub takes no resource nodes just now.</p>';
         }
         return `<h2>A resource node</h2>${error ? `<p class="error">${esc(error)}</p>` : ''}
-<p>A resource node is a program you run on your own machine. It connects to the hub through a tunnel and
-serves files from folders you choose; the hub shows them to you alone, beside you on the map.
+<p>A resource node is a small program you run on your own computer. It connects out to the hub and serves files
+from folders you choose. The hub shows them to you, and to others only where you share a folder.
 <a href="/node">What a node is, and how to run one</a>.</p>
 <form method="post" action="/me/node">
 <label for="nodeName">Its name</label>
@@ -330,28 +330,45 @@ ${
 
     function nodeCredentials(who: WebSession, name: string, token: string, fresh: boolean): string {
         const text = nodeAgentConfig(config, { name, token });
+        const direct = config.nodes.direct;
+        //  one that has run has its settings, which these mustn't replace
+        const running = !!registry.getLeaf(name)?.lastConnectedAt;
         const nodeJson = JSON.stringify(
-            { name, domain: config.domain, owner: who.did, folders: [{ name: 'art', path: 'D:/Art' }] },
+            {
+                name,
+                domain: config.domain,
+                owner: who.did,
+                folders: [{ name: 'art', path: 'D:/Art' }],
+                ...(direct ? { direct: { tokenFile: 'node-token.txt' } } : {}),
+            },
             null,
             4
         );
+        const agent = `<p>Save this as <code>${esc(name)}-agent.toml</code> beside your node, and run the tunnel agent
+(<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
+<code>frpc -c ${esc(name)}-agent.toml</code></p>
+<textarea rows="${text.split('\n').length}" readonly aria-label="Agent config">${esc(text)}</textarea>
+<p>${saveLink(`${name}-agent.toml`, text)}</p>`;
+        const settings = `<p>Save this beside your node, and put the folders it should serve in place of the example.
+<code>owner</code> is you, the account this node belongs to. Only you see its files until you share a folder.</p>
+<textarea rows="${nodeJson.split('\n').length}" readonly aria-label="node.json">${esc(nodeJson)}</textarea>
+<p>${saveLink('node.json', nodeJson)}</p>`;
         return page(
             fresh ? 'Your node' : 'New token',
             `<p><strong>${esc(name)}</strong> is ${fresh ? 'registered' : 'given a new token; the old one has stopped working'}.</p>
-<p class="warn">This is the only time the hub shows this token. Save the agent config below now:
-it is your node's password on this hub. If you lose it, come back for a new token.</p>
-<h2>Agent config</h2>
-<p>Save this as <code>${esc(name)}-agent.toml</code> beside your node, and run the tunnel agent
-(<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
-<code>frpc -c ${esc(name)}-agent.toml</code></p>
-<textarea rows="${text.split('\n').length}" readonly>${esc(text)}</textarea>
-<p>${saveLink(`${name}-agent.toml`, text)}</p>
-<h2>node.json</h2>
-<p>The node's own settings, beside it: put the folders it should serve in place of the example.
-<code>owner</code> is you, the account this node belongs to: it shows its files to you alone.</p>
-<textarea rows="8" readonly>${esc(nodeJson)}</textarea>
-<p>${saveLink('node.json', nodeJson)}</p>
-<p>How to run both, and frpc for Windows: the node's README (<code>node/README.md</code> in the repository).</p>
+<p class="warn">This is the only time the hub shows this token. Save it now: it is your node's password on this hub,
+so keep it private. If you lose it, come back for a new one.</p>
+${
+    direct
+        ? `<h2>The token</h2>
+<p>Save this as <code>node-token.txt</code> beside your node${running ? ', in place of the old one. Your node connects again by itself, within a few minutes' : ''}.</p>
+<p><input readonly aria-label="Token" value="${esc(token)}" size="60"></p>
+<p>${saveLink('node-token.txt', `${token}\n`)}</p>`
+        : `<h2>Agent config</h2>${agent}`
+}
+${running ? `<details><summary>A new node.json, if you’ve lost yours</summary>${settings}</details>` : `<h2>node.json</h2>${settings}`}
+${direct ? `<details><summary>${running ? 'If yours uses' : 'Using'} the tunnel agent (frpc)${running ? '' : ' instead'}</summary>${agent}${running ? '' : '<p>Leave <code>direct</code> out of <code>node.json</code>.</p>'}</details>` : ''}
+${running ? '' : `<p>Then start it, as <a href="${NodeGuide}" rel="noopener">the node’s guide</a> says.</p>`}
 <p><a href="/node">Back to your node</a></p>`,
             who
         );

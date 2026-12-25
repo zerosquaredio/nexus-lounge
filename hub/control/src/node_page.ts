@@ -23,7 +23,7 @@ export const NodeFilesScript = pageScript(['node_files.js'], null);
 export const NodeSettingsUrl = 'http://localhost:8831/';
 const Docs = 'https://github.com/zerosquaredio/nexus-lounge/blob/master';
 //  running one, and using this page
-const Guide = `${Docs}/node/README.md`;
+export const Guide = `${Docs}/node/README.md`;
 const PageGuide = `${Docs}/docs/user/your_node.md`;
 //  what the node takes (its files.ts AddedKinds; a test compares them)
 export const NodeAccepts =

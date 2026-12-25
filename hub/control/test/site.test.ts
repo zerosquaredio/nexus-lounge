@@ -1537,6 +1537,34 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
         assert.equal(registry.getLeaf('anasnode'), null);
     });
 
+    it('is given its token as a file where nodes connect by themselves, and keeps its settings on a new one', async () => {
+        await start(true, {}, null, null, { nodes: { enabled: true, approval: false, direct: true } });
+        const cookie = await signedIn(Ana, '/me');
+        const file = (body: string, name: string) => decodeURIComponent(new RegExp(`download="${name}" href="data:text/plain;charset=utf-8,([^"]*)"`).exec(body)?.[1] ?? '');
+        const made = (await call('POST', '/me/node', { cookie, form: { name: 'anasnode' } })).body;
+        assert.ok(registry.authenticate('anasnode', file(made, 'node-token.txt').trim()));
+        const settings = JSON.parse(file(made, 'node.json'));
+        assert.deepEqual(settings.direct, { tokenFile: 'node-token.txt' });
+        assert.equal(settings.owner, Ana.did);
+        assert.match(made, /Using the tunnel agent \(frpc\) instead/);
+        assert.match(made, /Then start it/);
+
+        //  once it has run, its own node.json isn't to be written over
+        registry.proxyOpened('anasnode', 'node', 'run1');
+        const next = (await call('POST', '/me/node/token', { cookie, form: { name: 'anasnode' } })).body;
+        assert.ok(registry.authenticate('anasnode', file(next, 'node-token.txt').trim()));
+        assert.match(next, /in place of the old one/);
+        assert.match(next, /<details><summary>A new node\.json, if you’ve lost yours/);
+        assert.doesNotMatch(next, /Then start it/);
+    });
+
+    it('can be had on a hub with no shared world', async () => {
+        await start(true, {}, null, null, { space: { enabled: false }, nodes: { enabled: true, approval: false } });
+        const cookie = await signedIn(Ana, '/bbs');
+        assert.equal((await call('POST', '/me/node', { cookie, form: { name: 'anasnode' } })).status, 200);
+        assert.equal((await call('POST', '/me/node/token', { cookie, form: { name: 'anasnode' } })).status, 200);
+    });
+
     it('is registered at once when the hub asks no approval, and goes with the profile', async () => {
         await start(true, {}, null, null, { nodes: { enabled: true, approval: false } });
         const cookie = await signedIn(Ana, '/me');

@@ -273,7 +273,7 @@ export function makeMyForms(site: SiteContext) {
         }
 
         //  a resource node of one's own (build_resource_nodes.md)
-        if (profiles && path.startsWith('/me/node')) {
+        if (path.startsWith('/me/node')) {
             const own = registry.leavesOf(who.did).find(l => 'node' === l.kind && l.sysopDid === who.did) ?? null;
             const fail = (status: number, text: string) =>
                 send(

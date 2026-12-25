@@ -23,12 +23,11 @@ later ([the spec](../docs/development/resource_node.md),
 - A node on the hub: sign in to the hub's site with the account that will
   own the node, open **Register**, and ask for one under **A resource
   node**. Once the hub's admin approves it, press **New token** on **Your
-  node** (`/node`). For the tunnel agent, save the agent config it
-  shows as `NAME-agent.toml` (your node's name) in this folder. To connect
-  directly, save only the token from that config, the long text in quotes
-  after `metadatas.token`, as `node-token.txt` here instead. Either
-  file holds your node's password on the hub: keep it private.
-  The same page shows the `node.json` to start from.
+  node** (`/node`). It gives you two files for this folder: the
+  token, `node-token.txt`, and the `node.json` to start from. For the tunnel
+  agent, save the agent config, `NAME-agent.toml` (your node's name), in
+  place of the token. Either holds your node's password on the hub: keep it
+  private.
 
 ## Getting frpc
 
