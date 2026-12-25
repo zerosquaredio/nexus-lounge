@@ -382,6 +382,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button>
 <button type="button" id="view-other" aria-pressed="false" aria-haspopup="true" aria-expanded="false">Views</button></span>
+<button type="button" id="map-debug" aria-pressed="false" title="The Debug view, in 2D and 3D: the wires, each named, who made each model, and in 3D each thing's box and name in place of its model">Debug</button>
 <div id="views-menu" class="views-menu" hidden>
 <p class="dim">Views others made, each in a frame of its own: it sees what you see, and can do only what it says it does.</p>
 <ul id="views-list"></ul>
@@ -404,8 +405,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <label for="label-size">Label size</label> <select id="label-size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></p>
 <p><button type="button" id="world-full" aria-pressed="false" title="Full screen (V)">Full screen</button>
 <button type="button" id="face-open" title="Faces and emoji (R)">Faces and emoji</button></p>
-<div id="menu-2d"><h3>The map</h3><div class="menu-tools"><button type="button" id="map-wires" aria-pressed="false" title="Show the room's connections: each thing a node drives wired to the room's node interface, in its node's colour, and players' chairs to their game in gold (always shown at Debug)">Wires</button>
-<button type="button" id="map-debug" aria-pressed="false" title="The Debug view: the wires, each named, and who made each model (the 3D view's Detail: Debug)">Debug</button></div></div>
+<div id="menu-2d"><h3>The map</h3><div class="menu-tools"><button type="button" id="map-wires" aria-pressed="false" title="Show the room's connections: each thing a node drives wired to the room's node interface, in its node's colour, and players' chairs to their game in gold (always shown at Debug)">Wires</button></div></div>
 <div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
 <div id="room-sound-ctl"></div></details>

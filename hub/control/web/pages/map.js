@@ -97,13 +97,15 @@ function foundSlow() {
 }
 function setDetail(d) {
     var was = detail3d;
+    if ('debug' === d && 'debug' !== was) { detailBefore = was; }
     detail3d = d;
     try { localStorage.removeItem('hub-detail-slow'); } catch (e) { /* none kept */ }
     try { if (d) { localStorage.setItem('hub-detail-3d', d); } else { localStorage.removeItem('hub-detail-3d'); } } catch (e) { /* this page only */ }
     mapTools();
     if (state && ('debug' === was) !== ('debug' === d)) { draw(); }
 }
-//  the map's own Wires and Debug (the 3D view's Detail: Debug); Debug
+//  the map's own Wires, and Debug beside the views (the 3D view's Detail:
+//  Debug), for both; Debug
 //  off puts back the detail chosen before it, else none (the 3D view's
 //  own choice)
 var detailBefore = null;

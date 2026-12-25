@@ -137,6 +137,8 @@ export function start(box, map) {
         help: view.help,
         showBuild: () => view.builder.showBuild(),
         focus: () => view.canvas?.focus(),
+        //  how much it draws, for the page's Debug button; null for its own
+        toDetail: detail => view.toDetail(detail),
         //  where the camera is and which way it looks, for voices heard
         //  from where their speakers stand (voice/space_voice.js)
         ears: () => {
@@ -2098,11 +2100,17 @@ class View3D {
 
     //  The next detail, kept in this browser
     cycleDetail() {
-        this.detail = Details[(Details.indexOf(this.detail) + 1) % Details.length];
-        this.detailChosen = true;
+        this.toDetail(Details[(Details.indexOf(this.detail) + 1) % Details.length]);
+    }
+
+    //  |detail|, as the person chose; null for none, where it finds its own
+    //  again, from Medium
+    toDetail(detail) {
+        this.detailChosen = Details.includes(detail);
+        this.detail = this.detailChosen ? detail : 'medium';
         //  kept by the map page, as its other settings are
         if (this.map.setDetail) {
-            this.map.setDetail(this.detail);
+            this.map.setDetail(this.detailChosen ? this.detail : null);
         }
         this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
         this.benchButton.hidden = this.longBenchButton.hidden = 'debug' !== this.detail;

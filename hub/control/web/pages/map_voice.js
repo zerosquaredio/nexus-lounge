@@ -285,7 +285,9 @@ function closeWheel() {
 document.addEventListener('click', function (e) { if (!wheel.hidden && !wheel.contains(e.target) && e.target !== byId('face-open')) { closeWheel(); } });
 byId('map-wires').addEventListener('click', function () { setWires(!wires3d); });
 byId('map-debug').addEventListener('click', function () {
-    if ('debug' === detail3d) { setDetail(detailBefore); } else { detailBefore = detail3d; setDetail('debug'); }
+    var to = 'debug' === detail3d ? detailBefore : 'debug';
+    //  (the 3D view keeps it by setDetail too)
+    if (view3d && view3d.toDetail) { view3d.toDetail(to); } else { setDetail(to); }
 });
 mapTools();
 byId('face-open').addEventListener('click', function () { byId('world-menu').open = false; openWheel(threeD ? document.querySelector('#space-3d canvas') : svg); });
