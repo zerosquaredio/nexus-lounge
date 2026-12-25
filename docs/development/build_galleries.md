@@ -499,7 +499,7 @@ second.
   `*.tags.hjson` file in any searched folder: paths and their tags, for that
   folder or for the one its `root` names (so a node's shared folders can be
   tagged without adding a file to them).
-- **The short list** is `looks/tools/model_tags.hjson`: kind, style,
+- **The short list** is `tag_words.ts` in the node (`node/src`, as the node suggests tags from it too): kind, style,
   condition, look, use. `--check` lists tags outside it; a gallery's own extra
   words ("chess") are fine.
 - **Licences:** where a record names several, the strictest counts, and

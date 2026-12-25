@@ -21,6 +21,7 @@
 import { createReadStream } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { forOf, type NodeConfig } from './config.ts';
+import type { Abouts } from './about.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
 import type { Inbox } from './inbox.ts';
@@ -33,9 +34,12 @@ import { FetchError } from './net.ts';
 //  its owner, and those the rules let read its folder (sites' pictures and
 //  Dropbox's files, its owner's). The same list is what ListChanges
 //  fingerprints, so any change the hub would see is told it
-export function listedFiles(config: NodeConfig, files: Files, sites: Sites | null, dropbox: Dropbox | null) {
+export function listedFiles(config: NodeConfig, files: Files, sites: Sites | null, dropbox: Dropbox | null, abouts: Abouts | null = null) {
     return [
-        ...files.list().map(f => ({ ...f, for: forOf(config, f.path) })),
+        ...files.list().map(f => {
+            const about = abouts?.of(f.path);
+            return { ...f, for: forOf(config, f.path), ...(about ? { about } : {}) };
+        }),
         ...[...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
     ];
 }
@@ -59,7 +63,8 @@ export function nodeHandler(
     inbox: Inbox | null = null,
     changes: ListChanges | null = null,
     //  called once a file is kept, to have it listed before the hub is told
-    stored: (() => Promise<void>) | null = null
+    stored: (() => Promise<void>) | null = null,
+    abouts: Abouts | null = null
 ): RequestListener {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -180,7 +185,7 @@ export function nodeHandler(
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
                 uploads: config.folders.filter(f => f.uploads).map(f => f.name),
-                files: listedFiles(config, files, sites, dropbox),
+                files: listedFiles(config, files, sites, dropbox, abouts),
             });
             res.writeHead(200, {
                 'Content-Type': 'application/json',
@@ -226,7 +231,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.7';
+export const NodeProtocol = 'node=1.8';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

@@ -15,7 +15,7 @@
 //  --loose         models with no record too (working copies, mostly)
 //  --untagged      only those with none of our tags
 //  --tags          the tags, ours and then makers', with how many have each
-//  --check         our tags that aren't in the short list (model_tags.hjson)
+//  --check         our tags that aren't in the short list (the node's tag_words.ts)
 //  --json          the records as JSON
 //
 //  What is read, for a model:
@@ -26,11 +26,15 @@
 //    *.tags.hjson    our tags for models that have no gallery entry:
 //                    { root: DIR (optional), models: { "PATH": [TAG, ...] } }
 
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, delimiter, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Hjson from 'hjson';
 import { isReference, readGallery } from '../../src/gallery.ts';
+//  what the node reads files by too: one copy, there
+import { licenceName, readCredits } from '../../../../node/src/credits.ts';
+import { readGlbSync, trianglesIn } from '../../../../node/src/glb.ts';
+import { tagOf, TagWords } from '../../../../node/src/tag_words.ts';
 
 export interface Found {
     //  the model's file, or a download's folder
@@ -53,93 +57,12 @@ const isObject = (v: unknown): v is Json => null !== v && 'object' === typeof v 
 const text = (v: unknown): string => ('string' === typeof v ? v.trim() : '');
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
 const slashed = (p: string): string => p.split('\\').join('/');
-export const tagOf = (v: string): string => v.trim().toLowerCase().replace(/[\s_]+/g, '-');
 const isModel = (f: string): boolean => ['.glb', '.vrm'].includes(extname(f).toLowerCase());
 
-//  A licence's short name, as SPDX writes it, from however it was written:
-//  "CC Attribution", "[CC BY 4.0](...)", "CC-BY-4.0". Where more than one is
-//  named (parts of a model, or a remark on another), the strictest, so that
-//  a search for free ones never shows one that isn't
-export function licenceName(written: string): string {
-    const s = written.replace(/\]\([^)]*\)/g, ']').replace(/[[\]*]/g, '');
-    const gpl = /GPL[\s-]*v?([\d.]+)?/i.exec(s);
-    if (gpl) {
-        return `GPL${gpl[1] ? '-' + gpl[1] : ''}`;
-    }
-    if (/CC[\s-]?BY|CC Attribution|Creative Commons Attribution/i.test(s)) {
-        const kinds: [string, RegExp][] = [['NC', /\bNC\b|Non-?Commercial/i], ['SA', /\bSA\b|Share-?Alike/i], ['ND', /\bND\b|No-?Deriv/i]];
-        return ['CC-BY', ...kinds.filter(([, re]) => re.test(s)).map(([k]) => k)].join('-');
-    }
-    return /CC[\s-]?0|public domain/i.test(s) ? 'CC0' : s.trim().slice(0, 40);
-}
-
-//  How many triangles a .glb or .vrm has, from its header alone; null for
-//  one that can't be read
+//  How many triangles a .glb or .vrm has; null for one that can't be read
 export function trianglesOf(file: string): number | null {
-    let fd: number | null = null;
-    try {
-        fd = openSync(file, 'r');
-        const head = Buffer.alloc(20);
-        readSync(fd, head, 0, 20, 0);
-        const length = head.readUInt32LE(12);
-        if ('glTF' !== head.toString('latin1', 0, 4) || length > 64 * 1024 * 1024) {
-            return null;
-        }
-        const body = Buffer.alloc(length);
-        readSync(fd, body, 0, length, 20);
-        const g = JSON.parse(body.toString('utf8')) as {
-            accessors?: { count: number }[];
-            meshes?: { primitives: { mode?: number; indices?: number; attributes: Record<string, number> }[] }[];
-        };
-        let n = 0;
-        for (const p of (g.meshes ?? []).flatMap(m => m.primitives)) {
-            const count = g.accessors?.[p.indices ?? p.attributes.POSITION ?? -1]?.count ?? 0;
-            const mode = p.mode ?? 4;
-            n += 4 === mode ? Math.floor(count / 3) : 5 === mode || 6 === mode ? Math.max(0, count - 2) : 0;
-        }
-        return n;
-    } catch {
-        return null;
-    } finally {
-        if (null !== fd) {
-            closeSync(fd);
-        }
-    }
-}
-
-const link = (cell: string): { text: string; url: string } => {
-    const m = /\[([^\]]*)\]\(([^)]*)\)/.exec(cell);
-    return m ? { text: m[1]!, url: m[2]! } : { text: cell, url: '' };
-};
-
-//  The models of a CREDITS.md's table, by its headings
-export function readCredits(file: string): Found[] {
-    const out: Found[] = [];
-    let heads: string[] | null = null;
-    //  one credit for the whole file ("Credit: **Maker, Work, CC BY 4.0**"),
-    //  where its table has no column for it
-    let whole = '';
-    for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-        whole = /^Credit:\s*(.+)/.exec(line)?.[1]?.replace(/\*/g, '') ?? whole;
-        if (!line.startsWith('|')) {
-            heads = null;
-            continue;
-        }
-        const cells = line.replace(/^\||\|\s*$/g, '').split(/(?<!\\)\|/).map(c => c.trim());
-        if (!heads) {
-            heads = cells.map(c => c.toLowerCase());
-            continue;
-        }
-        if (cells.every(c => /^:?-+:?$/.test(c))) {
-            continue;
-        }
-        const cell = (name: string): string => cells[heads!.indexOf(name)] ?? '';
-        const work = link(cell('work'));
-        for (const name of cell('file').replace(/`/g, '').split(/,\s*|<br>/).filter(isModel)) {
-            out.push({ path: join(dirname(file), name), title: work.text || name, words: [cell('clips'), cell('changes')].filter(Boolean).join('; '), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), url: work.url, ours: [], makers: [], triangles: null, from: file });
-        }
-    }
-    return out;
+    const g = readGlbSync(file);
+    return g && trianglesIn(g);
 }
 
 //  Every model with a record under |roots|, each once; |loose|, those with
@@ -173,7 +96,7 @@ export function findModels(roots: string[], loose = false, note: (s: string) => 
                 }
             }
         }],
-        [/^CREDITS\.md$/, file => readCredits(file).filter(f => existsSync(f.path)).forEach(add)],
+        [/^CREDITS\.md$/, file => readCredits(readFileSync(file, 'utf8')).map(({ name, ...c }) => ({ ...c, path: join(dirname(file), name), ours: [], makers: [], triangles: null, from: file })).filter(f => existsSync(f.path)).forEach(add)],
         [/^library\.json$/, file => {
             //  a plain list of entries, or names each with its variants
             const list = json(file);
@@ -279,10 +202,7 @@ export function suits(f: Found, w: Wanted): boolean {
 }
 
 //  Our short list: every tag of its groups
-export function shortList(file = join(dirname(fileURLToPath(import.meta.url)), 'model_tags.hjson')): Set<string> {
-    const t: unknown = Hjson.parse(readFileSync(file, 'utf8'));
-    return new Set(Object.values(isObject(t) ? t : {}).flatMap(texts).map(tagOf));
-}
+export const shortList = (): Set<string> => new Set(Object.values(TagWords).flat());
 
 function main(args: string[]): void {
     const valued = ['--in', '--tag', '--licence', '--max-triangles', '--min-triangles'];

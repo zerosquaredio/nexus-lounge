@@ -46,7 +46,7 @@ export interface Listed {
     type: string;
 }
 
-interface Known extends Listed {
+export interface Known extends Listed {
     file: string;
     mtimeMs: number;
 }
@@ -84,7 +84,7 @@ export function hashFile(file: string): Promise<string> {
 }
 
 export class Files {
-    private known = new Map<string, Known>();
+    private seen = new Map<string, Known>();
     private byHash = new Map<string, Known>();
     //  what went wrong on the last look, for the log
     problems: string[] = [];
@@ -101,7 +101,7 @@ export class Files {
     setFolders(folders: Folder[]): void {
         const gone = this.goneFrom(this.folders, folders);
         this.folders = folders;
-        this.keep(new Map([...this.known].filter(([path]) => !gone.has(path.split('/')[0]!))));
+        this.keep(new Map([...this.seen].filter(([path]) => !gone.has(path.split('/')[0]!))));
     }
 
     //  The names of |before|'s folders that |after| doesn't have as they were
@@ -110,22 +110,27 @@ export class Files {
     }
 
     private keep(known: Map<string, Known>): void {
-        this.known = known;
+        this.seen = known;
         this.byHash = new Map([...known.values()].map(k => [k.sha256, k]));
     }
 
     //  How many files each folder has listed
     counts(): Map<string, number> {
         const out = new Map<string, number>();
-        for (const path of this.known.keys()) {
+        for (const path of this.seen.keys()) {
             const folder = path.split('/')[0]!;
             out.set(folder, (out.get(folder) ?? 0) + 1);
         }
         return out;
     }
 
+    //  Each, with where it is on this computer
+    known(): Known[] {
+        return [...this.seen.values()];
+    }
+
     list(): Listed[] {
-        return [...this.known.values()]
+        return [...this.seen.values()]
             .map(({ path, sha256, size, type }) => ({ path, sha256, size, type }))
             .sort((a, b) => a.path.localeCompare(b.path));
     }
@@ -189,7 +194,7 @@ export class Files {
                 }
                 try {
                     const s = await lstat(file);
-                    const old = this.known.get(path);
+                    const old = this.seen.get(path);
                     const sha256 =
                         old && old.size === s.size && old.mtimeMs === s.mtimeMs ? old.sha256 : await hashFile(file);
                     next.set(path, { path, sha256, size: s.size, type: typeOf(name), file, mtimeMs: s.mtimeMs });

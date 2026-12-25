@@ -258,6 +258,10 @@ direction, 2026-12-06):
 - **Its owner adds files from the hub's page** (2026-12-25, node 1.7; hub
   plan H55): into folders its owner marked on the node (`uploads`), only
   kinds the world uses, by `receiveFile` with `into`, answered once kept.
+- **A node says what each file is** (2026-12-25, node 1.8; hub plan H55):
+  `about` on a listed file, its title, maker, licence, triangles, movements
+  and tags, worked out on the node (`about.ts`). The hub cleans it
+  (`node_about.ts`) and shows it to the node's owner alone.
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

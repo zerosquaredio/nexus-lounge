@@ -126,6 +126,9 @@ CREATE TABLE IF NOT EXISTS node_file (
     size       INTEGER NOT NULL,
     type       TEXT NOT NULL,
     for_dids   TEXT NOT NULL,
+    --  what the node says it is (node_about.ts), JSON; a hub from before it
+    --  leaves it be, so the schema's number stays
+    about      TEXT,
     PRIMARY KEY (node, path)
 );
 CREATE INDEX IF NOT EXISTS node_file_by_hash ON node_file (sha256);
@@ -841,6 +844,10 @@ export class Registry {
             this.db.exec('ALTER TABLE tunnel_proxy ADD COLUMN route TEXT');
         }
         this.db.exec(Schema);
+        const listed = this.db.prepare('PRAGMA table_info(node_file)').all() as { name: string }[];
+        if (!listed.some(c => 'about' === c.name)) {
+            this.db.exec('ALTER TABLE node_file ADD COLUMN about TEXT');
+        }
         //  columns added to an existing table (schema 11)
         const columns = this.db.prepare('PRAGMA table_info(bbs)').all() as { name: string }[];
         if (!columns.some(c => 'state_reason' === c.name)) {

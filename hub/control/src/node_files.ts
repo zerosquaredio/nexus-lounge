@@ -5,6 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
+import { fileAbout, type FileAbout } from './node_about.ts';
 import type { NodeLines } from './node_lines.ts';
 import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash, randomBytes } from 'node:crypto';
@@ -76,6 +77,8 @@ export interface NodeFile {
     cached: boolean;
     //  why it can't be opened, if it can't
     problem: string | null;
+    //  what its node says it is, if it says (1.8)
+    about?: FileAbout | null;
 }
 
 //  A model on a node, for a gallery: where it is, whose, and its picture's
@@ -233,7 +236,7 @@ export class NodeFiles {
             const takes = (parsed as { uploads?: unknown }).uploads;
             this.uploads.set(node.name, Array.isArray(takes) ? takes.filter((f): f is string => 'string' === typeof f && /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(f)).slice(0, 20) : []);
             const max = this.deps.config.nodes.maxListed;
-            const rows: { path: string; sha256: string; size: number; type: string; for: string[] }[] = [];
+            const rows: { path: string; sha256: string; size: number; type: string; for: string[]; about: FileAbout | null }[] = [];
             const seen = new Set<string>();
             let elsewhere = 0;
             for (const raw of files.slice(0, max)) {
@@ -278,16 +281,16 @@ export class NodeFiles {
                     elsewhere++;
                     continue;
                 }
-                rows.push({ path, sha256: f.sha256, size: f.size as number, type, for: forDids.slice(0, 101) });
+                rows.push({ path, sha256: f.sha256, size: f.size as number, type, for: forDids.slice(0, 101), about: fileAbout(f.about) });
             }
             this.db.exec('BEGIN');
             try {
                 this.db.prepare('DELETE FROM node_file WHERE node = ?').run(node.name);
                 const add = this.db.prepare(
-                    'INSERT INTO node_file (node, path, sha256, size, type, for_dids) VALUES (?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO node_file (node, path, sha256, size, type, for_dids, about) VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
                 for (const r of rows) {
-                    add.run(node.name, r.path, r.sha256, r.size, r.type, JSON.stringify(r.for));
+                    add.run(node.name, r.path, r.sha256, r.size, r.type, JSON.stringify(r.for), r.about ? JSON.stringify(r.about) : null);
                 }
                 //  what it no longer lists leaves the cache
                 this.db
@@ -534,12 +537,12 @@ export class NodeFiles {
         return (
             this.db
                 .prepare(
-                    `SELECT f.node, f.path, f.sha256, f.size, f.type,
+                    `SELECT f.node, f.path, f.sha256, f.size, f.type, f.about,
                             EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) AS cached,
                             (SELECT problem FROM node_refused r WHERE r.node = f.node AND r.sha256 = f.sha256) AS problem
                      FROM node_file f WHERE f.node = ? ORDER BY f.path`
                 )
-                .all(node) as unknown as (Omit<NodeFile, 'form' | 'cached'> & { cached: number })[]
+                .all(node) as unknown as (Omit<NodeFile, 'form' | 'cached' | 'about'> & { cached: number; about: string | null })[]
         ).map(f => {
             const form = Forms[f.type] ?? null;
             const max = form ? limits[form.form] : 0;
@@ -548,6 +551,7 @@ export class NodeFiles {
                 ...f,
                 form: form?.form ?? null,
                 cached: !!f.cached,
+                about: f.about ? (JSON.parse(f.about) as FileAbout) : null,
                 problem: f.problem ?? tooBig ?? (form ? null : "a kind of file the hub can't open yet"),
             };
         });

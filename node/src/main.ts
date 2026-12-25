@@ -10,6 +10,7 @@ import { ConfigError, type NodeConfig } from './config.ts';
 import { ConfigFile, takeUp } from './config_file.ts';
 import { Browsers } from './browsers.ts';
 import { Dropbox, SyncEveryMs } from './dropbox.ts';
+import { Abouts } from './about.ts';
 import { Files } from './files.ts';
 import { openTokenStore } from './secrets.ts';
 import { createNodeServer, listedFiles, nodeHandler, NodeProtocol } from './server.ts';
@@ -48,11 +49,14 @@ await new Promise<void>(resolve => {
 });
 
 const files = new Files(config.folders);
+//  what each is, for the hub's page (about.ts)
+const abouts = new Abouts(join(config.dataDir, 'about.json'), log);
 //  (its sites first: a station of its own tracks is read after each look)
 const sites = new Sites(config.sites, { log });
 let said = '';
 const look = async () => {
     await files.scan();
+    await abouts.learn(files);
     for (const p of sites.playlists()) {
         const problems: string[] = [];
         const tracks = await readPlaylist(p.tracks, config.folders, files, problems);
@@ -141,11 +145,11 @@ const inbox = new Inbox(config, { log });
 //  its list's changes, told to the hub as they come (watchFiles, 1.6):
 //  the folders after each look, and its sites' pictures and Dropbox's
 //  files every two seconds, by the whole list's fingerprint
-changes = new ListChanges(() => listedFiles(config, files, sites, dropbox));
+changes = new ListChanges(() => listedFiles(config, files, sites, dropbox, abouts));
 changes.check();
 setInterval(() => changes!.check(), 2000).unref();
 //  reached by its own line to the hub, or by a tunnel agent on a port here
-const answers = [config, files, log, sites, dropbox, screens, inbox, changes, looked] as const;
+const answers = [config, files, log, sites, dropbox, screens, inbox, changes, looked, abouts] as const;
 let line: HubLine | null = null;
 let server: ReturnType<typeof createNodeServer> | null = null;
 if (config.direct) {

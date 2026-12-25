@@ -134,6 +134,25 @@ describe("resource nodes' files on the hub", () => {
 
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+    it('keeps what a node says each file is, cleaned, and only what is usable', async () => {
+        add('art/a.png', png(1), 'image/png');
+        add('art/b.png', png(2), 'image/png');
+        add('art/c.png', png(3), 'image/png');
+        const said = fake.listed as unknown as Record<string, unknown>[];
+        said[0]!.about = { title: ' A\u202e cat\n', by: 'x'.repeat(500), licence: 7, triangles: -1, clips: 2, tags: ['Sci Fi!', 'sci-fi', '', 4, ...Array.from({ length: 50 }, (_, i) => `t${i}`)], evil: 1 };
+        said[1]!.about = 'words';
+        const files = hub();
+        await files.refresh();
+        const [a, b, c] = files.files('anasnode');
+        assert.equal(a!.about!.title, 'A cat');
+        assert.equal(a!.about!.by!.length, 120);
+        assert.deepEqual(Object.keys(a!.about!), ['title', 'by', 'clips', 'tags']);
+        assert.deepEqual(a!.about!.tags.slice(0, 2), ['sci-fi', 't0']);
+        assert.equal(a!.about!.tags.length, 20);
+        assert.equal(b!.about, null);
+        assert.equal(c!.about, null);
+    });
+
     it('reads a node\'s list again when it says it changed, never sooner than ListGapMs after its last reading, once for a burst', async () => {
         add('art/a.png', png(1), 'image/png');
         const files = hub();

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { NodeFile, NodeForm } from '../src/node_files.ts';
-import { inFolder, nodeFilesView, PerPage } from '../src/node_page.ts';
+import { findFiles, inFolder, nodeFilesView, PerPage } from '../src/node_page.ts';
 
 let n = 0;
 const file = (path: string, form: NodeForm | null = 'image', problem: string | null = null, size = 1024): NodeFile => ({
@@ -67,6 +67,27 @@ describe('the files on a node, as folders', () => {
         for (const page of ['999', '-3', 'x']) {
             assert.match(view(many, `in=art&page=${page}`), /Page [12] of 2/);
         }
+    });
+
+    it('finds files by words and by tag, wherever they are, and says what each is', () => {
+        const about = (path: string, a: object) => ({ ...file(path, 'model'), about: { tags: [], ...a } });
+        const some = [
+            about('objects/doors/a.glb', { title: 'Blast <b>door', by: 'Eve', licence: 'CC-BY', triangles: 5312, clips: 1, tags: ['door', 'sci-fi'] }),
+            about('rooms/b.glb', { tags: ['room', 'sci-fi'] }), file('art/cat.png'), { ...file('@sites/door.png'), about: { tags: ['door'] } },
+        ];
+        assert.deepEqual(findFiles(some, { find: 'EVE blast' }).map(f => f.path), ['objects/doors/a.glb']);
+        assert.deepEqual(findFiles(some, { tag: 'sci-fi' }).length, 2);
+        assert.deepEqual(findFiles(some, { tag: 'sci-fi', find: 'room' }).map(f => f.path), ['rooms/b.glb']);
+        const html = view(some, 'find=eve');
+        assert.match(html, /1 file with “eve”/);
+        assert.match(html, /Blast &lt;b&gt;door · by Eve · CC-BY · 5,312 triangles · 1 movement</);
+        assert.match(html, /in <a href="\/node\?in=objects%2Fdoors#files">objects\/doors<\/a>/);
+        assert.match(view(some), /<a href="\/node\?tag=sci-fi#files">sci-fi<\/a> <span class="dim">2</);
+        assert.match(view(some, 'tag=Sci+Fi'), /2 files tagged <strong>sci-fi/);
+        assert.match(view(some, 'find=nowhere'), /Nothing found/);
+        assert.doesNotMatch(view(some, 'find="><script>x&tag=<script>'), /<script/);
+        const many = Array.from({ length: PerPage + 1 }, (_, i) => about(`art/${i}.glb`, { tags: ['neon'] }));
+        assert.match(view(many, 'tag=neon'), /href="\/node\?tag=neon&amp;page=2#files">Next/);
     });
 
     it('is nothing when the node lists nothing', () => {

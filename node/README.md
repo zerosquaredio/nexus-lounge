@@ -366,6 +366,20 @@ on and doesn't store the upload.
 If you think someone else has used your account, turn it off for the folder
 on the settings page: that takes effect at once.
 
+## Tags and credits
+
+Your node works out what each file is, however it got into your folders, and
+tells the hub with the list, so **Your node** can show it and find it:
+
+- **A model's** title, maker, licence, triangles and movements, read from the
+  file. A `CREDITS.md` beside it comes first: a table with the headings
+  `File`, `Work`, `Maker` and `Licence`.
+- **Tags** suggested from the names of its folders, its own name and title,
+  and its kind. To tag a file, put it in a folder with that name.
+
+What it read is kept in `node-data/about.json`, so each file is read once.
+Your files aren't changed.
+
 ## What it serves, and what it leaves out
 
 - Every file in your folders and the folders inside them (up to 16 deep,

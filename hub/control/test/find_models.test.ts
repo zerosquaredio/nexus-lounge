@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { findModels, licenceName, shortList, suits, type Found } from '../looks/tools/find_models.ts';
+import { findModels, shortList, suits, type Found } from '../looks/tools/find_models.ts';
+import { licenceName } from '../../../node/src/credits.ts';
 
 //  a .glb of one part with |n| triangles, its header only
 function glb(n: number): Buffer {

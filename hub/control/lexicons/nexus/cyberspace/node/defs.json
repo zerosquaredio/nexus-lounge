@@ -41,6 +41,11 @@
           },
           "description": "Whom it is for: its owner, and whom its rules let read its folder (1.3): people by DID, or \"anyone\" signed in to the hub (resource_node.md §4).",
           "maxLength": 101
+        },
+        "about": {
+          "type": "ref",
+          "ref": "#about",
+          "description": "What it is, as the node worked out (1.8)."
         }
       }
     },
@@ -349,6 +354,52 @@
         "seconds": {
           "type": "unknown",
           "description": "How long it plays, in seconds."
+        }
+      }
+    },
+    "about": {
+      "type": "object",
+      "description": "What a file is (1.8): read from the file itself and a CREDITS.md beside it, its tags suggested from those, its name and its folders.",
+      "required": [
+        "tags"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxGraphemes": 120,
+          "maxLength": 1200,
+          "description": "Its title, as its maker gave it."
+        },
+        "by": {
+          "type": "string",
+          "maxGraphemes": 120,
+          "maxLength": 1200,
+          "description": "Who made it."
+        },
+        "licence": {
+          "type": "string",
+          "maxGraphemes": 40,
+          "maxLength": 400,
+          "description": "Its licence's short name: \"CC-BY\", \"CC0\"."
+        },
+        "triangles": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A model's triangles."
+        },
+        "clips": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many movements are in it."
+        },
+        "tags": {
+          "type": "array",
+          "maxLength": 20,
+          "items": {
+            "type": "string",
+            "maxGraphemes": 40,
+            "maxLength": 400
+          }
         }
       }
     }

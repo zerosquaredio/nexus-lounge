@@ -1,0 +1,43 @@
+//  What a node says each of its files is (node 1.8; the node's about.ts):
+//  a title, maker and licence, a model's triangles and movements, and tags.
+//  A node's words, so checked and cleaned before they're kept, and shown to
+//  its owner as words alone.
+
+export interface FileAbout {
+    title?: string;
+    by?: string;
+    licence?: string;
+    triangles?: number;
+    clips?: number;
+    tags: string[];
+}
+
+export const MaxFileTags = 20;
+
+const clean = (v: unknown, max: number): string =>
+    'string' === typeof v ? Array.from(v.slice(0, max * 8).replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()).slice(0, max).join('') : '';
+const whole = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
+
+//  A tag as it's kept and asked for: lowercase, with hyphens
+export const fileTag = (v: unknown): string =>
+    clean(v, 40)
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '');
+
+//  |raw| as far as it's usable; null when it says nothing
+export function fileAbout(raw: unknown): FileAbout | null {
+    if (!raw || 'object' !== typeof raw) {
+        return null;
+    }
+    const r = raw as Record<string, unknown>;
+    const said = Object.entries({
+        title: clean(r.title, 120),
+        by: clean(r.by, 120),
+        licence: clean(r.licence, 40),
+        triangles: whole(r.triangles),
+        clips: whole(r.clips),
+    }).filter(([, v]) => v);
+    const tags = Array.isArray(r.tags) ? [...new Set(r.tags.slice(0, 100).map(fileTag).filter(Boolean))].slice(0, MaxFileTags) : [];
+    return said.length || tags.length ? { ...Object.fromEntries(said), tags } : null;
+}

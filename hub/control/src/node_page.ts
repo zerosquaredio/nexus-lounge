@@ -1,11 +1,12 @@
 //  "Your node" (/node, hub plan H55): what a node is, how to run one, and
 //  the files on one's own, as folders. HTML: the folder shown is in the
-//  address (?in=art/sketches), so a list of thousands is sent a page at a
+//  address (?in=art/sketches; ?find= and ?tag= look through all of them), so a list of thousands is sent a page at a
 //  time. Its one script puts files in the folder shown (node_upload.ts),
 //  where the node takes them.
 
 import { sizeText } from './board_files.ts';
 import { esc } from './html.ts';
+import { fileTag } from './node_about.ts';
 import type { NodeFile } from './node_files.ts';
 import { NodeUploadPath, NodeUploadScriptPath } from './node_upload.ts';
 
@@ -41,7 +42,10 @@ export const NodePageStyle = `
 #node-add-list { overflow-wrap: anywhere; }
 section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } section.panel > :last-child { margin-bottom: 0; }
 .node-files td { overflow-wrap: anywhere; }
+.node-files td:nth-child(2) { overflow-wrap: normal; }
 .node-files .n { white-space: nowrap; text-align: right; }
+.node-files small, .node-tags { font-size: var(--t-sm); } .node-tags > * { display: inline-block; margin-right: var(--s2); }
+.node-find { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .node-find input { flex: 0 1 18rem; min-width: 0; } .node-find > * { margin: 0; }
 .node-files .kind { display: inline-block; width: 1.6em; }
 `;
 
@@ -182,10 +186,13 @@ function addFiles(folder: string, { folders, maxMB, connected }: Adds): string {
 }
 
 const folderTitle = (name: string) => ('@dropbox' === name ? 'Dropbox' : name);
-const link = (folder: string, page = 1) => {
+const link = (folder: string, page = 1, looking: Looking = {}) => {
     const q = new URLSearchParams();
     if (folder) {
         q.set('in', folder);
+    }
+    for (const [k, v] of Object.entries(looking)) {
+        q.set(k, v);
     }
     if (page > 1) {
         q.set('page', String(page));
@@ -194,17 +201,69 @@ const link = (folder: string, page = 1) => {
 };
 const count = (n: number) => `${n.toLocaleString('en')} file${1 === n ? '' : 's'}`;
 
-//  The files on a node, a folder at a time
+//  What's being looked for, over every folder
+type Looking = { find?: string; tag?: string };
+//  how many of the commonest tags are offered
+const TagsShown = 24;
+
+//  Those of |files| with every word of |find| in their name, folders, title,
+//  maker or tags, and the tag |tag|
+export function findFiles(files: readonly NodeFile[], { find = '', tag = '' }: Looking): NodeFile[] {
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+    return files.filter(f => {
+        if (f.path.startsWith('@sites/') || (tag && !f.about?.tags.includes(tag))) {
+            return false;
+        }
+        const said = [f.path, f.about?.title, f.about?.by, f.about?.licence, ...(f.about?.tags ?? [])].join('\n').toLowerCase();
+        return words.every(w => said.includes(w));
+    });
+}
+
+const tagLinks = (tags: readonly string[]) => tags.map(t => `<a href="${esc(link('', 1, { tag: t }))}">${esc(t)}</a>`).join(' ');
+
+//  The search box, and the tags most of the files have
+function finder(files: readonly NodeFile[], { find = '' }: Looking): string {
+    const uses = new Map<string, number>();
+    for (const t of files.flatMap(f => f.about?.tags ?? [])) {
+        uses.set(t, (uses.get(t) ?? 0) + 1);
+    }
+    const common = [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en')).slice(0, TagsShown);
+    return `<form class="node-find" role="search" action="${NodePagePath}#files"><label for="node-find">Find a file</label> <input id="node-find" type="search" name="find" maxlength="100" value="${esc(find)}"><button>Find</button></form>
+${common.length ? `<p class="node-tags">Tags: ${common.map(([t, n]) => `<span><a href="${esc(link('', 1, { tag: t }))}">${esc(t)}</a> <span class="dim">${n}</span></span>`).join(' ')}</p>` : ''}`;
+}
+
+//  What a file is, under its name
+function described(f: NodeFile): string {
+    const a = f.about;
+    if (!a) {
+        return '';
+    }
+    const facts = [
+        a.title && esc(a.title),
+        a.by && `by ${esc(a.by)}`,
+        a.licence && esc(a.licence),
+        a.triangles && `${a.triangles.toLocaleString('en')} triangles`,
+        a.clips && `${a.clips} movement${1 === a.clips ? '' : 's'}`,
+    ].filter(Boolean);
+    return `${facts.length ? `<br><small class="dim">${facts.join(' · ')}</small>` : ''}${a.tags.length ? `<br><span class="node-tags">${tagLinks(a.tags)}</span>` : ''}`;
+}
+
+//  The files on a node, a folder at a time, or those looked for
 //  (|adds|: which folders its owner may add to from here, the largest file
 //  in MB, and whether the node is there to take them)
 export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams, adds: Adds = { folders: [], maxMB: 0, connected: false }): string {
-    const asked = (query.get('in') ?? '').slice(0, 2000);
+    const find = (query.get('find') ?? '').trim().slice(0, 100);
+    const tag = fileTag(query.get('tag'));
+    const looking: Looking = { ...(find ? { find } : {}), ...(tag ? { tag } : {}) };
+    const found = find || tag ? findFiles(files, looking) : null;
+    const asked = found ? '' : (query.get('in') ?? '').slice(0, 2000);
     const shown = inFolder(files, asked, adds.folders);
     const folder = shown ? asked : '';
-    const { folders, files: here } = shown ?? inFolder(files, '', adds.folders)!;
-    if (!folder && !folders.length && !here.length) {
+    const top = shown ?? inFolder(files, '', adds.folders)!;
+    if (!folder && !top.folders.length && !top.files.length) {
         return '';
     }
+    const { folders, files: here } = found ? { folders: [], files: found } : top;
     const pages = Math.max(1, Math.ceil(here.length / PerPage));
     const page = Math.min(pages, Math.max(1, Math.floor(Number(query.get('page'))) || 1));
     const parts = folder ? folder.split('/') : [];
@@ -220,22 +279,29 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
                 `<tr><td><span class="kind" aria-hidden="true">📁</span><a href="${esc(link(folder ? `${folder}/${f.name}` : f.name))}">${esc(folderTitle(f.name))}</a></td><td>${count(f.files)}</td><td class="n">${sizeText(f.size)}</td></tr>`
         ),
         ...here.slice((page - 1) * PerPage, page * PerPage).map(f => {
-            const name = esc(f.path.split('/').pop()!);
+            const at = f.path.lastIndexOf('/');
+            const name = esc(f.path.slice(at + 1));
+            const where = found && at > 0 ? `<br><small>in <a href="${esc(link(f.path.slice(0, at)))}">${esc(f.path.slice(0, at).replace(/^@dropbox/, 'Dropbox'))}</a></small>` : '';
             const [sign, kind] = Kinds[f.form ?? ''] ?? ['·', 'file'];
             //  a voice or a track isn't a page of its own
             const opens = f.form && !f.problem && 'voice' !== f.form && 'audio' !== f.form;
             const open = 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`;
-            return `<tr><td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
+            return `<tr><td><span class="kind" aria-hidden="true">${sign}</span>${opens ? `<a href="${open}">${name}</a>` : name}${where}${described(f)}</td><td>${kind}${f.problem ? `<br><span class="dim">Can’t be opened: ${esc(f.problem)}</span>` : ''}</td><td class="n">${sizeText(f.size)}</td></tr>`;
         }),
     ].join('\n');
     const turn =
         pages > 1
-            ? `<p>${page > 1 ? `<a href="${esc(link(folder, page - 1))}">Previous</a> · ` : ''}Page ${page} of ${pages}${page < pages ? ` · <a href="${esc(link(folder, page + 1))}">Next</a>` : ''}</p>`
+            ? `<p>${page > 1 ? `<a href="${esc(link(folder, page - 1, looking))}">Previous</a> · ` : ''}Page ${page} of ${pages}${page < pages ? ` · <a href="${esc(link(folder, page + 1, looking))}">Next</a>` : ''}</p>`
             : '';
     return `${shown ? '' : '<p class="warn">That folder isn’t on your node now.</p>'}
-<nav aria-label="Folder">${way}</nav>
-<table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">What it is</th><th scope="col" class="n">Size</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="3" class="dim">Nothing in it yet.</td></tr>'}</tbody></table>
+${finder(files, looking)}
+${
+    found
+        ? `<p role="status">${count(found.length)}${tag ? ` tagged <strong>${esc(tag)}</strong>` : ''}${find ? ` with “${esc(find)}”` : ''}. <a href="${link('')}">All folders</a></p>`
+        : `<nav aria-label="Folder">${way}</nav>`
+}
+<table class="node-files"><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col" class="n">Size</th></tr></thead>
+<tbody>${rows || `<tr><td colspan="3" class="dim">${found ? 'Nothing found.' : 'Nothing in it yet.'}</td></tr>`}</tbody></table>
 ${turn}
-${addFiles(folder, adds)}`;
+${found ? '' : addFiles(folder, adds)}`;
 }
