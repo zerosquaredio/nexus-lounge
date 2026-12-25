@@ -8,7 +8,7 @@ import { test } from 'node:test';
 // @ts-expect-error: three.js as the viewer has it, plain JavaScript
 import { AnimationMixer, Quaternion, Vector3 } from '../vendor/three/build/three.module.js';
 // @ts-expect-error: a viewer script, plain JavaScript
-import { normalizedClips, normalizedTurn, parseGlb } from '../web/model_load.js';
+import { anotherOf, avatarClips, freeModel, isShared, normalizedClips, normalizedTurn, parseGlb } from '../web/model_load.js';
 import { buildGlb, editGlb, turn } from './glb.ts';
 
 test('normalizedTurn is three-vrm\'s rig turned back: raw = parent⁻¹ · normalized · parent · rest', () => {
@@ -119,4 +119,54 @@ test("an avatar's own clip unconverted is undone by three-vrm's rig (why it's co
     const clipped = arm.quaternion.clone();
     vrm.update(0);
     assert.ok(Math.abs(Math.abs(arm.quaternion.dot(clipped)) - 1) > 1e-3);
+});
+
+test("another of an avatar for one more to wear: its own bones and materials, the first's shapes, which outlive it", async () => {
+    const read = await parseGlb(bytes());
+    const [a, b] = await Promise.all([anotherOf(read), anotherOf(read)]);
+    const body = (g: { scene: any }) => {
+        let found: any = null;
+        g.scene.traverse((o: any) => (found ||= o.isSkinnedMesh ? o : null));
+        return found;
+    };
+    const [r, x, y] = [read, a, b].map(body);
+    assert.ok(a.userData.vrm && a.userData.vrm !== b.userData.vrm && a.userData.vrm !== read.userData.vrm);
+    assert.equal(x.geometry, r.geometry);
+    assert.equal(y.geometry, r.geometry);
+    assert.ok(isShared(r.geometry));
+    assert.notEqual(x.material, y.material);
+    assert.notEqual(x.skeleton.bones[0], y.skeleton.bones[0]);
+    assert.deepEqual(x.skeleton.boneInverses[3].elements, r.skeleton.boneInverses[3].elements);
+    //  one moved, the other left as it stands; its clips play on it
+    const hips = (g: any) => g.userData.vrm.humanoid.getRawBoneNode('hips');
+    const mixer = new AnimationMixer(a.scene);
+    mixer.clipAction(normalizedClips(a.userData.vrm, a.animations)[0]).play();
+    mixer.update(1);
+    a.userData.vrm.update(0);
+    assert.ok(hips(a).quaternion.angleTo(hips(b).quaternion) > 0.1);
+    //  let go of, its shapes stay for the rest; and go with the read
+    let freed = 0;
+    r.geometry.addEventListener('dispose', () => freed++);
+    freeModel(a.scene, true);
+    assert.equal(freed, 0);
+    freeModel(read.scene);
+    assert.equal(freed, 1);
+});
+
+test("the hub's clips are made once for all who wear an avatar", async () => {
+    const read = await parseGlb(bytes());
+    const [a, b] = [await anotherOf(read), await anotherOf(read)];
+    let asked = 0;
+    const none = async () => {
+        asked++;
+        return { ok: false, status: 404 };
+    };
+    const kept: { shared?: unknown } = {};
+    await avatarClips(a.userData.vrm, a.animations, none, kept);
+    const made = kept.shared;
+    assert.ok(made && asked > 0);
+    const before = asked;
+    await avatarClips(b.userData.vrm, b.animations, none, kept);
+    assert.equal(kept.shared, made);
+    assert.equal(asked, before);
 });

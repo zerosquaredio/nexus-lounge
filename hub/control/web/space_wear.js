@@ -6,7 +6,7 @@ import { AnimationMixer, Box3, LoopOnce, Vector3, WebGLRenderTarget } from '../v
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { firstDetail, heldBytes, KeepSpare, lightFirst, seenSize, tooSlow, toLetGo, WorthSeeing } from './detail_guess.js';
 import { applyOptions, readOptions } from './look_options.js';
-import { avatarClips, fetchGlb, freeModel, plainGlass, restingPose, sharedArmFit } from './model_load.js';
+import { anotherOf, avatarClips, fetchGlb, freeModel, plainGlass, restingPose, sharedArmFit } from './model_load.js';
 import { WakeNear, Waker } from './model_wake.js';
 import { DetailNames, fit, flipFrame, isLook, LookHeights, lookUrl, triangles } from './space_common.js';
 import { fitFrame, openingOf } from './space_gates.js';
@@ -406,13 +406,13 @@ export class Wearing {
             return null;
         }
         //  a VRM avatar (H43): one of its own for each who wears it, as
-        //  its spring bones and expressions are the copy's own (read
-        //  again: the browser has the file); not shared
+        //  its spring bones and expressions are the copy's own, its
+        //  pictures and shapes the read one's (anotherOf)
         let gltf = read;
         let vrm = null;
         if (read.userData && read.userData.vrm) {
             try {
-                gltf = (await fetchGlb(url)).gltf;
+                gltf = await anotherOf(read);
             } catch {
                 return null;
             }
@@ -420,7 +420,7 @@ export class Wearing {
             plainGlass(gltf.scene, 'high' !== this.v.detail);
             await this.warm(gltf.scene);
             if (this.v.stopped || group.userData.gone) {
-                freeModel(gltf.scene);
+                freeModel(gltf.scene, true);
                 return null;
             }
         }
@@ -544,12 +544,17 @@ export class Wearing {
         //  of its own sits as the hub's do)
         if (vrm && !this.v.still && !frozen) {
             const own = clips.length;
-            const made = await avatarClips(vrm, clips);
+            const kept = (read.userData.hubKept ||= {});
+            const made = await avatarClips(vrm, clips, undefined, kept);
             clips = made.clips;
             //  its arms fitted to its shape (each frame, in tick), on the
             //  hub's clips: turned out from the clips' as far as it
             //  needs, its hands on its thighs as it sits
-            vrm.hubArms = sharedArmFit(vrm, made.shared, clips);
+            //  (fitted to its shape once, for all who wear it)
+            if (undefined === kept.arms) {
+                kept.arms = sharedArmFit(vrm, made.shared, clips);
+            }
+            vrm.hubArms = kept.arms;
             if (!own) {
                 restingPose(vrm);
             }
@@ -657,7 +662,7 @@ export class Wearing {
     //  |group|'s model |old| taken off, and what moved, lit or opened as it
     takeOff(group, old) {
         group.remove(old);
-        //  an avatar's parts are its own, not shared
+        //  an avatar's materials and bones are its own
         if (old.userData.vrm) {
             if (group.userData.vrm === old.userData.vrm) {
                 delete group.userData.vrm;

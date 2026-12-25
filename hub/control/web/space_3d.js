@@ -26,7 +26,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { Meter } from './detail_guess.js';
-import { fitArms, freeMaterial, freeModel, useRenderer } from './model_load.js';
+import { fitArms, freeMaterial, freeModel, isShared, useRenderer } from './model_load.js';
 import { StageColours } from './model_stage.js';
 import { outlineOf } from './room_shape.js';
 import { Benching } from './space_bench.js';
@@ -2163,7 +2163,8 @@ class View3D {
             if (o.userData.mixer) {
                 this.mixers.delete(o.userData.mixer);
             }
-            //  an avatar's parts are its own: all their pictures go with it
+            //  an avatar's materials are its own, and go with it (its
+            //  pictures and shapes are the read one's, kept for others)
             //  (what it wears is a look like any other)
             if (o.userData.vrm) {
                 this.vrms.delete(o.userData.vrm);
@@ -2184,11 +2185,13 @@ class View3D {
                 }
                 return;
             }
-            o.geometry?.dispose?.();
+            if (!isShared(o.geometry)) {
+                o.geometry?.dispose?.();
+            }
             //  (an avatar's part drawn with an outline has two materials)
             for (const m of o.material ? [o.material].flat() : []) {
                 if (own.has(o)) {
-                    freeMaterial(m);
+                    freeMaterial(m, true);
                     continue;
                 }
                 //  pictures are kept for the next time someone is drawn

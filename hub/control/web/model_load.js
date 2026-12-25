@@ -44,10 +44,16 @@ function useImageElements(parser) {
     return { name: 'HUB_image_elements' };
 }
 
-//  (an avatar's own kind of material keeps its pictures in its uniforms)
-export function freeMaterial(material) {
+//  What one read of an avatar shares with each made from it (anotherOf):
+//  its pictures and shapes, given back with the read, not with a wearer
+const sharedParts = new WeakSet();
+export const isShared = part => sharedParts.has(part);
+
+//  (an avatar's own kind of material keeps its pictures in its uniforms;
+//  |keepShared|: those it shares with others of its avatar left)
+export function freeMaterial(material, keepShared = false) {
     for (const value of [...Object.values(material), ...Object.values(material.uniforms || {}).map(u => u && u.value)]) {
-        if (value && value.isTexture) {
+        if (value && value.isTexture && !(keepShared && sharedParts.has(value))) {
             const image = value.image;
             value.dispose();
             if (image && typeof image.close === 'function') {
@@ -102,9 +108,9 @@ export function plainGlass(root, plain) {
 }
 
 //  hands back everything a loaded model holds on the graphics card
-export function freeModel(root) {
+export function freeModel(root, keepShared = false) {
     root.traverse(object => {
-        if (object.geometry) {
+        if (object.geometry && !(keepShared && sharedParts.has(object.geometry))) {
             object.geometry.dispose();
         }
         if (object.skeleton) {
@@ -113,7 +119,7 @@ export function freeModel(root) {
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         for (const material of materials) {
             if (material) {
-                freeMaterial(material);
+                freeMaterial(material, keepShared);
             }
         }
     });
@@ -121,7 +127,8 @@ export function freeModel(root) {
 
 //  A model's bytes read into three.js's form ({ scene, animations }), or an
 //  error if it names anything outside itself
-export async function parseGlb(data) {
+//  (|share|: how its parts are those of one read before; anotherOf alone)
+export async function parseGlb(data, share = null) {
     const named = addressesNamed(modelJson(data));
     if (named.length > 0) {
         throw new Error(`the model names an address outside its own file (${named.join(', ')})`);
@@ -145,6 +152,9 @@ export async function parseGlb(data) {
     if (ktx2) {
         loader.setKTX2Loader(ktx2);
     }
+    if (share) {
+        loader.register(share);
+    }
     const gltf = await loader.parseAsync(data, '');
     if (outside) {
         if (gltf.scene) {
@@ -155,6 +165,53 @@ export async function parseGlb(data) {
     //  a VRM 0.x faces the other way from 1.0 and from glTF's front
     if (gltf.userData && gltf.userData.vrm) {
         VRMUtils.rotateVRM0(gltf.userData.vrm);
+        described.set(gltf, descriptionOf(data));
+    }
+    return gltf;
+}
+
+//  Another of the avatar read as |read| (parseGlb's), for one more to wear
+//  (2026-12-25): a skeleton, materials, spring bones and expressions of
+//  its own, but |read|'s pictures and shapes, so nothing is fetched,
+//  unpacked or given to the graphics card again. Those stay |read|'s
+//  (isShared): not to be given back while anyone wears one
+const described = new WeakMap();
+//  (the .glb |data| with its description alone, none of its bytes)
+function descriptionOf(data) {
+    const end = 20 + new DataView(data).getUint32(12, true);
+    const alone = data.slice(0, end);
+    new DataView(alone).setUint32(8, end, true);
+    return alone;
+}
+const FromRead = ['buffer', 'bufferView', 'accessor', 'texture'];
+export async function anotherOf(read) {
+    const first = read.parser;
+    //  an outlined toon part has two groups, which reading adds each time
+    const groups = new Map();
+    for (const kept of Object.values(first.primitiveCache)) {
+        const geometry = await kept.promise;
+        sharedParts.add(geometry);
+        if (!geometry.userData.readGroups) {
+            geometry.userData.readGroups = geometry.groups.map(g => ({ ...g }));
+        }
+        groups.set(geometry, geometry.userData.readGroups);
+    }
+    const gltf = await parseGlb(described.get(read), parser => {
+        parser.primitiveCache = first.primitiveCache;
+        const own = parser.getDependency.bind(parser);
+        parser.getDependency = (type, index) =>
+            FromRead.includes(type)
+                ? first.getDependency(type, index).then(part => {
+                      if (part && part.isTexture) {
+                          sharedParts.add(part);
+                      }
+                      return part;
+                  })
+                : own(type, index);
+        return { name: 'HUB_shared_parts' };
+    });
+    for (const [geometry, was] of groups) {
+        geometry.groups = was.map(g => ({ ...g }));
     }
     return gltf;
 }
@@ -194,13 +251,7 @@ export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThi
         );
     }
     const read = await sharedRead;
-    //  what the clips turn the eyes with, made here rather than by the
-    //  library, which warns as it makes one
-    if (vrm.lookAt && !vrm.scene.getObjectByName('VRMLookAtQuaternionProxy')) {
-        const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt);
-        proxy.name = 'VRMLookAtQuaternionProxy';
-        vrm.scene.add(proxy);
-    }
+    eyesFor(vrm);
     const clips = [];
     for (const { name, animation } of read) {
         if (animation) {
@@ -210,6 +261,16 @@ export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThi
         }
     }
     return clips;
+}
+
+//  What the clips turn the eyes with, made here rather than by the
+//  library, which warns as it makes one
+function eyesFor(vrm) {
+    if (vrm.lookAt && !vrm.scene.getObjectByName('VRMLookAtQuaternionProxy')) {
+        const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt);
+        proxy.name = 'VRMLookAtQuaternionProxy';
+        vrm.scene.add(proxy);
+    }
 }
 
 //  A turn of a raw bone, |raw|, as the normalized bone's that three-vrm
@@ -289,12 +350,15 @@ export function normalizedClips(vrm, clips) {
 //  ones for each name it hasn't (an avatar with a walk of its own and no
 //  sit sits as the hub's do). |shared| is those of the hub's taken, which
 //  the arms are fitted to (armFit) as they play.
-export async function avatarClips(vrm, own, fetcher) {
+//  |kept|, an object kept with the read avatar: the shared ones, made for
+//  its bones, are the same for each made from it, so made once
+export async function avatarClips(vrm, own, fetcher, kept = {}) {
     const mine = normalizedClips(vrm, own || []);
     const names = new Set(mine.map(c => c.name));
     let shared = [];
     try {
-        shared = (await sharedClips(vrm, fetcher)).filter(c => !names.has(c.name));
+        shared = (await (kept.shared ||= sharedClips(vrm, fetcher))).filter(c => !names.has(c.name));
+        eyesFor(vrm);
     } catch {
         shared = [];
     }
