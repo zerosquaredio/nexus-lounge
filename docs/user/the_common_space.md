@@ -71,7 +71,8 @@ The **Menu** holds the rest:
   **V** again to leave.
 - In 3D, the view's own buttons: first person, nearer and farther, the
   room's sound, the background, Detail, Wires.
-- On the 2D map, **Wires** and **Debug** (in text, `/wires` and `/debug`). Wires draws the room's
+- On the 2D map, **Wires** (in text, `/wires`). **Debug** is a button of
+  its own, beside **Views** (in text, `/debug`). Wires draws the room's
   connections on the map, as the 3D view does: a line from each thing a
   node drives to the room's node interface (a pale dot on a wall), in its
   node's colour, and a gold line from each player's chair to its game.
@@ -539,7 +540,9 @@ each thing's box, its id and a thrown thing's path shown. Things built in
 a place don't wear their names in 3D: point at one to see its name, or
 click (tap) it for its panel, with its name and what it is; in build
 mode every thing shows its name, and at Debug those within 6 m do.
-People's, boards' and doors' names always show. Your choice is
+People's, boards' and doors' names always show. The
+**Debug** button beside **Views** turns that look on, and pressed again
+goes back to the detail you had. Your choice is
 kept in this browser. Until you choose, the view starts at Medium (at
 Low on a device that says it has little memory) and draws less on its
 own if frames are slow, saying so; where that has happened twice in a
