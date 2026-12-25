@@ -66,23 +66,36 @@ import('/web/own_walk.js').then(function (m) {
     ownWalk = new m.OwnWalk(function (s, when) { return hubPosAt(s, state.entities.get(s.place) || {}, when); });
     if (state) { ownWalk.heard(standing(), hubNow()); }
 }).catch(function () { /* the hub's word alone, as it comes */ });
+var slideOf = null;
+import('/web/own_walk.js').then(function (m) { slideOf = m.slideOf; }).catch(function () { /* one stops at a wall */ });
 var partitions = null;
 import('/web/partition.js').then(function (m) { partitions = m; }).catch(function () { /* the hub stops one at them */ });
 //  a step sent: |dir|, or null for a stop; its name, for the hub to
 //  give back with its answer
-function stepped(dir, run) {
-    var id = stepName + ':' + (++stepCount), mine = standing(), zone = mine && state.entities.get(mine.place);
-    var ph = zone && zone.physics;
-    if (!ownWalk || !partitions || !ph || !ph.walkSpeed || !zone.layout) { return id; }
-    var blocks = [];
+//  What walking in |zone| goes by, as the hub's (own_walk.js headingOf): its
+//  bounds, and what's solid in it; null while that isn't known
+function walkRoom(zone) {
+    var ph = zone.physics;
+    if (!partitions || !ph || !ph.walkSpeed || !zone.layout) { return null; }
+    var blocks = partitions.solidBlocks(zone.solids);
     state.entities.forEach(function (e) {
-        if ('built' === e.type && 'partition' === e.kind && e.zone === zone.id && !e.heldBy) {
-            blocks = blocks.concat(partitions.blocksOf({ at: e.at, facing: e.facing || 0, size: e.size || KindSizes.partition, openings: e.openings || [] }));
+        if ('built' === e.type && ('partition' === e.kind || e.solid) && e.zone === zone.id) {
+            blocks = blocks.concat(partitions.thingBlocks(e, KindSizes[e.kind] || KindSizes.decoration));
         }
     });
-    ownWalk.sent(id, hubNow(), dir, !!run, {
-        size: zone.layout.size, mode: ph.mode, fly: mayFly(), height: ph.height || 10, blocks: blocks, walkSpeed: ph.walkSpeed, maxSpeed: ph.maxSpeed
-    });
+    return { size: zone.layout.size, mode: ph.mode, fly: mayFly(), height: ph.height || 10, blocks: blocks, walkSpeed: ph.walkSpeed, maxSpeed: ph.maxSpeed };
+}
+//  The way to go for |dir|: along a wall one stands against, not into it
+function alongWall(dir) {
+    var mine = standing(), zone = mine && state.entities.get(mine.place), room = slideOf && ownWalk && zone && walkRoom(zone);
+    var at = room && ownWalk.at(hubNow());
+    return at ? slideOf(at, dir, room) : dir;
+}
+function stepped(dir, run) {
+    var id = stepName + ':' + (++stepCount), mine = standing(), zone = mine && state.entities.get(mine.place);
+    var room = zone && ownWalk && walkRoom(zone);
+    if (!room) { return id; }
+    ownWalk.sent(id, hubNow(), dir, !!run, room);
     walkOn();
     return id;
 }

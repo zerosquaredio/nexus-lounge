@@ -39,6 +39,20 @@ export function passable(o: Opening): boolean;
 export function piecesOf(t: PartitionLike): Piece[];
 export function axesOf(t: PartitionLike): { along: { x: number; z: number }; front: { x: number; z: number } };
 export function blocksOf(t: PartitionLike, margin?: number): Block[];
+//  A thing's solid part, in its own frame (x to its right, z ahead)
+export interface SolidPart {
+    at: { x: number; z: number };
+    size: { x: number; z: number };
+}
+//  A place's: a rectangle on its floor, corner to corner, |height| metres
+//  high (as high as the place where it doesn't say)
+export interface PlaceSolid {
+    from: [number, number];
+    to: [number, number];
+    height?: number;
+}
+export function thingBlocks(t: PartitionLike & { kind?: string; solid?: true | SolidPart[]; heldBy?: unknown }, size?: { x: number; y: number; z: number }, margin?: number): Block[];
+export function solidBlocks(solids: PlaceSolid[] | undefined, margin?: number): Block[];
 export function within(b: Block, p: { x: number; z: number }): boolean;
 export function blockHit(blocks: Block[], p: { x: number; z: number }, v: { x: number; z: number }): number;
 export function openingWords(t: PartitionLike): string;

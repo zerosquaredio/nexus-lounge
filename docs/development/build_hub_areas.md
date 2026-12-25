@@ -304,9 +304,23 @@ or a gate frame's shape, the level surfaces under 0.75 m wide enough to stand on
 (`web/ground.js`, 1 to 14 ms a model, once). People are drawn on top of them and
 a click there walks; a held or right click is still the thing's. The hub's word
 of where people are stays flat. Things' hidden built-in shapes no longer catch
-clicks. Later, with the hub knowing of it: things in the way stop one (walls,
-the dragon gate's posts); higher floors and stairs; steps too narrow to count
-now (the ruined house's); people seen through a gate stand on it too; clicks
+clicks. Later, with the hub knowing of it: higher floors and stairs; steps too
+narrow to count now (the ruined house's); people seen through a gate stand on it too; clicks
 past small plants.
+
+**Solid walls and the alleys** (on the test hub 2026-12-25, the owner's: the two
+dumpster alleys couldn't be walked into). A place lists its own `solids` (the
+buildings, dumpsters, poles, the dragon gate's posts); a built thing is `solid`,
+as a whole or in parts, which `looks/tools/solid_parts.ts` measures from its
+model at body height. The hub stops people there, the page slides them along a
+wall, the camera stays out of the tall ones and the map draws the place's. The
+Long Street's place is now 30 m wide: its road, both alleys and the front of the
+arcade. Space protocol 1.46.
+
+- To do: the Old Street's things made solid (the water tower's legs, the trailer,
+  the houses' walls).
+- Later: a way found round a wall on a click (one goes straight and stops);
+  thrown things stopped by solids; something to find in the alleys (a hidden
+  door, a seller, stairs down to the Cellar).
 
 - Later: the next street; moving signs; people and sounds; rain.

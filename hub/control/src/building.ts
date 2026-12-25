@@ -22,7 +22,7 @@ import { type Feature, featuresOf, type Kind, Kinds, plainName, whereWords, with
 import { inside, type Layout, layoutOf, point, type Point } from './space.ts';
 import { cap, type Input, isReply, replier, said, stableKey, type T, unquote } from './building_text.ts';
 import { lowOf } from '../web/room_shape.js';
-import { type Block, blocksOf, type Opening, openingWords } from '../web/partition.js';
+import { type Block, type Opening, openingWords, type SolidPart, thingBlocks } from '../web/partition.js';
 import { DefaultHeight, DefaultPhysics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
@@ -232,7 +232,7 @@ export class Building {
         this.loose = new LooseThings(deps.store.db);
         this.resets = new ResetTimes(deps.store.db);
         //  its partitions stop walking (web/partition.js)
-        deps.world.blocksIn = place => this.blocksIn(place);
+        deps.world.builtBlocks = place => this.blocksIn(place);
         deps.world.madeIn = place =>
             this.store
                 .instances(place)
@@ -460,6 +460,7 @@ export class Building {
             seats?: Anchor[];
             holds?: Anchor[];
             openings?: Opening[];
+            solid?: true | SolidPart[];
         };
         return {
             id: `built:${i.id}`,
@@ -478,6 +479,7 @@ export class Building {
             ...(d.seats?.length ? { seats: d.seats } : {}),
             ...(d.holds?.length ? { holds: d.holds } : {}),
             ...('partition' === kind && d.openings?.length ? { openings: d.openings } : {}),
+            ...('partition' !== kind && d.solid ? { solid: d.solid } : {}),
             ...(kit ? { kit: kit.name } : {}),
             ...(kit && 'string' === typeof i.data.sized ? { sized: i.data.sized } : {}),
             ...((i.data.carry as Carry | undefined) && 'none' !== (i.data.carry as Carry).by ? { carry: i.data.carry as Carry } : {}),
@@ -1160,20 +1162,23 @@ export class Building {
         return r('build.undone', { place: place.title });
     }
 
-    //  The solid stretches of a place's partitions, which stop walking
-    //  (World.blocksIn): each partition as it stands, its doorways open
+    //  What's built in a place that stops walking (World.blocksIn): each
+    //  partition as it stands, its doorways open, and each solid thing
     blocksIn(placeId: string): Block[] {
         return this.sp
             .instances(placeId)
             .filter(isBuilt)
             .map(i => this.kits.resolve(i))
-            .filter(i => 'partition' === i.data.kind && !i.data.heldBy)
+            .filter(i => 'partition' === i.data.kind || i.data.solid)
             .flatMap(i =>
-                blocksOf({
+                thingBlocks({
+                    kind: String(i.data.kind),
                     at: i.data.at as Point,
                     facing: Number(i.data.facing ?? 0),
-                    size: (i.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes.partition!,
+                    size: (i.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(i.data.kind)] ?? KindSizes.decoration!,
                     openings: (i.data.openings as Opening[] | undefined) ?? [],
+                    solid: i.data.solid as true | SolidPart[] | undefined,
+                    heldBy: i.data.heldBy,
                 }),
             );
     }

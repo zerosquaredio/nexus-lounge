@@ -110,6 +110,8 @@ const Done = new Set([
     'build.library.names',
     'build.library.variants',
     'build.facts.shape',
+    'build.facts.solid.on',
+    'build.facts.solid.off',
     'build.facts.wakes.near',
     'build.facts.wakes.room',
     'build.exit.renamed',

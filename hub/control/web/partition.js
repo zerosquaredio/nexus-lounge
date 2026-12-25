@@ -121,16 +121,58 @@ export function within(b, p) {
     return Math.abs(q.s) <= b.half && Math.abs(q.n) <= b.thick;
 }
 
+//  What stops walking of a thing said to be solid: a block for each of its
+//  solid parts ({ at: { x, z }, size: { x, z } } in its own frame: x to its
+//  right, z ahead), or one for its whole size box (|t.solid| true); a
+//  partition's as it stands; none of what isn't solid, or is held
+export function thingBlocks(t, size, margin = Margin) {
+    if (t.heldBy) return [];
+    if ('partition' === t.kind) return blocksOf({ ...t, size: t.size || size }, margin);
+    if (!t.solid) return [];
+    const { along, front } = axesOf(t);
+    const at = t.at || { x: 0, z: 0 };
+    const box = t.size || size || { x: 1, z: 1 };
+    return (Array.isArray(t.solid) ? t.solid : [{ at: { x: 0, z: 0 }, size: { x: box.x, z: box.z } }]).map(p => ({
+        c: { x: at.x + along.x * p.at.x + front.x * p.at.z, z: at.z + along.z * p.at.x + front.z * p.at.z },
+        along,
+        front,
+        half: p.size.x / 2 + margin,
+        thick: p.size.z / 2 + margin,
+    }));
+}
+
+//  The same of a place's own solid parts (its buildings), each a rectangle
+//  on its floor from one corner to the other: { from: [x, z], to: [x, z] }
+export function solidBlocks(solids, margin = Margin) {
+    return (solids || []).map(({ from: [x0, z0], to: [x1, z1] }) => ({
+        c: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
+        along: { x: 1, z: 0 },
+        front: { x: 0, z: -1 },
+        half: Math.abs(x1 - x0) / 2 + margin,
+        thick: Math.abs(z1 - z0) / 2 + margin,
+    }));
+}
+
+//  Standing no further into a block than this (metres) is standing against
+//  it: where one stopped, rounded to the centimetre
+const Against = 0.03;
+
 //  How far along |v| from |p| (p + v t, t >= 0) one first meets one of
 //  |blocks|: Infinity if never. A block one is already within doesn't stop
-//  one (so one can walk out of it)
+//  one (so one can walk out of it); one against its face can't walk into it
 export function blockHit(blocks, p, v) {
     let best = Infinity;
     for (const b of blocks) {
-        if (within(b, p)) continue;
         const q = local(b, p);
         const vs = v.x * b.along.x + v.z * b.along.z;
         const vn = v.x * b.front.x + v.z * b.front.z;
+        if (within(b, p)) {
+            const ds = b.half - Math.abs(q.s);
+            const dn = b.thick - Math.abs(q.n);
+            const into = ds < dn ? vs * q.s : vn * q.n;
+            if (Math.min(ds, dn) <= Against && into < -1e-9) best = 0;
+            continue;
+        }
         let lo = 0;
         let hi = Infinity;
         for (const [pos, vel, half] of [

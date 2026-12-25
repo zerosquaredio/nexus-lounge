@@ -355,6 +355,11 @@ only while someone is in the room. In build mode, choose
 **Wakes, if its model does** under **Look** in its panel, or type
 `/wakes THING room` (`/wakes THING near` puts it back).
 
+Some things are solid: you stop at them, and walk round. Walking into a wall
+at a slant takes you along it. People walk through what isn't said to be
+solid. In build mode, choose **Solid** under **Look** in a thing's panel, or
+type `/solid THING on` (`/solid THING off` for one to walk through).
+
 ### On the map
 
 On the 2D map, people and things whose look has a picture for the map

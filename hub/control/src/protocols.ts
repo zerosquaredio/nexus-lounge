@@ -145,7 +145,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  given back on the presence that answers it; a place's walkSpeed
         //  and maxSpeed in its physics, so a view can draw its own steps at
         //  once (H53)
-        version: '1.45',
+        //  1.46: what can't be walked into: a zone's solids (its buildings),
+        //  a built thing's solid (its size box, or parts: facts' solid)
+        version: '1.46',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

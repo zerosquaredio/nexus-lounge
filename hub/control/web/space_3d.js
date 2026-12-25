@@ -28,6 +28,7 @@ import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomE
 import { Meter } from './detail_guess.js';
 import { fitArms, freeMaterial, freeModel, isShared, useRenderer } from './model_load.js';
 import { StageColours } from './model_stage.js';
+import { blockHit, solidBlocks } from './partition.js';
 import { outlineOf } from './room_shape.js';
 import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
@@ -88,6 +89,13 @@ const furthest = (near, far, fits) => {
 const FarAhead = 8;
 
 const EyeHeight = 1.6;
+
+//  the camera kept this far out of a place's own buildings (closer than one
+//  walks to them), and no nearer one than this for them
+const CameraClear = 0.2;
+const NearestBehind = 0.6;
+//  a solid part of a place lower than this is looked over
+const LookOver = 3;
 
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
@@ -1896,6 +1904,21 @@ class View3D {
         r.y += by * Math.min(1, dt * FaceSpeed);
     }
 
+    //  How far along |v| from |me| is clear of |zone|'s own buildings
+    clearFor(zone, me, v) {
+        if (!zone.solids) {
+            return Infinity;
+        }
+        if (this.solidsOf !== zone.solids) {
+            this.solidsOf = zone.solids;
+            this.tall = solidBlocks(
+                zone.solids.filter(s => undefined === s.height || s.height >= LookOver),
+                CameraClear,
+            );
+        }
+        return blockHit(this.tall, me, v);
+    }
+
     placeCamera(zone, me, dt) {
         if (!this.build.on && this.overBoard && this.chessPlay.overBoardCamera(me)) {
             return;
@@ -1938,6 +1961,7 @@ class View3D {
                     a = Math.max(0, a - 0.25);
                 }
                 a = furthest(a, Math.min(this.ahead || 0, a + 0.25), n => o.contains({ x: me.x + forward.x * level * n, z: me.z + forward.z * level * n }, 0.3));
+                a = Math.min(a, this.clearFor(zone, me, { x: forward.x * level, z: forward.z * level }));
                 const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(pitch) * a, me.z + forward.z * level * a);
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
                 eye.y = Math.min(top, Math.max((this.low || 0) + 0.2, eye.y));
@@ -1956,6 +1980,8 @@ class View3D {
                     d -= 0.25;
                 }
                 d = furthest(d, Math.min(this.behind, d + 0.25), n => o.contains({ x: me.x - forward.x * n * back, z: me.z - forward.z * n * back }, 0.4));
+                //  and out of the place's own buildings
+                d = Math.min(d, Math.max(NearestBehind, this.clearFor(zone, me, { x: -forward.x * back, z: -forward.z * back })));
                 //  one standing right by a wall: turning along it, the room
                 //  behind them comes and goes all at once: the camera eases
                 //  there

@@ -22,7 +22,7 @@
 
 import type { HubConfig } from './config.ts';
 import { type CompassWall, CompassWalls, isSphere, lowOf, outlineOf, Shapes } from '../web/room_shape.js';
-import { blockHit, type Block } from '../web/partition.js';
+import { blockHit, type Block, type PlaceSolid, solidBlocks, within } from '../web/partition.js';
 import { headingOf } from '../web/own_walk.js';
 import { houseRulesOf, MaxHouseRules } from './house_rules.ts';
 import { HubError } from './errors.ts';
@@ -216,6 +216,9 @@ export interface Place {
     //  its own model from the library (build_hub_areas.md §8), drawn at its
     //  middle in place of its floor and walls: a street, a furnished room
     scene?: SurfacePick;
+    //  what of it can't be walked into, besides its walls and what's built
+    //  in it (its own model's buildings): rectangles on its floor
+    solids?: PlaceSolid[];
     //  the colour behind it in the 3D view, #rrggbb, where its builders
     //  chose one (a white room's white, above its walls): the viewer's own
     //  background where it doesn't say
@@ -571,6 +574,8 @@ const bad = (why: string) => new HubError('config', `space.places: ${why}`);
 //  many a place may have
 export const FeatureNameRe = /^[a-z0-9](?:[a-z0-9 '-]{0,38}[a-z0-9])?$/;
 export const MaxFeatures = 40;
+//  how many solid parts of its own a place has at most
+export const MaxSolids = 100;
 
 //  Who owns or builds in one of the hub's places: sets of people, as
 //  settings name them, but never a Bluesky list, since a person's list
@@ -739,6 +744,23 @@ export function placesOf(config: HubConfig): Place[] {
         }
         if (undefined !== p.dynamic && true !== p.dynamic) {
             throw bad(`${id}'s dynamic is true, or left out`);
+        }
+        const solids: PlaceSolid[] = [];
+        if (undefined !== p.solids) {
+            const wrong = () => bad(`${id}'s solids are { "from": [x, z], "to": [x, z], "height": metres }, up to ${MaxSolids}, each inside the place, its height left out for one as high as the place`);
+            if (!Array.isArray(p.solids) || p.solids.length > MaxSolids) {
+                throw wrong();
+            }
+            for (const one of p.solids as unknown[]) {
+                const s = (one && 'object' === typeof one ? one : {}) as Record<string, unknown>;
+                const from = pairOf(s.from);
+                const to = pairOf(s.to);
+                const out = (xz: [number, number]) => Math.abs(xz[0]) > size.x / 2 + 0.01 || Math.abs(xz[1]) > size.z / 2 + 0.01;
+                if (!from || !to || out(from) || out(to) || (undefined !== s.height && !('number' === typeof s.height && s.height > 0 && s.height <= MaxHeight))) {
+                    throw wrong();
+                }
+                solids.push({ from, to, ...(undefined !== s.height ? { height: s.height as number } : {}) });
+            }
         }
         let start: Start | undefined;
         if (undefined !== p.start) {
@@ -917,6 +939,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(floor ? { floor } : {}),
             ...(walls ? { walls } : {}),
             ...(scene ? { scene } : {}),
+            ...(solids.length ? { solids } : {}),
             ...(undefined !== p.sky ? { sky: p.sky as string } : {}),
             ...(false === p.grid ? { grid: false as const } : {}),
             ...(false === p.tint ? { tint: false as const } : {}),
@@ -1074,7 +1097,11 @@ export class World {
     ownExits: (did: string, place: string) => OwnExit[] = () => [];
     //  what stops walking within a place besides its walls: its partitions'
     //  solid stretches (web/partition.js), from the place's built things
-    blocksIn: (place: string) => Block[] = () => [];
+    builtBlocks: (place: string) => Block[] = () => [];
+    //  those, and the place's own (its model's buildings)
+    blocksIn(placeId: string): Block[] {
+        return [...solidBlocks(this.byId.get(placeId)?.solids), ...this.builtBlocks(placeId)];
+    }
     private placeListeners: (() => void)[] = [];
 
     constructor(config: HubConfig, now: () => number = Date.now) {
@@ -1178,6 +1205,7 @@ export class World {
     private startSpot(placeId: string, start: Start, self: string): Point {
         const size = this.byId.get(placeId)!.size;
         const taken = [...this.where].filter(([did, s]) => s.place === placeId && `person:${did}` !== self).map(([, s]) => this.whereNow(s));
+        const blocks = this.blocksIn(placeId);
         const rad = (start.facing * Math.PI) / 180;
         const [ahead, right] = [{ x: Math.sin(rad), z: -Math.cos(rad) }, { x: Math.cos(rad), z: Math.sin(rad) }];
         for (let row = 0; row < 4; row++) {
@@ -1185,7 +1213,7 @@ export class World {
                 const across = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.1;
                 const p = point(start.at.x + right.x * across - ahead.x * row, start.at.z + right.z * across - ahead.z * row);
                 const q = inside(size, p);
-                if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && taken.every(t => Math.hypot(t.x - p.x, t.z - p.z) >= 0.9)) {
+                if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && !blocks.some(b => within(b, p)) && taken.every(t => Math.hypot(t.x - p.x, t.z - p.z) >= 0.9)) {
                     return q;
                 }
             }
@@ -1201,7 +1229,10 @@ export class World {
         if (start) {
             return { place: placeId, near: null, since: this.stamp(), at: this.startSpot(placeId, start, self), from: null, speed, facing: start.facing };
         }
-        const at = this.spotFor(placeId, near, self, from);
+        const spot = this.spotFor(placeId, near, self, from);
+        //  up to something or someone: no further than what's in the way (a
+        //  door, a board: gone to all the same, wherever one stood)
+        const at = near && !/^(exit|gate|portal|leaf):/.test(near) ? this.unblocked(placeId, from, spot) : spot;
         const facing = this.facingFor(placeId, at, from, near, was);
         return {
             place: placeId,

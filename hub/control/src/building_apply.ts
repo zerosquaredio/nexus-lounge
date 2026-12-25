@@ -357,7 +357,7 @@ export class BuildingApply {
                 const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -416,6 +416,28 @@ export class BuildingApply {
                         data.openings = list;
                     } else {
                         delete data.openings;
+                    }
+                }
+                //  what of it stops walking, each part kept within its box
+                if (undefined !== op.solid) {
+                    if ('partition' === thing.data.kind) {
+                        return r('build.facts.solid.partition', { thing: the(thing) });
+                    }
+                    const held = (at: number, size: number, whole: number): [number, number] => {
+                        const [a, b] = [at - size / 2, at + size / 2].map(n => Math.max(-whole / 2, Math.min(whole / 2, n))) as [number, number];
+                        return [cm((a + b) / 2), cm(b - a)];
+                    };
+                    const parts = Array.isArray(op.solid)
+                        ? op.solid.flatMap(p => {
+                              const [x, wide] = held(p.at.x, p.size.x, box.x);
+                              const [z, deep] = held(p.at.z, p.size.z, box.z);
+                              return wide > 0 && deep > 0 ? [{ at: { x, z }, size: { x: wide, z: deep } }] : [];
+                          })
+                        : op.solid;
+                    if (true === parts || (Array.isArray(parts) && parts.length)) {
+                        data.solid = parts;
+                    } else {
+                        delete data.solid;
                     }
                 }
                 //  who may carry it, and where it may go (step 10a)
@@ -628,7 +650,7 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -673,6 +695,9 @@ export class BuildingApply {
                         bounce: Number(after.data.bounce ?? 1 - (place.physics?.bounce ?? 0.3)),
                         drag: Number(after.data.drag ?? place.physics?.damping ?? 0.8),
                     });
+                }
+                if (1 === given.length && undefined !== op.solid) {
+                    return r(after.data.solid ? 'build.facts.solid.on' : 'build.facts.solid.off', { thing: the(after) });
                 }
                 if (1 === given.length && wakes) {
                     return r(`build.facts.wakes.${wakesOf(after.data)}`, { thing: the(after) });

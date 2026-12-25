@@ -194,6 +194,7 @@ ${WorldCss}
 .map .built rect { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
 .map .built.rough rect { stroke-dasharray: 3 2; }
 .map .built polygon.footprint { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 4 3; }
+.map rect.solid { fill: var(--fg); fill-opacity: .18; stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .map .built polygon.partition { fill: var(--fg); fill-opacity: .55; stroke: var(--fg); stroke-width: 1; }
 .map .built polygon.partition.window { fill-opacity: .15; stroke-dasharray: 3 2; }
 .map .built.glow rect { stroke: var(--warn); stroke-width: 3; filter: drop-shadow(0 0 4px var(--warn)); }

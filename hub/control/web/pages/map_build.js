@@ -1121,6 +1121,9 @@ function fillPanel() {
     fillVariants();
     //  when it wakes, where its model does (wake, awake and sleep clips)
     var wakesSel = choice('Wakes, if its model does', t.wakes || 'near', [['near', 'as someone comes near'], ['room', 'while anyone is in the room']]);
+    //  whether it stops walking: its whole box, or parts of it as given
+    //  (kept as they are while this stays on)
+    var solidSel = choice('Solid', t.solid ? 'on' : 'off', [['off', 'people walk through it'], ['on', 'people can\'t walk through it']]);
     //  a game on its top (H49): a board's chessboard, drawn at the
     //  thing's size (on a table, real; on a floor pad, giant) and played
     //  by those standing by it
@@ -1202,7 +1205,7 @@ function fillPanel() {
     };
     var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
     section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
+    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)
@@ -1264,6 +1267,7 @@ function fillPanel() {
             var allSame = (t.seats || []).every(function (a) { var w = a.turning || [-45, 45]; return w[0] === -tn[0] && w[1] === tn[1]; });
             if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
         }
+        if ('partition' !== t.kind && solidSel.value !== (t.solid ? 'on' : 'off')) { edit({ op: 'facts', thing: id, solid: 'on' === solidSel.value }); }
         if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
         //  a partition's openings as their rows now say
         if (openRows.length) {

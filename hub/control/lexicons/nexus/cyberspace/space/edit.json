@@ -390,6 +390,10 @@
           "knownValues": ["rain", "node", "none"],
           "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, the screen a node offers in its room (node), or none (1.19)."
         },
+        "solid": {
+          "type": "unknown",
+          "description": "For facts: what of the thing stops people walking (1.46): true, its whole size box; false, none of it; or a list of up to 24 parts of it, each {at: {x, z}, size: {x, z}} in metres in its own frame (x to its right, z ahead). Not for a partition, which is solid but for its doorways."
+        },
         "wakes": {
           "type": "string",
           "maxLength": 8,

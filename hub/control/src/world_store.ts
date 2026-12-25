@@ -78,6 +78,8 @@ export interface KitData {
     holds?: { at: { x: number; y: number; z: number }; facing?: number }[];
     //  a partition's doorways and windows (web/partition.js)
     openings?: { at: number; width: number; height: number; sill?: number }[];
+    //  what of it stops walking: its whole size box, or parts of it
+    solid?: true | { at: { x: number; z: number }; size: { x: number; z: number } }[];
     //  who may carry it and where it may go (build_building.md §10)
     carry?: { by: string; leaves: string | string[] };
     //  its own physics (§10.9): kilograms, the share of its speed kept at

@@ -2,7 +2,7 @@
 //  §8.7): the commands and ops there are, what each may carry, checked field by
 //  field (checkOp), and what a view is shown of what is built.
 
-import { MaxOpenings, type Opening } from '../web/partition.js';
+import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { Part } from './model_files.ts';
 import type { Piece } from './physics.ts';
 import type { Kind } from './placement.ts';
@@ -41,6 +41,7 @@ export const Commands = [
     'flight',
     'model',
     'shape',
+    'solid',
     'wakes',
     'heights',
     'satellites',
@@ -236,6 +237,9 @@ export interface EditOp {
     //  for facts: a partition's openings, doorways and windows (in its own
     //  frame: at, metres along it from its middle; web/partition.js)
     openings?: Opening[];
+    //  for facts: whether it stops walking: true, all its size box; its
+    //  solid parts (in its own frame: x to its right, z ahead); false, none
+    solid?: boolean | SolidPart[];
     //  step 5c: for make, a kit (by name or id, k3) and one of its named
     //  sizes; for kit, the kit's name (name), and a named size (sized) to
     //  set (size) or take away (remove); for rules, what typing may do
@@ -553,6 +557,8 @@ export function colourName(hex: string): string {
 //  sizes kept between these (metres), and so many seats and holds
 export const MinThing = 0.02;
 export const MaxAnchors = 8;
+//  how many solid parts one thing has at most
+export const MaxSolidParts = 24;
 //  kits (step 5c): so many each builder makes, on the hub, and named sizes
 //  a kit has
 export const MaxKitsEach = 50;
@@ -742,6 +748,31 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op.openings = list;
     }
+    if (undefined !== m.solid) {
+        const v = m.solid;
+        if ('boolean' === typeof v) {
+            op.solid = v;
+        } else {
+            const pair = (o: unknown): { x: number; z: number } | null => {
+                const p = o as Record<string, unknown> | null;
+                return p && 'object' === typeof p && num(p.x, 1000) && num(p.z, 1000) ? { x: p.x as number, z: p.z as number } : null;
+            };
+            if (!Array.isArray(v) || v.length > MaxSolidParts) {
+                return 'solid';
+            }
+            const list: SolidPart[] = [];
+            for (const one of v as unknown[]) {
+                const o = one as Record<string, unknown> | null;
+                const at = o && 'object' === typeof o ? pair(o.at) : null;
+                const size = o && 'object' === typeof o ? pair(o.size) : null;
+                if (!at || !size || size.x <= 0 || size.z <= 0) {
+                    return 'solid';
+                }
+                list.push({ at, size });
+            }
+            op.solid = list;
+        }
+    }
     if (undefined !== m.sets) {
         if (!Array.isArray(m.sets) || m.sets.length > 50 || m.sets.some(s => 'string' !== typeof s || !s || s.length > 300)) {
             return 'sets';
@@ -817,6 +848,8 @@ export interface BuiltEntity {
     holds?: Anchor[];
     //  a partition's doorways and windows (web/partition.js)
     openings?: Opening[];
+    //  what of it stops walking: all its size box, or these parts of it
+    solid?: true | SolidPart[];
     //  the kit it follows, by name, and its named size (step 5c)
     kit?: string;
     sized?: string;

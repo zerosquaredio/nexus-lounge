@@ -194,6 +194,11 @@ function drawAll() {
             if (throwAim) { throwTo(e); return; }
             walkTo(e);
         });
+        //  what of the place can't be walked into: its own buildings
+        var solidShapes = (zone.solids || []).map(function (b) {
+            var p = project(zone, { x: Math.min(b.from[0], b.to[0]), z: Math.min(b.from[1], b.to[1]) });
+            return el('rect', { class: 'solid', x: p.x, y: p.y, width: Math.abs(b.to[0] - b.from[0]) * k, height: Math.abs(b.to[1] - b.from[1]) * k });
+        });
         //  aiming a throw (10b): it goes where one clicks, or as near
         function throwTo(e) {
             var m = svg.getScreenCTM();
@@ -214,6 +219,7 @@ function drawAll() {
             send('walk', { x: Math.round((q.x - W / 2) / k * 10) / 10, z: Math.round((q.y - H / 2) / k * 10) / 10 });
         }
         svg.appendChild(floor);
+        solidShapes.forEach(function (x) { svg.appendChild(x); });
         if (building.on) {
             var fx = W / 2 + l.size.x * k / 2, fy = H / 2 + l.size.z * k / 2;
             svg.appendChild(el('rect', { class: 'size-preview', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2, width: l.size.x * k, height: l.size.z * k }));

@@ -307,6 +307,14 @@
           "type": "unknown",
           "description": "Where people come in who come by no door or gate, where its builders set it (1.42): at, a point {x, y, z} in metres from the place's middle, and facing, degrees clockwise from north; near its middle where left out."
         },
+        "solids": {
+          "type": "array",
+          "maxLength": 100,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "What of the place stops people walking besides its walls and what's built there: its own model's buildings (1.46), each {from: [x, z], to: [x, z], height}: a rectangle on its floor, corner to corner in metres from its middle; height left out for one as high as the place."
+        },
         "dynamic": {
           "type": "boolean",
           "description": "True: boards with no spot of their own stand here, scattered, till an admin fixes each somewhere (1.42)."
@@ -1274,6 +1282,10 @@
           "maxLength": 16,
           "knownValues": ["rain", "node"],
           "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19)."
+        },
+        "solid": {
+          "type": "unknown",
+          "description": "What of it stops people walking (1.46): true, its whole size box; or a list of its solid parts, each {at: {x, z}, size: {x, z}} in metres in its own frame (x to its right, z ahead). Left out, it is walked through. A view draws its viewer's own steps as stopped by it too."
         },
         "wakes": {
           "type": "string",

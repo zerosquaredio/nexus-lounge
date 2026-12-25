@@ -205,6 +205,12 @@ export class BuildingParse {
                 const found = this.b.thingAndRest(did, place.id, rest);
                 return found && unquote(found.rest).trim() ? { op: 'facts', thing: found.thing.id, satellites: unquote(found.rest) } : r('build.usage.satellites', { groups: Object.keys(SatelliteWords).join(', ') });
             }
+            case 'solid': {
+                //  /solid THING on|off: whether it stops walking
+                const found = this.b.thingAndRest(did, place.id, rest);
+                const said = found ? unquote(found.rest).trim().toLowerCase() : '';
+                return found && ('on' === said || 'off' === said) ? { op: 'facts', thing: found.thing.id, solid: 'on' === said } : r('build.usage.solid');
+            }
             case 'wakes': {
                 //  /wakes THING near|room: when a thing that wakes wakes
                 const found = this.b.thingAndRest(did, place.id, rest);

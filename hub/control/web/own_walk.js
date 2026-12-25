@@ -57,6 +57,41 @@ export function headingOf(from, dir, run, room) {
     return Number.isFinite(t) && t >= 0.01 ? { u, speed, t } : null;
 }
 
+//  The way to go when |dir| from |from| is straight into something one
+//  stands against: along it, the nearest way to |dir| that's open, slower the
+//  further round it is; |dir| itself where it's open, or nothing near is
+//  (walking straight at a wall one stands still)
+const SlideSteps = 13;
+const SlideLeast = 0.15;
+export function slideOf(from, dir, room) {
+    const across = Math.hypot(dir.x, dir.z);
+    const open = d => {
+        const h = headingOf(from, d, false, room);
+        return !!h && h.t >= SlideLeast;
+    };
+    if (across < 0.1 || (room.fly && Math.abs(dir.y) > 0.1) || open(dir)) {
+        return dir;
+    }
+    const step = (2 * Math.PI) / HeadSteps;
+    const way = Math.round(Math.atan2(dir.z, dir.x) / step);
+    for (let k = 1; k <= SlideSteps; k++) {
+        const found = [way + k, way - k]
+            .map(w => {
+                const size = across * Math.cos(k * step);
+                return { x: Math.cos(w * step) * size, y: 0, z: Math.sin(w * step) * size };
+            })
+            .filter(open);
+        if (1 === found.length) {
+            return found[0];
+        }
+        //  open both ways alike: a corner met head on; neither
+        if (found.length) {
+            return dir;
+        }
+    }
+    return dir;
+}
+
 export class OwnWalk {
     //  |posAt|(standing, when): where the hub's word of someone puts them at
     //  a time (ms, the hub's clock): { x, y, z, moving }

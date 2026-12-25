@@ -685,6 +685,13 @@ place may say how things move there, how high it is, and its gates:
   (the floor's lines, the walls' edges, a sphere's lines of latitude and
   longitude); left out, it's drawn. Builders set it with `/grid off` and
   `/grid on`, or **Grid** in **Floor & walls**.
+- `solids` (since 2026-12-25): what of the place can't be walked into
+  besides its walls and what's built in it, for a place whose own model has
+  buildings: up to 100 rectangles on its floor, each
+  `{ "from": [x, z], "to": [x, z], "height": 1.3 }`, two opposite corners in
+  metres from its middle. Its height is left out for one as high as the
+  place; one under 3 m is looked over by the 3D view's camera. Nobody comes
+  nearer one than 0.3 m, so a way between two is best 1.2 m wide or more.
 - `tint` (since 2026-12-22): `false` leaves the walls' faint see-through
   panes clear in 3D (in a sphere they're all round one, so they tint the
   whole view); left out, they're tinted. `/tint off|on`, or **Wall tint**

@@ -95,7 +95,7 @@ export class BuildingKits {
     kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'openings', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'globe', 'heights', 'satellites'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'openings', 'solid', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'globe', 'heights', 'satellites'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -262,6 +262,7 @@ export class BuildingKits {
             ...((d.seats as Anchor[] | undefined)?.length ? { seats: d.seats as Anchor[] } : {}),
             ...((d.holds as Anchor[] | undefined)?.length ? { holds: d.holds as Anchor[] } : {}),
             ...((d.openings as Opening[] | undefined)?.length ? { openings: d.openings as Opening[] } : {}),
+            ...(d.solid ? { solid: d.solid as KitData['solid'] } : {}),
             ...((d.carry as Carry | undefined) && 'none' !== (d.carry as Carry).by ? { carry: d.carry as Carry } : {}),
             ...('number' === typeof d.weight ? { weight: d.weight } : {}),
             ...('number' === typeof d.bounce ? { bounce: d.bounce } : {}),
