@@ -435,7 +435,8 @@ moved into the alleys, clear of the shops' doors.
   The bedroom, 294,000 triangles alone, was thinned to 73,000; the whole is 117,000.
   APARTMENTS on the street has a lobby now, the lift at its end. For it the hub
   learned to read photos 4096 a side at full colour, and leaves large dark
-  pictures as photos in its Low and Medium copies (compressed, they blotch). Later: the hallway's two shut doors could lead somewhere;
+  pictures as photos in its Low and Medium copies (compressed, they blotch);
+  and its JPEG decoder takes under half the memory it did (vendor/jpeg-js). Later: the hallway's two shut doors could lead somewhere;
   the window seat and the bed can't be sat on. The ready-made apartment model stays on the node.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing

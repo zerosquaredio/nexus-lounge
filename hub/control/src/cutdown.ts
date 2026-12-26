@@ -100,6 +100,9 @@ function basisModule(): Promise<BasisModule> {
     return basis;
 }
 
+//  jpeg-js's decoder, changed to take less memory (vendor/jpeg-js)
+const decodeJpeg = createRequire(import.meta.url)('../vendor/jpeg-js/decoder.cjs') as typeof jpeg.decode;
+
 //  a picture's raw pixels, four bytes each
 interface Pixels {
     width: number;
@@ -109,16 +112,16 @@ interface Pixels {
 
 //  The largest picture decoded, whatever the checker took: the checker
 //  holds a `3d` model's to 4096 a side; and what the decoder may take for
-//  one, by its own count: 353 MB for a photo that size at full colour
+//  one, by its own count: 257 MB for a photo that size at full colour
 const MaxDecodedPixels = 4096 * 4096;
-const MaxDecodeMb = 384;
+const MaxDecodeMb = 288;
 
 export function decode(bytes: Uint8Array, mediaType: string): Pixels {
     if ('image/png' === mediaType) {
         const png = PNG.sync.read(Buffer.from(bytes));
         return { width: png.width, height: png.height, rgba: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };
     }
-    const j = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MaxDecodedPixels / 1e6 + 1, maxMemoryUsageInMB: MaxDecodeMb });
+    const j = decodeJpeg(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MaxDecodedPixels / 1e6 + 1, maxMemoryUsageInMB: MaxDecodeMb });
     return { width: j.width, height: j.height, rgba: j.data };
 }
 
@@ -996,8 +999,8 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
             continue;
         }
-        const whole = decode(image, type);
-        const pixels = shrink(whole, sides.get(texture) ?? target.textureSide);
+        const was = Math.max(...(texture.getSize() ?? [0, 0]));
+        const pixels = shrink(decode(image, type), sides.get(texture) ?? target.textureSide);
         //  a compressed picture can't be read in the browser, so the colour a
         //  part glows, for the light it gives, is said beside it
         const glows = doc.getRoot().listMaterials().filter(m => m.getEmissiveTexture() === texture);
@@ -1006,7 +1009,7 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
             m.setExtras({ ...m.getExtras(), hubGlow: glow });
         }
         const use = useOf(doc, texture);
-        if (staysPhoto(pixels, Math.max(whole.width, whole.height), use)) {
+        if (staysPhoto(pixels, was, use)) {
             texture.setImage(jpeg.encode({ width: pixels.width, height: pixels.height, data: pixels.rgba }, PhotoQuality).data).setMimeType('image/jpeg');
             continue;
         }

@@ -709,6 +709,18 @@ with tabs; **Close** or **Escape** closes it.
   come. **Settings**: the terminal's own settings, as for any thing.
 - In a board's door, `/use TERMINAL` lists its drives in words.
 
+## The apartment on the Long Street
+
+A flat over the city, open to everyone who's signed in.
+
+- **To get there:** walk down the Long Street to the blue APARTMENTS sign, go
+  through the lobby and into the lift at its end. The lift brings you back
+  the same way.
+- **To sit,** walk up to the sofa, a bar stool or the desk chair and press **X**.
+- **The radio** on the bookshelf and **the laptop** on the desk are live: the
+  hub's own node plays the one and drives the other.
+- The bedroom is down the hallway.
+
 ## Playing at an arcade terminal
 
 Some terminals are games. In a room with an arcade, each terminal has a
