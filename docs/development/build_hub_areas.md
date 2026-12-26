@@ -339,7 +339,7 @@ moved into the alleys, clear of the shops' doors.
 - Clicks on people, things, doors and gates go round what's in the way too (on
   the live hub 2026-12-25).
 - Later: thrown things stopped by solids; something to find in the alleys (a hidden
-  door, a seller, stairs down to the Cellar).
+  door, stairs down to the Cellar).
 
 - **The arcade** (the owner's idea, 2026-12-25; layout B picked): a
   large eight-sided room, a big screen high on each wall, a terminal like an
@@ -468,7 +468,7 @@ moved into the alleys, clear of the shops' doors.
   that come with it.
 - Later: the next street; moving signs; people and sounds; rain.
 
-## 10. Things that take you somewhere (built and tried on the test hub, 2026-12-26; not live)
+## 10. Things that take you somewhere (live 2026-12-26)
 
 Any builder's thing can carry `takes` (space 1.48): `/takes THING to PLACE`,
 `with a swirl` or `with a fade`, `/takes THING nowhere`; on the map its panel in
@@ -491,5 +491,5 @@ The Void's ring gate and the garden's way down to the Cellar stay: every hub
 place must be reachable by doors, and these things don't count as doors.
 
 Later: asking the far place's owners to approve one, as gates do; furnishing the
-Cellar (old terminals along the walls, a seller); lifting the ball to one's face
+Cellar (its words promise old terminals along the walls; the owner to say); lifting the ball to one's face
 in VR; kits whose things carry `takes`.

@@ -732,6 +732,30 @@ A small cyberpunk bedsit, open to everyone who's signed in.
 - **To sit,** walk up to the bed, the couch, the office chair or the lounge
   chair and press **X**.
 
+## The crystal ball and the Cellar hatch
+
+Two things in the Old Street take you somewhere else.
+
+- **The crystal ball** stands past the barriers, where the street breaks up
+  into green wire frame. It takes you to the Void, a sphere of stars. The ball
+  floating there brings you back.
+- **The Cellar hatch** is beside the white house. Its lid opens as you come
+  near. It takes you down to the Cellar, and the ladder there brings you back
+  up.
+
+**To use one,** stand by it and press **E** (or your controller's use
+button), or click it and choose **Go to** in its panel. You can also type
+`/go crystal ball` or `/go cellar hatch` from anywhere in the street: you walk
+up to it first. If you've asked your device for less motion, your view fades
+to dark instead of swirling.
+
+**For builders:** any thing can take people to another of the hub's places. In
+build mode, choose the place in **Takes people to** under **Look** in its panel,
+and a swirl or a fade in **Seen by them as**. Or type `/takes THING to PLACE`,
+`/takes THING with a fade`, and `/takes THING nowhere` to stop it. You need to
+be able to build in both places. To give people a way back, set a thing in the
+other place to lead here: they come out beside it.
+
 ## Playing at an arcade terminal
 
 Some terminals are games. In a room with an arcade, each terminal has a
