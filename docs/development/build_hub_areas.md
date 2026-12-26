@@ -318,12 +318,12 @@ wall, the camera stays out of the tall ones and the map draws the place's. The
 Long Street's place is now 30 m wide: its road, both alleys and the front of the
 arcade. Space protocol 1.46.
 
-- The Old Street's things made solid (on the test hub 2026-12-25): the houses,
+- The Old Street's things made solid (live 2026-12-25): the houses,
   trailer, gas station, water tower's legs, rocket, poles, trees' trunks, car and
   barriers (`art-drafts/lot/tools/solids.py`). The half-drawn house is entered by
   its wire side; the playground, grass and cellar hatch stay as they were. The
   camera keeps out of wide solid things 3 m tall or more.
-- The old farmhouse replaced (the owner's: poor close up; on the test hub
+- The old farmhouse replaced (the owner's: poor close up; live
   2026-12-25) by a general store: "Abandoned Building Shop" by YadroGames, CC BY
   4.0, its sign repainted, its door opened, so one walks in to the counter. The
   farmhouse stays in the library. Later: something on its shelves, a keeper.
