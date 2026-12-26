@@ -165,7 +165,8 @@ What it needed of the hub (space protocol 1.43):
 
 The owner's (2026-12-23): **what a scan is missing is filled in with wire.**
 The old farmhouse has its lost back wall and its first roofline drawn so. To
-be used again wherever a scanned model has gaps in this place.
+be used again wherever a scanned model has gaps in this place. (The farmhouse
+itself gives way to a general store, below.)
 
 Left, for later:
 
@@ -322,7 +323,10 @@ arcade. Space protocol 1.46.
   barriers (`art-drafts/lot/tools/solids.py`). The half-drawn house is entered by
   its wire side; the playground, grass and cellar hatch stay as they were. The
   camera keeps out of wide solid things 3 m tall or more.
-- To do: the old farmhouse replaced (the owner's: poor close up).
+- The old farmhouse replaced (the owner's: poor close up; on the test hub
+  2026-12-25) by a general store: "Abandoned Building Shop" by YadroGames, CC BY
+  4.0, its sign repainted, its door opened, so one walks in to the counter. The
+  farmhouse stays in the library. Later: something on its shelves, a keeper.
 **Not sticking to them** (live 2026-12-25, the owner's: brushing a
 solid thing stopped one dead). Keys: the page steers along a thing just before
 one is at it, and sideways past its end or a post (`Slider`, `web/own_walk.js`).
