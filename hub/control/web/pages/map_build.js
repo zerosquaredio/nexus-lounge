@@ -1121,6 +1121,11 @@ function fillPanel() {
     fillVariants();
     //  when it wakes, where its model does (wake, awake and sleep clips)
     var wakesSel = choice('Wakes, if its model does', t.wakes || 'near', [['near', 'as someone comes near'], ['room', 'while anyone is in the room']]);
+    //  the cable to it from whoever uses it: on for a terminal, unless
+    //  its builder says
+    var cable0 = 'on' === t.cable || !t.cable ? t.cable || 'off' : Object.keys(Colours).filter(function (n) { return Colours[n] === t.cable; })[0] || t.cable;
+    var cableSel = choice('Cable while used', cable0, [['off', 'none'], ['on', 'a soft glow']].concat(Object.keys(Colours).map(function (n) { return [n, n]; })).concat(t.cable && cable0 === t.cable && 'on' !== cable0 ? [[cable0, cable0]] : []));
+    cableSel.title = 'A cable drawn to it from whoever uses it, for everyone there to see';
     //  whether it stops walking: its whole box, or parts of it as given
     //  (kept as they are while this stays on)
     var solidSel = choice('Solid', t.solid ? 'on' : 'off', [['off', 'people walk through it'], ['on', 'people can\'t walk through it']]);
@@ -1205,7 +1210,7 @@ function fillPanel() {
     };
     var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
     section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
+    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)
@@ -1268,6 +1273,7 @@ function fillPanel() {
             if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
         }
         if ('partition' !== t.kind && solidSel.value !== (t.solid ? 'on' : 'off')) { edit({ op: 'facts', thing: id, solid: 'on' === solidSel.value }); }
+        if (cableSel.value !== cable0) { edit({ op: 'facts', thing: id, cable: cableSel.value }); }
         if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
         //  a partition's openings as their rows now say
         if (openRows.length) {

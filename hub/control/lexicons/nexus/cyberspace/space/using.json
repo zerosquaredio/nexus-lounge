@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.using",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "thing"
+      ],
+      "nullable": [
+        "thing"
+      ],
+      "description": "The built thing one is using, as the hub's own page has its terminal or panel open, or null for none: others in the place see a cable to it (the person's using). Since space 1.47.",
+      "properties": {
+        "thing": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
+  }
+}

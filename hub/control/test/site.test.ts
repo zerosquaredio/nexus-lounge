@@ -1933,6 +1933,14 @@ describe('the deck someone carries, chosen on /me/deck (resource_node.md §1.2)'
             await call('POST', '/me/deck', { cookie, form: { deck: 'auto' } });
             assert.equal(new Profiles(registry.db).get(Alice)?.deckFrom, null);
             assert.equal((await call('POST', '/me/deck', { cookie, form: { deck: 'lamp' } })).status, 400);
+            //  where they plug in, beside it
+            assert.match((await call('GET', '/me', { cookie })).body, /<option value="auto" selected>/);
+            assert.equal((await call('POST', '/me/plug', { cookie, form: { plug: 'ear' } })).location, '/me#plug');
+            assert.equal(new Profiles(registry.db).get(Alice)?.plug, 'ear');
+            assert.match((await call('GET', '/me', { cookie })).body, /<option value="ear" selected>/);
+            assert.equal((await call('POST', '/me/plug', { cookie, form: { plug: 'elbow' } })).status, 400);
+            await call('POST', '/me/plug', { cookie, form: { plug: 'auto' } });
+            assert.equal(new Profiles(registry.db).get(Alice)?.plug, null);
             //  signed out: to sign in
             assert.equal((await call('GET', '/me/deck')).location, '/signin');
         } finally {

@@ -149,7 +149,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  a built thing's solid (its size box, or parts: facts' solid)
         //  1.47: a game played at a thing (facts' arcade), who plays it now,
         //  and the thing whose screen it's cast to (casts; that thing's
-        //  screen: cast)
+        //  screen: cast); a cable to a thing from whoever uses it (facts'
+        //  cable, the using message, a person's using and plug)
         version: '1.47',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',

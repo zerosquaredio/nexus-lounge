@@ -40,7 +40,7 @@ import {
     type Anchor, type AskInfo, type BuiltEntity, type Carry, type CarryBy, CarryOps, Changes, checkOp,
     colourName, Commands, DraftCommands, type EditOp, EditOps, type EditReply, Globes, isBuilt, KindSizes,
     type KitInfo, type LibraryEntry, type LibraryPick, Neutral, playsOf, type Reaction, Screens,
-    type ThingEvent, type Tilt, type UploadRoom, wakesOf,
+    cableOf, type ThingEvent, type Tilt, type UploadRoom, wakesOf,
 } from './building_ops.ts';
 import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
@@ -515,6 +515,7 @@ export class Building {
             ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) && globeParts(i.data.globe).length ? { files: globeParts(i.data.globe) } : {}),
             ...(Array.isArray(i.data.satellites) ? { satellites: (i.data.satellites as unknown[]).filter((g): g is string => 'string' === typeof g && g in OrbitGroups) } : {}),
             ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
+            ...(cableOf(i.data) ? { cable: cableOf(i.data)! } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),

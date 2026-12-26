@@ -2,7 +2,7 @@
 //  muted, the groups one is in, and the page the shared world opens on.
 import { chatPane } from './chat_page.ts';
 import { ControlsPath } from './controls_page.ts';
-import { deckChoices, DeckChooser, DeckPath, deckTitle } from './deck_page.ts';
+import { deckChoices, DeckChooser, DeckPath, deckTitle, plugForm } from './deck_page.ts';
 import { arrangeByGalleries, libraryNameOf } from './gallery_pages.ts';
 import { esc, page } from './html.ts';
 import { ListenPath } from './listen_page.ts';
@@ -135,12 +135,16 @@ ${heightForm(profile)}`
     function deckSection(profile: Profile): string {
         const looks = deps.worldLooks;
         const decks = looks && site.live ? looks.decks() : [];
-        if (!decks.length) {
+        if (!site.live) {
             return '';
+        }
+        if (!decks.length) {
+            return plugForm(profile.plug).replace(/h3/g, 'h2');
         }
         return `<h2>Your deck</h2>
 ${deckNow(profile, decks)}
-<p>The device you carry to work the electronics around you; with a node of your own, it's that node. <a href="${DeckPath}">Choose your deck</a>.</p>`;
+<p>The device you carry to work the electronics around you; with a node of your own, it's that node. <a href="${DeckPath}">Choose your deck</a>.</p>
+${plugForm(profile.plug)}`;
     }
 
     //  A link to the models on nodes they may open, where there are any

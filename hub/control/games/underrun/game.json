@@ -1,0 +1,10 @@
+{
+  "name": "Underrun",
+  "words": "A dark facility, its systems down and its machines awake. Find and reboot its terminals. WASD or the arrows move, the mouse aims, hold to fire. Click to skip the opening.",
+  "version": "1.0",
+  "author": "Dominic Szablewski",
+  "credit": "Underrun by Dominic Szablewski (MIT), github.com/phoboslab/underrun. Music by Andreas Lösch, no-fate.net. Sound by Sonant-X (zlib).",
+  "licence": "MIT",
+  "entry": "index.html",
+  "picture": "picture.jpg"
+}

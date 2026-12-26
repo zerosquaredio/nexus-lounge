@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { Arcade, LapseMs, loadHubGames } from '../src/arcade.ts';
 import { BuildRights } from '../src/build_rights.ts';
 import { applyEdits, Building, HubActor } from '../src/building.ts';
+import { cableOf } from '../src/building_ops.ts';
 import { hideMuted, type LiveState } from '../src/live.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
@@ -19,6 +20,8 @@ import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 // @ts-expect-error: a viewer script, plain JavaScript
 import { CastPace } from '../web/arcade_play.js';
+// @ts-expect-error: a viewer script, plain JavaScript
+import { plugOf, usesIn } from '../web/space_cables.js';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Ana = SysopDid;
@@ -68,12 +71,12 @@ describe("the arcade's games", () => {
             writeFileSync(join(dir, 'mine', 'index.html'), `<script src="${GameBridge}"></script>`);
             writeFileSync(join(dir, 'mine', 'game.json'), JSON.stringify({ name: 'Mine', words: 'Dig.' }));
             const v = loadHubGames(new ViewPackages({ log: l => assert.fail(l) }), dir);
-            assert.deepEqual([...v.games().keys()].sort(), ['mine', 'neon-drift']);
+            assert.deepEqual([...v.games().keys()].sort(), ['mine', 'neon-drift', 'underrun']);
             const mine = v.games().get('mine')!;
             assert.match(v.file(mine.hash, GameBridge)!.body.toString(), /cyberspace-game/);
             assert.deepEqual(v.list(null), []);
             //  a folder that isn't there holds none
-            assert.equal(loadHubGames(new ViewPackages({ log: l => assert.fail(l) }), join(dir, 'none')).games().size, 1);
+            assert.equal(loadHubGames(new ViewPackages({ log: l => assert.fail(l) }), join(dir, 'none')).games().size, 2);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -128,6 +131,56 @@ describe('a terminal', () => {
         assert.match((await applyEdits(b, [{ in: 'arcade', op: 'facts', thing: 'terminal', casts: 'the moon' }])).refused!, /the moon/);
         assert.equal((await applyEdits(b, [{ in: 'arcade', op: 'facts', thing: 'terminal', arcade: 'none', casts: 'none' }])).refused, null);
         assert.equal(b.entities().find(e => 'terminal' === e.title)!.arcade, undefined);
+    });
+});
+
+describe('the cable to a thing from whoever uses it', () => {
+    it("is there for a terminal unless its builder says, in the colour they give; and for nothing else till they do", async () => {
+        const config = settings();
+        const store = new WorldStore(new Registry(':memory:', config.registration).db);
+        const b = building(config, store);
+        assert.equal((await applyEdits(b, Edits)).refused, null);
+        const cable = (title: string) => b.entities().find(e => title === e.title)!.cable;
+        assert.equal(cable('terminal'), 'on');
+        assert.equal(cable('big screen'), undefined);
+        const set = async (thing: string, to: string) => (await applyEdits(b, [{ in: 'arcade', op: 'facts', thing, cable: to }])).refused;
+        assert.equal(await set('terminal', 'off'), null);
+        assert.equal(cable('terminal'), undefined);
+        assert.equal(await set('terminal', '#FF2F86'), null);
+        assert.equal(cable('terminal'), '#ff2f86');
+        assert.equal(await set('terminal', 'auto'), null);
+        assert.equal(cable('terminal'), 'on');
+        assert.equal(await set('big screen', 'on'), null);
+        assert.equal(cable('big screen'), 'on');
+        assert.match((await set('terminal', 'plaid'))!, /plaid/);
+        assert.equal(cableOf({ terminal: 'all' }), 'on');
+        assert.equal(cableOf({ player: 'radio' }), null);
+    });
+
+    it('is drawn for those in the room who use such a thing, or have the board they stand by open', () => {
+        const zone = { id: 'zone:a', portals: [{ name: 'gate', board: 'far' }], layout: { spots: { 'leaf:near': { x: 1, z: 1 }, 'portal:gate': { x: 2, z: 2 } } } };
+        const entities = new Map<string, object>([
+            ['person:a', { id: 'person:a', using: 'built:1' }],
+            ['person:b', { id: 'person:b' }],
+            ['person:c', { id: 'person:c' }],
+            ['person:d', { id: 'person:d', using: 'built:2' }],
+            ['built:1', { id: 'built:1', zone: 'zone:a', cable: '#ff0000' }],
+            ['built:2', { id: 'built:2', zone: 'zone:b', cable: 'on' }],
+            ['leaf:near', { id: 'leaf:near', zone: 'zone:a' }],
+        ]);
+        const at = (person: string, place: string) => [person + place, { person, place }] as const;
+        const presence = new Map([at('person:b', 'leaf:near'), at('person:c', 'leaf:far'), at('person:x', 'leaf:near'), at('person:d', 'leaf:elsewhere')]);
+        const uses = usesIn({ entities, presence }, zone, new Set(['person:a', 'person:b', 'person:c', 'person:d']));
+        assert.deepEqual(uses.map((u: { person: string; thing: string }) => [u.person, u.thing]), [['person:a', 'built:1'], ['person:b', 'leaf:near'], ['person:c', 'portal:gate']]);
+        assert.equal(uses[0].colour, '#ff0000');
+    });
+
+    it('goes in where they chose, else at their deck, else at their hand', () => {
+        assert.equal(plugOf({}, true), 'deck');
+        assert.equal(plugOf({ deck: null }, false), 'hand');
+        assert.equal(plugOf({ plug: 'deck' }, false), 'hand');
+        assert.equal(plugOf({ plug: 'ear' }, true), 'ear');
+        assert.equal(plugOf({ plug: 'none' }, true), null);
     });
 });
 

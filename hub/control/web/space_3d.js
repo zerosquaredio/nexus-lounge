@@ -37,6 +37,7 @@ import {
     BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, flipFrame, IndoorReflections, IndoorSun,
     isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
+import { Cables } from './space_cables.js';
 import { HipDecks } from './space_decks.js';
 import { Grounds } from './space_ground.js';
 import { Effects } from './space_fx.js';
@@ -387,6 +388,7 @@ class View3D {
         //  when switched on (always at Debug), else those of the things
         //  traced alone
         this.wires = new Wires();
+        this.cables = new Cables(this);
         this.traced = new Set();
         this.wiresOn = !!(map.wires && map.wires());
         this.wiresButton = button('Wires', "Show the room's data connections: each thing a node drives wired to the room's node interface, in its node's colour (always shown at Debug)", () => this.toggleWires());
@@ -1780,6 +1782,7 @@ class View3D {
         this.chessPlay.chessTick();
         this.chessPlay.chessMoves(now);
         this.hipDecks.bobDecks(now / 1000);
+        this.cables.tick('debug' === this.detail ? null : zone, now / 1000);
         this.people.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
         //  what's drawn, by pass: High draws the room more than once, then

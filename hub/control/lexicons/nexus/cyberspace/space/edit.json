@@ -404,6 +404,11 @@
           "type": "unknown",
           "description": "For facts: what of the thing stops people walking (1.46): true, its whole size box; false, none of it; or a list of up to 24 parts of it, each {at: {x, z}, size: {x, z}} in metres in its own frame (x to its right, z ahead). Not for a partition, which is solid but for its doorways."
         },
+        "cable": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "For facts: whether a cable is drawn to the thing from whoever uses it (1.47): on, off, a colour (its name or #rrggbb), or auto, on for a game's or a node's terminal and off for the rest."
+        },
         "wakes": {
           "type": "string",
           "maxLength": 8,

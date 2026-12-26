@@ -32,9 +32,17 @@ export interface Profile {
     //  the deck they carry (looks.ts personDeck): a deck's name in the
     //  hub's library, "none", or null: the one carried by default
     deckFrom: string | null;
+    //  where on them a cable goes in as they use something (null: their
+    //  deck, or their hand where they carry none)
+    plug: Plug | null;
     //  whether opening a board from the hub signs them in there (signon.ts)
     signOn: boolean;
 }
+
+//  Where on someone a cable may go in: their deck, their hand, a port
+//  behind the ear or at the back of the neck; or no cable
+export const Plugs = ['deck', 'hand', 'ear', 'neck', 'none'] as const;
+export type Plug = (typeof Plugs)[number];
 
 interface ProfileRow {
     did: string;
@@ -48,6 +56,7 @@ interface ProfileRow {
     look_height?: number | null;
     look_options?: string | null;
     deck_from?: string | null;
+    plug?: string | null;
     sign_on: number;
 }
 
@@ -64,6 +73,7 @@ function toProfile(row: ProfileRow): Profile {
         lookHeight: row.look_height ?? null,
         lookOptions: lookOptionsOf(row.look_options),
         deckFrom: row.deck_from ?? null,
+        plug: Plugs.find(p => p === row.plug) ?? null,
         signOn: 0 !== row.sign_on,
     };
 }
@@ -219,6 +229,12 @@ export class Profiles {
     //  The deck they carry (null: the default)
     setDeckFrom(did: string, from: string | null): Profile | null {
         this.db.prepare('UPDATE profile SET deck_from = ? WHERE did = ?').run(from, did);
+        return this.get(did);
+    }
+
+    //  Where a cable goes in on them (null: the default)
+    setPlug(did: string, plug: Plug | null): Profile | null {
+        this.db.prepare('UPDATE profile SET plug = ? WHERE did = ?').run(plug, did);
         return this.get(did);
     }
 

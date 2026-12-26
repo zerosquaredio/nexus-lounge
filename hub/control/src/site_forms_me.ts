@@ -1,6 +1,7 @@
 //  Forms from one's own page (/me): MUD keys, themes, look, deck, voice, nodes.
 import { controlsBody, ControlsPath } from './controls_page.ts';
-import { DeckPath } from './deck_page.ts';
+import { DeckPath, PlugPath } from './deck_page.ts';
+import { Plugs } from './profiles.ts';
 import { HubError } from './errors.ts';
 import { esc, page } from './html.ts';
 import { LookPath } from './look_page.ts';
@@ -218,6 +219,22 @@ export function makeMyForms(site: SiteContext) {
             profiles.setDeckFrom(who.did, 'auto' === value ? null : value);
             site.live?.tick();
             return redirect(res, DeckPath);
+        }
+
+        //  where on them a cable goes in (profiles.ts Plugs)
+        if (profiles && PlugPath === path) {
+            const value = form.get('plug') ?? '';
+            const plug = Plugs.find(p => p === value) ?? null;
+            if (!plug && 'auto' !== value) {
+                return send(res, 400, page('Not offered', '<p>There is no such place to plug in.</p>', who));
+            }
+            if (!changeLimit.allow(who.did)) {
+                return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+            }
+            profiles.get(who.did) ?? profiles.signedIn(who);
+            profiles.setPlug(who.did, plug);
+            site.live?.tick();
+            return redirect(res, '/me#plug');
         }
 
         //  how tall their look is drawn (null: as made)

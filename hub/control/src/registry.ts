@@ -81,7 +81,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 54;
+const SchemaVersion = 55;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -892,6 +892,10 @@ export class Registry {
         //  the deck they chose to carry (schema 41, looks.ts personDeck)
         if (!profileColumns.some(c => 'deck_from' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN deck_from TEXT');
+        }
+        //  where on them a cable goes in (schema 55, profiles.ts Plugs)
+        if (!profileColumns.some(c => 'plug' === c.name)) {
+            this.db.exec('ALTER TABLE profile ADD COLUMN plug TEXT');
         }
         //  one of a board's sysops, as it reports them (schema 48,
         //  build_voice.md §2f part 6): the say over its rooms

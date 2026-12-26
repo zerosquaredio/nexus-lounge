@@ -55,6 +55,17 @@ function openBoard(leaf) {
     opened.push({ name: leaf.name, win: win });
     tell();
 }
+//  The built thing one is using, told to the hub as it changes: others in
+//  the place see a cable to it (space_cables.js), where it has one
+var usingTold = null;
+function tellUsing(again) {
+    if (!ws || 1 !== ws.readyState || !base) { return; }
+    var id = usingNow(), o = id && state && state.entities.get(id), now = o && 'built' === o.type && o.cable ? id : null;
+    if (again ? !now : now === usingTold) { return; }
+    usingTold = now;
+    ws.send(JSON.stringify({ $type: base + '.using', thing: now }));
+}
+setInterval(tellUsing, 250);
 setInterval(function () {
     var before = opened.length;
     opened = opened.filter(function (o) { return !o.win.closed; });
@@ -81,6 +92,8 @@ function apply(message) {
             (message[k] || []).forEach(function (x) { state[k].set(x.id, x); });
         });
         tell();
+        usingTold = null;
+        tellUsing(true);
     } else if (state && /\.change$/.test(message.$type)) {
         kinds.forEach(function (k) {
             ((message.put || {})[k] || []).forEach(function (x) { state[k].set(x.id, x); });

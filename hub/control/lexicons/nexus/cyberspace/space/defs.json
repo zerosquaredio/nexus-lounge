@@ -91,6 +91,17 @@
         "drafting": {
           "type": "boolean",
           "description": "Building a draft where they stand, unseen by others (step 3b)."
+        },
+        "using": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The built thing in their place they're using now, one with a cable (1.47): a view draws a cable to it from them, and to a board or portal whose board they have open. Only that it's used, never what for."
+        },
+        "plug": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": ["deck", "hand", "ear", "neck", "none"],
+          "description": "Where on them a cable goes in, as they chose (1.47): their deck, their hand, the side of the neck behind the ear, the back of the neck, or none, no cable. Left out: their deck, or their hand where they carry none."
         }
       }
     },
@@ -1290,6 +1301,11 @@
         "solid": {
           "type": "unknown",
           "description": "What of it stops people walking (1.46): true, its whole size box; or a list of its solid parts, each {at: {x, z}, size: {x, z}} in metres in its own frame (x to its right, z ahead). Left out, it is walked through. A view draws its viewer's own steps as stopped by it too."
+        },
+        "cable": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "A cable is drawn to it from whoever uses it (1.47): on, in the view's own glow, or its colour as #rrggbb. Left out, none is."
         },
         "wakes": {
           "type": "string",

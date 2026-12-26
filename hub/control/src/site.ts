@@ -1313,6 +1313,7 @@ export function createSite(deps: SiteDeps): Site {
                       looks: deps.worldLooks ?? null,
                       personLookOf: did => lookOf(did),
                       personDeckOf: did => deps.worldLooks?.personDeck(profiles?.get(did)?.deckFrom ?? null),
+                      plugOf: did => profiles?.get(did)?.plug ?? null,
                       soundOf: place => placeSound?.of(place) ?? null,
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);

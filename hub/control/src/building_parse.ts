@@ -216,6 +216,13 @@ export class BuildingParse {
                 const found = this.b.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, wakes: unquote(found.rest) } : r('build.usage.wakes');
             }
+            case 'cable': {
+                //  /cable THING on|off|COLOUR|auto: whether one runs to it
+                //  from whoever uses it
+                const found = this.b.thingAndRest(did, place.id, rest);
+                const said = found ? unquote(found.rest).trim() : '';
+                return found && said ? { op: 'facts', thing: found.thing.id, cable: said } : r('build.usage.cable');
+            }
             case 'react': {
                 //  /react THING when thrown colour random; when used glow
                 //  toggle; when landed say Boing!; /react THING none (10e)

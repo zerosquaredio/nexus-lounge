@@ -45,7 +45,7 @@ import type { Directory } from './directory.ts';
 import { mobStands, type Actor, type ObjectEntity } from './live_objects.ts';
 import { checkArgs, MobActionNames, sayLine, type ActionArgs, type ActionSpec } from './object_actions.ts';
 import type { DoorAccess, Presence } from './presence.ts';
-import type { Profiles } from './profiles.ts';
+import type { Plug, Profiles } from './profiles.ts';
 import type { Moderation } from './moderation.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { MudPagePath } from './mud_keys.ts';
@@ -131,6 +131,13 @@ export interface PersonEntity {
     //  building a draft where they stand (H36 step 3b), so what they do
     //  there, unseen by others, is explained
     drafting?: boolean;
+    //  the built thing in their place they're using now (its terminal, or
+    //  its panel, is open), where a cable shows for it: only that they use
+    //  it, never what for
+    using?: string;
+    //  where on them a cable goes in, where they chose (profiles.ts Plugs);
+    //  left out: their deck, or their hand where they carry none
+    plug?: Plug;
 }
 
 export interface LeafEntity {
@@ -508,6 +515,7 @@ export interface LiveSources {
     personLookOf?: (did: string) => LookRef | null;
     //  the deck they carry, as they chose it (looks.ts personDeck)
     personDeckOf?: (did: string) => PersonDeck | null | undefined;
+    plugOf?: (did: string) => Plug | null;
     //  a place's own sound (place_sound.ts), where it isn't as it is
     soundOf?: (place: string) => { volume: number; off: boolean; by: string; until: string | null } | null;
     //  satellites' orbits (H50 step 2, orbits.ts), where the admin turned
@@ -564,6 +572,7 @@ export const zoneId = (place: string) => `zone:${place}`;
 
 //  a look as an entity's field, only where there is one
 const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
+const plugged = (p: Plug | null | undefined): { plug?: Plug } => (p ? { plug: p } : {});
 const deckOf = (d: PersonDeck | null | undefined): { deck?: PersonDeck | null } => (undefined === d ? {} : { deck: d });
 
 //  What fills a gate, its picture's file with it
@@ -615,6 +624,12 @@ export interface Visit {
     since: string;
 }
 
+//  Someone the hub's page says is using a built thing
+export interface Use {
+    did: string;
+    thing: string;
+}
+
 function short(value: string): string {
     return createHash('sha256').update(value).digest('hex').slice(0, 12);
 }
@@ -636,7 +651,7 @@ export function hubUrl(config: HubConfig, host: string): string {
 }
 
 //  The state as anyone allowed in sees it
-export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
+export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = []): LiveState {
     const people = new Map<string, PersonEntity>();
     const presence: PresenceItem[] = [];
     const leaves: LeafEntity[] = [];
@@ -657,6 +672,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 picture: s.pictureOf?.(did) ?? null,
                 ...modelOf(s.personLookOf?.(did)),
                 ...deckOf(s.personDeckOf?.(did)),
+                ...plugged(s.plugOf?.(did)),
             });
         }
         return id;
@@ -699,6 +715,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 //  someone shown on a board's word wears its look for its members
                 ...modelOf('account' === p.kind && p.did ? s.personLookOf?.(p.did) : s.looks?.pick(p.bbs, ['person'])),
                 ...deckOf('account' === p.kind && p.did ? s.personDeckOf?.(p.did) : undefined),
+                ...plugged('account' === p.kind && p.did ? s.plugOf?.(p.did) : null),
             });
         }
         presence.push({
@@ -894,6 +911,15 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             z.screens = z.screens.map(({ with: did, ...sc }) => (seen(did) ? { ...sc, with: seen(did)! } : sc));
         }
     }
+    const built = s.built?.() ?? [];
+    //  who uses what, while both are in one place and a cable shows for it
+    for (const u of uses) {
+        const person = people.get(`person:${u.did}`);
+        const thing = built.find(b => b.id === u.thing);
+        if (person && thing?.cable && presence.some(p => p.person === person.id && p.place === thing.zone)) {
+            person.using = thing.id;
+        }
+    }
     const entities: Entity[] = [
             ...leaves.sort(byId),
             ...zones,
@@ -903,7 +929,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             ...things,
             //  built things, each wearing the hub's look for its kind
             //  (build_looks_content.md decision 3), where it has one
-            ...(s.built?.() ?? [])
+            ...built
                 //  a globe's satellites (H50): where its data input is
                 //  connected to a source of orbits, the hub alone for now
                 //  (the owner's, 2026-12-22: a globe made from a kit shows
@@ -1029,6 +1055,8 @@ interface Viewer {
     //  the board they say they have open from the hub's page, and since when
     at: string | null;
     atSince: string;
+    //  the built thing they say they're using
+    using?: string | null;
     //  their last action here (connecting, opening a board), for H19
     acted: number;
     said: number[];
@@ -1182,7 +1210,7 @@ export class Live {
         //  changes they have been sent agree
         this.tick();
         if (!this.viewers.size) {
-            this.state = buildState(this.sources, this.visits());
+            this.state = buildState(this.sources, this.visits(), this.uses());
         }
         const peer = acceptWebSocket(req, socket, head);
         const own = this.sources.overlay && who.actor ? this.asViewer(who, () => this.sources.overlay!(who.actor!, this.state)) : this.state;
@@ -1303,7 +1331,7 @@ export class Live {
         }
         const before = this.state;
         const began = performance.now();
-        const next = this.busy(before, buildState(this.sources, this.visits()));
+        const next = this.busy(before, buildState(this.sources, this.visits(), this.uses()));
         //  every step anyone takes waits for this: said, once in ten
         //  minutes at most, when it's slow enough to be felt
         const took = performance.now() - began;
@@ -1549,6 +1577,19 @@ export class Live {
             }, e => this.notice(v, (e as Error).message));
             return;
         }
+        //  { "$type": "<nsid>.using", "thing": "built:i15" | null }
+        if (`${this.nsid}.using` === message?.$type) {
+            const thing = (message as { thing?: unknown }).thing;
+            if (!v.did || (null !== thing && ('string' !== typeof thing || !/^built:[A-Za-z0-9_-]{1,64}$/.test(thing)))) {
+                return;
+            }
+            v.acted = this.now();
+            if (thing !== (v.using ?? null)) {
+                v.using = thing;
+                this.poke();
+            }
+            return;
+        }
         if (`${this.nsid}.at` !== message?.$type || !v.did) {
             return;
         }
@@ -1666,7 +1707,7 @@ export class Live {
         if (world && !world.where.has(actor) && !MobActionNames.has(name)) {
             return "You're not in the world: open the chat to step in first.";
         }
-        const state = this.viewers.size ? this.state : buildState(this.sources, this.visits());
+        const state = this.viewers.size ? this.state : buildState(this.sources, this.visits(), this.uses());
         const object = state.entities.find((e): e is ObjectEntity => 'object' === e.type && e.id === objectId);
         if (!object) {
             return "There's nothing like that here.";
@@ -1992,6 +2033,12 @@ export class Live {
     //  Boards people have open from the hub's page, by their own word
     visits(): Visit[] {
         return [...this.viewers].flatMap(v => (v.at && v.did ? [{ did: v.did, bbs: v.at, since: v.atSince }] : []));
+    }
+
+    //  What people use from the hub's page, by their own word (the last of
+    //  their pages to say so)
+    uses(): Use[] {
+        return [...this.viewers].flatMap(v => (v.using && v.did ? [{ did: v.did, thing: v.using }] : []));
     }
 
     viewing(did: string): number {

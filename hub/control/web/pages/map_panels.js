@@ -681,7 +681,13 @@ function openTerminal(id, tab) {
 //  and who made it, who plays now, and Play, which fills the screen with it
 //  while its picture is cast to the terminal's screen on the wall
 //  (web/arcade_play.js). The world isn't drawn behind it meanwhile
-var gamePlaying = null;
+var gamePlaying = null, gameAt = null;
+//  the thing one is using now: the game one plays at, else what's open in
+//  the interface window, else in the side panel (building it isn't using it)
+function usingNow() {
+    var win = ifaceWin.current();
+    return gamePlaying ? gameAt : win ? win.id : shown && !building.on ? shown.id : null;
+}
 function openArcade(id) {
     var o = state && state.entities.get(id);
     if (!o || !o.arcade) { return; }
@@ -732,6 +738,7 @@ function updateArcade() {
 function playArcade(id, win) {
     if (gamePlaying) { return; }
     gamePlaying = true;
+    gameAt = id;
     win.say('Starting…');
     import('/web/arcade_play.js').then(function (m) {
         return m.playAt(id, { over: function (why) {

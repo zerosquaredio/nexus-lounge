@@ -4,8 +4,25 @@
 
 import { Chooser, creditOf, type Choice } from './chooser_page.ts';
 import type { Deck } from './looks.ts';
+import { type Plug, Plugs } from './profiles.ts';
 
 export const DeckPath = '/me/deck';
+
+//  Where the cable goes in on them, chosen beside the deck on /me
+export const PlugPath = '/me/plug';
+export const PlugWords: Record<Plug, string> = {
+    deck: 'your deck',
+    hand: 'your hand',
+    ear: 'a port on the side of your neck, behind the ear',
+    neck: 'a port at the back of your neck',
+    none: 'no cable',
+};
+export function plugForm(chosen: Plug | null): string {
+    const option = (value: string, words: string) => `<option value="${value}"${value === (chosen ?? 'auto') ? ' selected' : ''}>${words}</option>`;
+    return `<h3 id="plug">Where you plug in</h3>
+<p>While you use a terminal, or another thing its builder gave one, a cable runs to it from you. Everyone in the room sees that you're using it, never what for.</p>
+<form method="post" action="${PlugPath}"><label>The cable goes to <select name="plug">${option('auto', 'your deck, or your hand if you carry none')}${Plugs.map(p => option(p, PlugWords[p])).join('')}</select></label> <button>Save</button></form>`;
+}
 
 export const DeckChooser = new Chooser({ path: DeckPath, field: 'deck', choose: 'Carry this one', chosen: 'You carry this one', current: 'carrying' });
 

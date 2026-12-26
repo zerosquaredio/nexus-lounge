@@ -370,13 +370,17 @@ moved into the alleys, clear of the shops' doors.
     second while cast; about 0.5 Mbit/s for the small picture, 2.4 for the large.
     With the player's processor slowed 20 times, casting cost the game near half
     its rate, so a game under 50 a second is cast at 20, 12, then 6. Not measured:
-    a real slow computer, several playing at once, over the internet.
+    a real slow computer, more than two playing at once, over the internet.
   - *The room.* `art-drafts/arcade/tools` (room.py, machines.py, art.py, place.py):
     eight terminals in a ring, eight screens, 16 machines along the walls, five of
     them neon ones that play too. A place's start may say `up`, how far up one looks
     on arriving.
-  - *Before it's live:* the door from the Long Street's ARCADE front; different
-    games for the eight terminals (seven have Neon Drift now); the voice server's
+  - *The street door and a second game* (2026-12-25, on the test hub): a neon
+    passage through the Long Street's ARCADE front to a door on its east wall.
+    Underrun (Dominic Szablewski, MIT) ships with the hub beside Neon Drift; the
+    terminals take turns between them. Two playing at once, a third watching:
+    no slower for any of them on this PC.
+  - *Before it's live:* more games for the eight terminals; the voice server's
     room for it on the live server; user and admin guides.
   - **HexGL can't go on the public hub yet:** its licence says MIT, but nine of its
     files still say CC BY-NC 3.0, and its README says a file's own notice wins. The
@@ -396,6 +400,12 @@ moved into the alleys, clear of the shops' doors.
     world, so it needs a node, besides being the owner or someone they allow.
     Proposed: while one plays, a cable from their deck to the terminal, and the
     floor line from it to its screen lit.
+  - *The cable, built on the test hub* (2026-12-25; `web/space_cables.js`): the two
+    settings below. A thing's `cable` fact (on, off, a colour, or auto; `/cable`, or
+    its panel's Look), a person's `using` (told by their page: `space.using`) and
+    `plug` (/me, beside their deck). Boards and portals always have one. Shown up
+    to 7 m, in the 3D view; and the floor line from a terminal to its screen while
+    it's played. Later: on the flat map and in words too.
   - *The cable as an object's setting* (the owner's idea, 2026-12-25): whether a
     wire shows from one's deck while one uses a thing. Proposed: on by default for
     what's electronic (game terminals, node and board terminals), off for the

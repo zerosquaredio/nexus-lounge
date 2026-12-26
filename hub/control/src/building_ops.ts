@@ -44,6 +44,7 @@ export const Commands = [
     'shape',
     'solid',
     'wakes',
+    'cable',
     'heights',
     'satellites',
     'doorway',
@@ -324,6 +325,9 @@ export interface EditOp {
     //  id (or none), and the side (playsAs: white, black, ...)
     plays?: string;
     playsAs?: string;
+    //  for facts: whether a cable runs to it from whoever uses it (on, off,
+    //  or on in a colour: its name or #rrggbb), else as what it is says (auto)
+    cable?: string;
     //  for facts: when a thing that wakes (its model has wake, awake and
     //  sleep clips) wakes: near (as someone comes near) or
     //  room (while anyone is in the room)
@@ -444,6 +448,15 @@ export const Sides = /^[a-z][a-z0-9-]{0,15}$/;
 export function playsOf(data: Record<string, unknown>): { game: string; side: string } | null {
     const p = data.plays as { game?: unknown; side?: unknown } | undefined;
     return p && 'string' === typeof p.game && 'string' === typeof p.side && GameIds.test(p.game) && Sides.test(p.side) ? { game: p.game, side: p.side } : null;
+}
+//  Whether a cable runs to |data|'s thing from whoever uses it (the
+//  owner's, 2026-12-25): on, its colour, or null; where its builder hasn't
+//  said, on for what's electronic: a game's or a node's terminal
+export function cableOf(data: Record<string, unknown>): string | null {
+    if ('string' === typeof data.cable) {
+        return 'off' === data.cable ? null : data.cable;
+    }
+    return 'string' === typeof data.arcade || 'all' === data.terminal || Array.isArray(data.terminal) ? 'on' : null;
 }
 //  when a thing that wakes wakes (model_wake.js): as someone comes near,
 //  or while anyone is in the room
@@ -653,6 +666,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['plays', 760],
         ['playsAs', 16],
         ['wakes', 8],
+        ['cable', 24],
         ['heights', 8],
         ['satellites', 80],
         ['file', 600],
@@ -919,6 +933,8 @@ export interface BuiltEntity {
     files?: Part[];
     //  a seat that's a player's place at a game, and the side
     plays?: { game: string; side: string };
+    //  a cable runs to it from whoever uses it (cableOf): on, or its colour
+    cable?: string;
     //  a thing that wakes: while anyone is in the room, not as someone
     //  comes near (wakesOf: its builder's say, else by what it does)
     wakes?: 'room';

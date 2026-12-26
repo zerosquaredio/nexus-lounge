@@ -258,6 +258,37 @@ describe('places in the live model', () => {
         assert.equal((ben.sent.at(-1)!.text as string).length, 300);
     });
 
+    it('says who uses which thing in their place, where a cable shows for it, and where they plug in (space.using, 1.47)', () => {
+        const { world, sources, profiles } = setup();
+        const thing = (id: string, zone: string, cable?: string) => ({ id, type: 'built', zone, kind: 'decoration', title: id, at: { x: 0, y: 0, z: 0 }, facing: 0, said: id, ...(cable ? { cable } : {}) });
+        const live = new Live(
+            { ...sources, built: () => [thing('built:t', 'zone:entry', 'on'), thing('built:plain', 'zone:entry'), thing('built:far', 'zone:garden', 'on')] as never, plugOf: did => profiles.get(did)?.plug ?? null },
+            { sessionValid: () => true }
+        );
+        const va = {
+            you: `person:${Ana}`, did: Ana as string | null, bbs: null, actor: Ana, allowed: () => true, why: () => '', muter: Ana,
+            view: { entities: [], presence: [], groups: [], links: [] } as LiveState, peer: peer(), at: null, atSince: '', acted: 0, said: [],
+        };
+        live.viewers.add(va as never);
+        world.enter(Ana);
+        const using = (id: unknown) => {
+            va.said = [];
+            live.hear(va as never, JSON.stringify({ $type: 'nexus.cyberspace.dev.space.using', thing: id }));
+            const e = buildState(live.sources, [], live.uses()).entities.find(x => x.id === `person:${Ana}`) as { using?: string; plug?: string };
+            return [e.using, e.plug];
+        };
+        assert.deepEqual(using('built:t'), ['built:t', undefined]);
+        assert.deepEqual(using('built:plain'), [undefined, undefined], 'no cable shows for it');
+        assert.deepEqual(using('built:far'), [undefined, undefined], 'not where she is');
+        profiles.setPlug(Ana, 'neck');
+        assert.deepEqual(using('built:t'), ['built:t', 'neck']);
+        assert.deepEqual(using({ odd: 1 }), ['built:t', 'neck'], 'not a thing: as it was');
+        assert.deepEqual(using(null), [undefined, 'neck']);
+        using('built:t');
+        live.viewers.clear();
+        assert.deepEqual(live.uses(), [], 'gone with her page');
+    });
+
     it('shows a face or an emoji to those in the place, the person too, but not to those who muted them (space.express, 1.29)', () => {
         const { world, sources, profiles, registry } = setup();
         const Cara = 'did:plc:caracaracaracaracaracara';
