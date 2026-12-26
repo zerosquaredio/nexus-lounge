@@ -396,6 +396,11 @@ moved into the alleys, clear of the shops' doors.
     world, so it needs a node, besides being the owner or someone they allow.
     Proposed: while one plays, a cable from their deck to the terminal, and the
     floor line from it to its screen lit.
+  - *The cable as an object's setting* (the owner's idea, 2026-12-25): whether a
+    wire shows from one's deck while one uses a thing. Proposed: on by default for
+    what's electronic (game terminals, node and board terminals), off for the
+    rest, set either way by its builder; hidden with the other wires for a viewer
+    who turned those off; none from someone who carries no deck.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
