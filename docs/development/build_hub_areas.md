@@ -423,6 +423,14 @@ moved into the alleys, clear of the shops' doors.
     a deck or without, or no cable at all; kept with one's deck choice, and seen
     by others. Placed by the figure's bones; one without them, from the middle of
     its body. Later: a small port drawn there, its look to choose.
+- **The apartment** (2026-12-25; a first design, waiting for the owner's word): a main
+  room of our own, 10 by 7.5 m, with a rain window over the city, a kitchen and bar,
+  a lounge, a fish tank, a desk and shelves; a 3.2 m hallway from it to the owner's
+  Neon Moon Bedroom (dylanheyes, CC BY 4.0), the moon seen down it from the lounge.
+  One comes by a lift, from the Long Street's APARTMENTS front. The radio and the
+  laptop there to become the live ones. `art-drafts/apartment` (concept.py, shots).
+  The bedroom alone is 294,000 triangles, near all Low allows a place: its sheets
+  and pillows to be thinned first. The ready-made apartment model stays on the node.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
