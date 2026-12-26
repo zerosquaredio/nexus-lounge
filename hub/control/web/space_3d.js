@@ -943,11 +943,31 @@ class View3D {
         return Array.isArray(t) && 2 === t.length ? t : SeatTurning;
     }
 
+    //  Come into another place (through a gate, a door): looking the way the
+    //  hub faces one, at once. Turned to bit by bit, as in the same place,
+    //  someone still walking would set off the way they half faced, and the
+    //  hub's word of that would be turned to in its place
+    newPlace(mine) {
+        const was = this.placeSeen;
+        this.placeSeen = mine ? mine.place : null;
+        if (!was || !mine || was === mine.place || mine.seat || 'number' !== typeof mine.facing) {
+            return false;
+        }
+        this.yawTarget = null;
+        this.facingSeen = mine.facing;
+        this.turnedAt = performance.now();
+        this.setYaw((mine.facing * Math.PI) / 180);
+        return true;
+    }
+
     //  One's facing is where one looks (facing.md). When the hub turns one
     //  (walking up to someone, a door), the camera turns with it, as fast
     //  as the hub turns one, saying nothing back meanwhile
     followFacing() {
         const mine = this.map.standing();
+        if (this.newPlace(mine)) {
+            return;
+        }
         //  sitting down: turned to face the way the seat does, saying so
         //  once there (whatever one looked at before)
         const seatNow = mine && mine.seat ? mine.seat.thing + '#' + mine.seat.index : null;
@@ -1687,12 +1707,14 @@ class View3D {
         } else if (turn) {
             this.yawTarget = null;
             this.turnedAt = now;
+            //  (come into another place meanwhile: the way one turns holds)
+            this.placeSeen = (this.map.standing() || {}).place || null;
             this.setYaw(this.yaw + turn * TurnSpeed * dt);
         } else if ((this.turningByHand && this.turningByHand()) || now - (this.turnedAt || 0) < OwnTurnMs) {
             //  turning oneself (keys, or dragging just now): the hub's word
             //  of one's facing lags behind it, so isn't followed back
             const mine = this.map.standing();
-            if (mine && 'number' === typeof mine.facing) {
+            if (!this.newPlace(mine) && mine && 'number' === typeof mine.facing) {
                 this.facingSeen = mine.facing;
             }
         } else {

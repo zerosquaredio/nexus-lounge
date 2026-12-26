@@ -443,6 +443,20 @@ moved into the alleys, clear of the shops' doors.
   with the same avatar (each seat, Detail and way of sitting, by the lift, and
   the view's culling checked). If it's seen again: Detail, how long the page was
   open, whether standing brings it back, and the browser's console. The ready-made apartment model stays on the node.
+- **The Futuristic Room moves to the street** (the owner's, 2026-12-26; built on
+  the test hub): the room the test board published (denis_cliofas, CC BY 4.0),
+  its furniture and seats as they were, now a place of the hub's own. A board's
+  door can't be given a spot in a hub place (the hub checks a place's `spots`
+  against its own exits), and it would have needed the test board running.
+  The FUTURE ROOM front has a passage now, SciFi Doorway (Philip Gilbert, CC BY
+  4.0) at its end, its leaves parting; inside, the room's own yellow door, cut
+  free and made to slide. Walls and furniture stop people.
+  `art-drafts/future-room/tools`: make.sh the models, place.py the place and its things.
+  Fixed on the way: someone still walking as they came through a door that turns
+  them came out facing askew (the view turned bit by bit, and each step on the way
+  told the hub to face half round); the view now turns at once in a new place.
+  Later: at Low, dark rooms are very dark (the plain light only); a spot for a
+  board's door in a hub place, for the boards' move to the Old Street.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
