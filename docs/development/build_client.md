@@ -62,7 +62,44 @@ server over https in the window, whose title then begins with the address.
 The microphone, full screen, holding the pointer and copying are the hub's
 pages' alone; nothing else is given. Servers aren't told the program's name.
 
-## 3. Later
+## 3. Larger models: the web's most by default, `3d-ultra` as an extra
+
+*The owner's rule, 2026-12-26: a hub supports, by default, the largest models
+and pictures web views can take, web VR among them. Larger ones, for desktop
+and VR clients, are an extra the hub's admin turns on. Not built.*
+
+**The web's most is what `3d` is now** ([levels.ts](../../hub/control/src/levels.ts)):
+pictures to 4096 a side, files to 32 MB, a room to 300,000 triangles.
+
+- 4096 is the most every device takes: all of those in
+  [Web3D Survey](https://web3dsurvey.com/webgl2/parameters/MAX_TEXTURE_SIZE),
+  where 8192 is 98% of all and 77% of Android's (read 2026-12-26).
+- File size and triangles have no such line: memory sets them, and Meta's
+  WebXR pages give no figure. 32 MB stays till a headset is measured; a
+  headset would draw the hub's lighter copies, as Medium and Low do.
+
+**The extra, `3d-ultra`, off by default:**
+
+1. A level above `3d`, for models alone, with its own budgets (to start:
+   pictures 8192, files 128 MB; triangles to be measured), and a setting,
+   `assets.levels.ultra`. Off, the hub takes none and offers none.
+2. Always beside a `3d` version, never in its place, as `3d-low` is: so
+   every web view still has its own, and nobody is told a thing can't be
+   drawn. The hub can make the `3d` one from it by its copying, where the
+   server has the memory.
+3. Kept on its maker's node, the hub holding its address, size and hash.
+   A 4 GB server shouldn't check or cut a 128 MB file: the node does, and
+   the hub's own limits (disk, checking) are for what it keeps.
+4. Fetched by a client that says it takes them and is at Ultra. A page in
+   a browser never asks. (It's what it can draw, not a permission.)
+5. The level is in the published records' list of levels, so a release of
+   the lexicons; older hubs and views pass over a level they don't know.
+
+The **Ultra detail** (§1) isn't part of this: it draws the web's own files
+more finely, costs a hub nothing but downloads, and stays for any browser
+on a strong computer.
+
+## 4. Later
 
 - **Signing in** through the computer's own browser instead of the window,
   so passwords are typed where the address shows (and saved ones work).
@@ -71,9 +108,7 @@ pages' alone; nothing else is given. Servers aren't told the program's name.
 - **Edges at High**: its effects draw with none smoothed, so on an ordinary
   screen High is rougher than Medium. A few samples would mend it; what
   they cost lesser cards is to be measured first.
-- **A finer Earth** (it's 4k) and heavier originals: `3d` allows 32 MB and
-  4096-dot pictures, so Ultra can't show more than that. A level above it
-  would need the hub to keep a second, larger file.
+- **A finer Earth** (it's 4k).
 - **VR**, once the desktop view has settled: whether Electron offers WebXR
   is to be found out.
 - **Its own settings**: choosing the hub in a window; frame limit.
