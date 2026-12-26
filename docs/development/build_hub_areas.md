@@ -335,7 +335,7 @@ time. The Neo-Fizz machines' front is the model's side: turned to suit, and
 moved into the alleys, clear of the shops' doors.
 
 - Clicks on people, things, doors and gates go round what's in the way too (on
-  the test hub 2026-12-25).
+  the live hub 2026-12-25).
 - Later: thrown things stopped by solids; something to find in the alleys (a hidden
   door, a seller, stairs down to the Cellar).
 
