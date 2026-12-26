@@ -144,6 +144,13 @@ worth the size.
 - **A finer Earth** (it's 4k).
 - **VR**, once the desktop view has settled: whether Electron offers WebXR
   is to be found out.
+- **Work done on the user's computer** (the owner's, 2026-12-26). The
+  drawing always is, in a browser too. What a program there could add: models
+  kept on disk, as many as one allows; for its own user's eyes, finer
+  pictures made from the web's files; and, for what they upload, the lighter
+  copies made there (`cutdown.ts`, by their node), so a small hub needn't.
+  What's made for oneself needs no trust; what others will be sent, the hub
+  still checks, which is cheaper than making it.
 - **Its own settings**: choosing the hub in a window; frame limit.
 - **Giving it to others**: an installer, an icon, signing, updates (Chrome's
   security mends come only with a new Electron), Electron's fuses set.
