@@ -601,6 +601,29 @@ warning.
 - Imports from other platforms must respect their terms: models from
   VRChat come from their source files, never from uploads (world.md §7.1).
 
+### 10.1 Models from other platforms (asked by the owner, 2026-12-26; proposed)
+
+Looked at with a Resonite export. Being able to export something isn't leave to
+use it elsewhere: the maker's licence is what counts, not the platform's.
+Resonite's terms leave the maker the owner, take a very broad licence for the
+company, and don't say what other users may do. For the hub, proposed:
+
+- **As theirs:** the maker keeps the work; whoever brings it answers for having
+  the right; notices and takedowns.
+- **Not as theirs:** the hub's leave stays narrow, as in its terms (§5a: fetch,
+  keep, convert, show), and what others may do is always said, never left open.
+- **On bringing in a model, one of:** I made it; its licence allows it (which,
+  and a link); I have the maker's leave (from whom); I don't know (stays private,
+  worn or placed nowhere on the hub).
+- **The hub's library** stays CC0, public domain and CC BY: its admin picks what
+  goes in, so can't point to somebody else's upload.
+- **Reading a `.resonitepackage`** works in principle: a zip of meshes with their
+  bones and shapes, pictures, and a record (brotli BSON) that may hold a `License`
+  component (`CreditString`, `RequireCredit`, `CanExport`). An importer would show
+  that tag, and treat `CanExport` off as a reason to ask the maker.
+- **The terms to bring up to date** (the lawyer's look): people's node files and
+  looks uploaded in build mode aren't covered as a system's art is.
+
 ## 11. Order
 
 *Step 1 works on the public hub for its test boards (hub plan H20,
