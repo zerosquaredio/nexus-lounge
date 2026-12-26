@@ -341,15 +341,20 @@ moved into the alleys, clear of the shops' doors.
 - Later: thrown things stopped by solids; something to find in the alleys (a hidden
   door, a seller, stairs down to the Cellar).
 
-- **The arcade** (the owner's idea, 2026-12-25; not started, to be agreed): a
+- **The arcade** (the owner's idea, 2026-12-25; layouts drawn, one to be picked): a
   large eight-sided room, a big screen high on each wall, a terminal like an
   arcade machine under each. At a terminal one plays a cyberpunk game full
   screen, and it is cast to that wall's screen for all to see; or casts one's
   desktop, a window or other content there. Standalone games about the room.
   Proposed: pictures carried by the voice server (LiveKit; its passes allow only
   the microphone today), games run as a view's package does (sandboxed, no
-  network) and hand their frames to the page; first one screen, end to end. To
-  settle: who may cast a desktop, turns at a terminal, moderators stopping a
-  screen, how many screens move at once at each Detail and on the server's
-  500 Mbit/s.
+  network) and hand their frames to the page; first one screen, end to end. Agreed:
+  each terminal has a game of its own; casting a desktop is for the owner and
+  those they allow at first, games for everyone. To settle: turns at a terminal,
+  moderators stopping a screen, how many screens move at once at each Detail
+  and on the server's 500 Mbit/s. Layouts and picks: `art-drafts/arcade`. Games
+  that ran cut off from the internet, all MIT: Neon Drift (gauravp-dev), HexGL
+  (BKcore; its analytics to be taken out), Underrun (phoboslab). A light-cycle
+  game and a hacking puzzle to be our own: those found carry a film's or a
+  game's name.
 - Later: the next street; moving signs; people and sounds; rain.
