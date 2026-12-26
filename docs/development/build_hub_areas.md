@@ -423,7 +423,7 @@ moved into the alleys, clear of the shops' doors.
     a deck or without, or no cable at all; kept with one's deck choice, and seen
     by others. Placed by the figure's bones; one without them, from the middle of
     its body. Later: a small port drawn there, its look to choose.
-- **The apartment** (2026-12-25; on the test hub, not live): a main
+- **The apartment** (live 2026-12-26): a main
   room of our own, 10 by 7.5 m, with a rain window over the city, a kitchen and bar,
   a lounge, a fish tank, a desk and shelves; a 3.2 m hallway from it to the owner's
   Neon Moon Bedroom (dylanheyes, CC BY 4.0), the moon seen down it from the lounge.
