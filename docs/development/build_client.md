@@ -99,6 +99,39 @@ The **Ultra detail** (§1) isn't part of this: it draws the web's own files
 more finely, costs a hub nothing but downloads, and stays for any browser
 on a strong computer.
 
+### A world that comes with a hub
+
+*The owner's, 2026-12-26: a new hub is installed with a default world, a few
+of its rooms made for `3d-ultra` and scaling down. With ultra off, only the
+scaled-down versions are used. An admin may add more ultra rooms and things.
+Not built.*
+
+A new hub has no such world now: the looks that come with it are simple
+figures, a door and the library, and its places are the admin's to make.
+
+1. **The world pack**: the places (what `hubctl world export` writes), the
+   models at `3d` and the hub's own lighter copies already made, the credits,
+   and a list of every file with its hash. Offered at installation, and by a
+   command later; never put over places an admin has made.
+2. **The ultra pack**: the same rooms' `3d-ultra` files, a download of its
+   own, fetched when an admin turns ultra on. The files come made and checked
+   by their hashes, so a small server only keeps and sends them. (An
+   exception to 3 above: these are kept on the hub, as a new hub may have no
+   node. What admins and people add later follows 3.)
+3. Turning ultra off stops offering the files; the rooms stay as they are.
+4. **Which rooms** (proposed): the entryway, the Long Street, the arcade and
+   the apartment. The rest of the public hub's world stays its own.
+5. **What may go in**: CC0, public domain and CC BY with its credits, as the
+   library's rule is; each file looked at again before others are handed it.
+
+**Where the finer files come from.** Of the originals downloaded, almost none
+has a picture over 4096 a side (looked through 2026-12-26). So for them ultra
+means less taken away, not larger pictures: the general store is 148 MB as
+downloaded, 21 MB as the hub has it. Pictures at 8192 would come from our own
+rooms, made again finer, and from Poly Haven's ground and walls (CC0).
+**First**, one room both ways, side by side in the client, to see that it's
+worth the size.
+
 ## 4. Later
 
 - **Signing in** through the computer's own browser instead of the window,
