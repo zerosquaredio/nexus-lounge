@@ -611,13 +611,13 @@ companies, lawyers or time to police licences. So the software comes with
 umbrella rules for general use; what's really worth watching is **selling what
 one has no right to sell**; a hub run as a company, making money, gets its own.
 
-- **Built on the test hub, not live:** standard terms and a privacy notice for a
+- **Live 2026-12-26:** standard terms and a privacy notice for a
   hub that sets none (`stock_policy.ts`), rules for a board
   (`docs/templates/board-rules.txt`), `docs/admin/policies.md`; a report kind,
   **Selling what isn't theirs to sell**; and on uploading a look, **What lets you
   use it?** (I made it; its licence, with a link; its maker's leave; not sure, so
   not uploaded), taken at the uploader's word.
-- **Taking down what's on a node** (the owner's, 2026-12-26; built, not live): the
+- **Taking down what's on a node** (the owner's, live 2026-12-26): the
   hub can only keep it off itself. Blocking a file by its hash now covers nodes'
   files, which it hadn't; a folder, a file or a whole node (probation) held back
   from all but its owner (`node_holds.ts`); then suspending, removing, banning,
