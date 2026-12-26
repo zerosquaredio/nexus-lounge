@@ -54,8 +54,10 @@ type Entry = { at: number; v?: number } & (
 //  heavy file gets a copy though its triangles are few, so what fitted is
 //  looked at again; 5: folded bones' skins are bound anew, so copies whose
 //  bones were folded are made again, and only those; 6: a place of many small
-//  pieces gets its copy, the smallest left out, so what failed is tried again)
-export const CopierVersion = 6;
+//  pieces gets its copy, the smallest left out, so what failed is tried
+//  again; 7: photos 4096 a side at full colour are read, and what failed is
+//  tried again)
+export const CopierVersion = 7;
 
 //  A file past this many bytes is heavy: a copy is made for its pictures alone
 const HeavyBytes = 1024 * 1024;

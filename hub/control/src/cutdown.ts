@@ -108,15 +108,17 @@ interface Pixels {
 }
 
 //  The largest picture decoded, whatever the checker took: the checker
-//  holds a `3d` model's to 4096 a side
+//  holds a `3d` model's to 4096 a side; and what the decoder may take for
+//  one, by its own count: 353 MB for a photo that size at full colour
 const MaxDecodedPixels = 4096 * 4096;
+const MaxDecodeMb = 384;
 
-function decode(bytes: Uint8Array, mediaType: string): Pixels {
+export function decode(bytes: Uint8Array, mediaType: string): Pixels {
     if ('image/png' === mediaType) {
         const png = PNG.sync.read(Buffer.from(bytes));
         return { width: png.width, height: png.height, rgba: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };
     }
-    const j = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MaxDecodedPixels / 1e6 + 1, maxMemoryUsageInMB: 256 });
+    const j = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: MaxDecodedPixels / 1e6 + 1, maxMemoryUsageInMB: MaxDecodeMb });
     return { width: j.width, height: j.height, rgba: j.data };
 }
 
@@ -175,6 +177,30 @@ function useOf(doc: Document, texture: Texture): Use {
         return marked;
     }
     return names.some(n => NormalEntries.has(n)) ? 'normal' : 'data';
+}
+
+//  A large picture that's dark, as a room's light painted into its walls is,
+//  stays a photo: the compressed kind says a colour in steps of 8 of 255,
+//  which in the dark are blotches of other colours, however well it's made
+//  (2026-12-25). A photo is no more to send, though more to hold once
+//  unpacked, so only the few that need it: this many pixels a side as the
+//  model has it, and this dark, all its pixels together, of 255
+const PhotoFromSide = 2048;
+const PhotoBelow = 40;
+const PhotoQuality = 90;
+
+export function staysPhoto(p: Pixels, was: number, use: Use): boolean {
+    if ('colour' !== use || was < PhotoFromSide) {
+        return false;
+    }
+    let sum = 0;
+    for (let i = 0; i < p.rgba.length; i += 4) {
+        if (p.rgba[i + 3]! < 255) {
+            return false; //  (a photo has no see-through)
+        }
+        sum += 0.3 * p.rgba[i]! + 0.59 * p.rgba[i + 1]! + 0.11 * p.rgba[i + 2]!;
+    }
+    return sum / (p.rgba.length / 4) < PhotoBelow;
 }
 
 async function encodeKtx2(p: Pixels, use: Use): Promise<Uint8Array> {
@@ -970,7 +996,8 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
             continue;
         }
-        const pixels = shrink(decode(image, type), sides.get(texture) ?? target.textureSide);
+        const whole = decode(image, type);
+        const pixels = shrink(whole, sides.get(texture) ?? target.textureSide);
         //  a compressed picture can't be read in the browser, so the colour a
         //  part glows, for the light it gives, is said beside it
         const glows = doc.getRoot().listMaterials().filter(m => m.getEmissiveTexture() === texture);
@@ -978,7 +1005,12 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         for (const m of glow ? glows : []) {
             m.setExtras({ ...m.getExtras(), hubGlow: glow });
         }
-        texture.setImage(await encodeKtx2(pixels, useOf(doc, texture))).setMimeType('image/ktx2');
+        const use = useOf(doc, texture);
+        if (staysPhoto(pixels, Math.max(whole.width, whole.height), use)) {
+            texture.setImage(jpeg.encode({ width: pixels.width, height: pixels.height, data: pixels.rgba }, PhotoQuality).data).setMimeType('image/jpeg');
+            continue;
+        }
+        texture.setImage(await encodeKtx2(pixels, use)).setMimeType('image/ktx2');
         textures++;
     }
     if (0 === textures) {

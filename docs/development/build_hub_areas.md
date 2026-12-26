@@ -423,14 +423,20 @@ moved into the alleys, clear of the shops' doors.
     a deck or without, or no cable at all; kept with one's deck choice, and seen
     by others. Placed by the figure's bones; one without them, from the middle of
     its body. Later: a small port drawn there, its look to choose.
-- **The apartment** (2026-12-25; a first design, waiting for the owner's word): a main
+- **The apartment** (2026-12-25; on the test hub, not live): a main
   room of our own, 10 by 7.5 m, with a rain window over the city, a kitchen and bar,
   a lounge, a fish tank, a desk and shelves; a 3.2 m hallway from it to the owner's
   Neon Moon Bedroom (dylanheyes, CC BY 4.0), the moon seen down it from the lounge.
   One comes by a lift, from the Long Street's APARTMENTS front. The radio and the
-  laptop there to become the live ones. `art-drafts/apartment` (concept.py, shots).
-  The bedroom alone is 294,000 triangles, near all Low allows a place: its sheets
-  and pillows to be thinned first. The ready-made apartment model stays on the node.
+  laptop there are the live ones. Its light is worked out beforehand and painted
+  into its pictures (`art-drafts/apartment/tools`: concept.py the design, room.py
+  the light, place.py the place and its things); the fan, the rain and the traffic
+  move, 24 s round.
+  The bedroom, 294,000 triangles alone, was thinned to 73,000; the whole is 117,000.
+  APARTMENTS on the street has a lobby now, the lift at its end. For it the hub
+  learned to read photos 4096 a side at full colour, and leaves large dark
+  pictures as photos in its Low and Medium copies (compressed, they blotch). Later: the hallway's two shut doors could lead somewhere;
+  the window seat and the bed can't be sat on. The ready-made apartment model stays on the node.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to

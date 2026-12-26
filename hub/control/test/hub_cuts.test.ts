@@ -657,6 +657,26 @@ test("an avatar's head keeps more of its triangles than its body does, the whole
     assert.ok(avatar.all <= 1500 && Math.abs(avatar.all - plain.all) < 100, `${avatar.all}, ${plain.all}`);
 });
 
+test('a photo as large as a model may carry, at full colour, is read (2026-12-25)', async () => {
+    const { decode } = await import('../src/cutdown.ts');
+    const jpeg = (await import('jpeg-js')).default;
+    const side = 4096;
+    //  (this encoder keeps every pixel's colour, none shared)
+    const photo = jpeg.encode({ width: side, height: side, data: new Uint8Array(side * side * 4).fill(120) }, 50).data;
+    const p = decode(photo, 'image/jpeg');
+    assert.deepEqual([p.width, p.height, p.rgba.length], [side, side, side * side * 4]);
+});
+
+test("a large dark picture stays a photo in a copy; a light one, a small one, one that's see-through and a normal map don't (2026-12-25)", async () => {
+    const { staysPhoto } = await import('../src/cutdown.ts');
+    const p = (grey: number, alpha = 255) => ({ width: 8, height: 8, rgba: new Uint8Array(256).map((_, i) => (3 === i % 4 ? alpha : grey)) });
+    assert.equal(staysPhoto(p(20), 4096, 'colour'), true);
+    assert.equal(staysPhoto(p(120), 4096, 'colour'), false);
+    assert.equal(staysPhoto(p(20), 1024, 'colour'), false);
+    assert.equal(staysPhoto(p(20, 128), 4096, 'colour'), false);
+    assert.equal(staysPhoto(p(20), 4096, 'normal'), false);
+});
+
 test("an older copier's failure is tried again, and an avatar's plain copy made again; others' copies kept", async () => {
     const s = setup({ cut: body => (body.equals(Body) ? { error: 'too many bones' } : { glb: checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 0.5, 0.5)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * MB)).cleaned, figures: { trianglesBefore: 50, trianglesAfter: 12, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } }) });
     try {
