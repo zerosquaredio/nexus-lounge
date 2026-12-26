@@ -1,6 +1,7 @@
 //  Runs the control plane: node src/main.ts [config.json]
 
 import { addedGames } from './arcade.ts';
+import { closeServers } from './stopping.ts';
 import { HubGalleries } from './library_import.ts';
 import { AccountStatuses, checkAccounts } from './account_status.ts';
 import { Groups } from './groups.ts';
@@ -637,9 +638,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         stream?.stop();
         chat?.stop();
         clearInterval(checkTimer);
-        site.close();
         mudGate?.server.close();
-        server.close(() => {
+        void closeServers([server, site]).then(() => {
             registry.close();
             process.exit(0);
         });

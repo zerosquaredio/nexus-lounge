@@ -384,9 +384,9 @@ moved into the alleys, clear of the shops' doors.
     eight terminals; guides in `docs/user/the_common_space.md` and
     `docs/admin/voice_server.md`. Next: more games; more than two playing at once,
     and over the internet, still to be tried.
-  - *Found on the way:* a restart waits up to 90 seconds, then stops the hub by
-    force, if it's making a light copy of a model. Harmless, but the hub is away
-    meanwhile: later, let a copy being made go at once when asked to stop.
+  - *Found on the way, and fixed* (not live yet): told to stop, the hub waited for
+    every open connection to end, so a silent one held it until the system stopped
+    it by force after 90 seconds. Now they're cut after a second (`src/stopping.ts`).
   - **HexGL can't go on the public hub yet:** its licence says MIT, but nine of its
     files still say CC BY-NC 3.0, and its README says a file's own notice wins. The
     author has been asked (its issue 76, open). Test hub only.
