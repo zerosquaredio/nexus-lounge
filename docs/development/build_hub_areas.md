@@ -289,8 +289,8 @@ Left (it went live with these open, for the owner to walk through):
 
 - Low's limit is 300,000 triangles a place: the street needs a lighter copy of
   its own. The hub's was refused (41,846 triangles, of 30,000 allowed a room).
-- About 55 MB fetched on a first visit at Medium: smaller, or in parts. (On the
-  test hub 2026-12-25: a third fewer triangles, its shopfronts thinned, and a
+- About 55 MB fetched on a first visit at Medium: smaller, or in parts. (Live
+  2026-12-25: a third fewer triangles, its shopfronts thinned, and a
   Low copy of its own; `build_asset_levels.md`, *Whole places, lighter*.)
 - The apartment's and the future room's doors, and the arcade, are only fronts.
 - The dragon gate's posts can be walked through; the gate is part of the

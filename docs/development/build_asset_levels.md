@@ -369,7 +369,7 @@ The first visits after a hub is updated are as before, until it has made its
 copies: 4 to 30 seconds each on this PC, one at a time, and about three
 times that on the public hub.
 
-**Whole places, lighter** (on the test hub 2026-12-25). The Long Street had no
+**Whole places, lighter** (live 2026-12-25). The Long Street had no
 Low copy, so Low was sent the street as made: 28 MB, 373,000 triangles.
 
 - *A place is thinned by the metre* (`thinPlace`, `cutdown.ts`): all its
