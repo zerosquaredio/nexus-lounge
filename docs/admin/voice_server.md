@@ -5,7 +5,7 @@ keeps each voice room to the people allowed in it, and how to run, check,
 update and turn off the voice server. For how people use voice, see
 [voice.md](../user/voice.md); for the design, see
 [build_voice.md](../development/build_voice.md).
-Last updated 2026-12-16.
+Last updated 2026-12-25.
 
 ## 1. What's involved
 
@@ -16,7 +16,8 @@ Last updated 2026-12-16.
 | **The browser** (`voice/space_voice.js`, with LiveKit's client in `vendor/livekit/`) | Joins the room of the place its person stands in, places each voice where its speaker stands, and turns the mic on only when asked | The map page, loaded only when someone presses **Voice** |
 | **Caddy** | Serves the voice server's signalling at `voice.<domain>`, with a certificate made on demand like a board's | The generated Caddyfile (`hubctl caddyfile`) |
 
-There is one voice room per place, named `place-<place id>`. Nothing about
+There is one voice room per place, named `place-<place id>`, and one more for
+its screens where something is cast to them (section 15). Nothing about
 voice is kept on the server: no recordings, and no transcripts (people can
 ask for transcription in a later step, which will be opt-in and will say so).
 
@@ -320,3 +321,38 @@ per-person volume as voices. Nothing is made or kept on the hub.
   minute at most, and gives a page only those since its last ask, and
   under 20 seconds old, by the same rule as the live stream.
 - **Not yet:** a person's own voice file from their board or node.
+
+## 15. Places' screens (the arcade)
+
+What someone plays at an arcade terminal is shown on a screen in the room.
+The picture goes through the same voice server, in a room of its own for
+each place, `screens-<place id>`. It needs no settings: with voice on, it
+works; with voice off, games can still be played, but show on no wall.
+
+- **Who may cast:** only someone holding a terminal in that place, which the
+  hub gives to one person at a time, standing at it. Their pass lets them
+  send one picture, no microphone and no data, and see nobody else's.
+- **Who may watch:** anyone signed in and standing in the place. Their pass
+  lets them receive only.
+- **Kept to the rules** as voice rooms are: every few seconds the hub sends
+  out anyone who has left the place, been kept out or blocked, or no longer
+  holds a terminal. The log says `screens: … sent out of screens-<place>`.
+- **Ending a turn:** the place's owners and moderators, and the hub's, press
+  **End their turn** in the terminal's panel. The log says who ended whose.
+- **Nothing is recorded.**
+
+**What it uses.** The player's browser sends two sizes, 1280×720 (up to
+2.5 Mbit/s) and 640×360 (0.5 Mbit/s), at 30 pictures a second, and
+neither while nobody watches it. Each watcher fetches only the screens in
+sight, at the size they're seen: at most two on Low, four on Medium, eight
+on High. So the most one watcher can take is about 20 Mbit/s, and usually far less.
+The server only passes the pictures on; it doesn't remake them.
+
+**Games** are folders, each with a `game.json`. The hub ships with those in
+`hub/control/games`. To add one, put its folder in `games` beside the hub's
+database (`/srv/hub/data/games`), and restart `hub-control`; one it can't
+take is named in the log, with why. Each runs in the player's browser in a sandboxed frame with no
+network. Check a game's licence first, every file of it: some
+that say MIT hold parts that may not be used on a public site. A terminal is
+given its game by a file of edits (`hubctl world apply`): its `arcade` fact
+names the game's folder, and `casts` the thing whose `screen` is `cast`.

@@ -2,7 +2,7 @@
 
 For anyone using a hub's common space: on the hub's own pages (**Who's
 around** and **Chat**), or from a board, through its **hub's space** door.
-Last updated 2026-12-17.
+Last updated 2026-12-25.
 
 ## Who sees you
 
@@ -708,6 +708,56 @@ with tabs; **Close** or **Escape** closes it.
   wire is and whether its program is working. **Permissions** is still to
   come. **Settings**: the terminal's own settings, as for any thing.
 - In a board's door, `/use TERMINAL` lists its drives in words.
+
+## Playing at an arcade terminal
+
+Some terminals are games. In a room with an arcade, each terminal has a
+game of its own, and a big screen on the wall that shows whatever is being
+played there.
+
+- **To play:** sign in, walk up to a terminal and press **E**, or click it.
+  Its panel shows the game, its keys and who made it. Press **Play**: the
+  game fills your screen.
+- **To stop:** press **Leave the game**, at the top. **Escape** leaves full
+  screen, and in some games pauses; it doesn't end your turn.
+- **Everyone in the room sees you play**, on the terminal's screen on the
+  wall, and the chat says you started. Only the game's picture is sent,
+  never the rest of your screen. The line at the top says whether it's on
+  the wall.
+- **The sound** is yours alone: the wall screens are silent.
+- **One person plays at a terminal at a time.** If someone has it, the panel
+  says who; watch them on the wall, or take another terminal. Your turn
+  ends when you leave the game, leave the room or close the page. The
+  room's owners and moderators can end a turn with **End their turn**.
+- **To watch,** you need the 3D view, signed in and in the room. How many
+  screens move at once depends on **Detail**: two on Low, four on Medium,
+  eight on High. The others show the game's still picture.
+
+The game runs in your own browser, not on the hub, so how smoothly it goes
+depends on your computer. If it struggles, fewer pictures are sent to the
+wall, so that your game keeps its speed. The first games are played with a
+keyboard and a mouse. What a game saves (a best score, say) is kept in your
+browser; nothing is shared between terminals.
+
+## The cable, and where you plug in
+
+While you use a terminal (a game's, a node's or a board's), a cable runs to
+it from your cyberdeck, for everyone in the room to see in 3D. It shows
+**that** you're using it, never what for: not which file you opened, or
+what you typed. It goes when you close the terminal.
+
+**Where it goes in on you** is yours to choose, on
+your profile (**/me** on the hub), under **Where you plug
+in**: your deck, your hand, a port on the side of your neck behind the ear,
+one at the back of your neck, or no cable at all. Until you choose, it's
+your deck, or your hand if you carry none.
+
+**For builders:** any thing can have a cable while it's used. In build mode,
+choose **Cable while used** under **Look** in its panel, or type
+`/cable THING on`, `off`, or a colour (`/cable lamp cyan`).
+`/cable THING auto` puts it back: on for terminals, off for the rest. The
+**Wires** switch is something else (the room's data connections), and
+doesn't change it.
 
 ## Playing chess
 

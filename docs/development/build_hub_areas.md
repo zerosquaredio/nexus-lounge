@@ -380,8 +380,10 @@ moved into the alleys, clear of the shops' doors.
     Underrun (Dominic Szablewski, MIT) ships with the hub beside Neon Drift; the
     terminals take turns between them. Two playing at once, a third watching:
     no slower for any of them on this PC.
-  - *Before it's live:* more games for the eight terminals; the voice server's
-    room for it on the live server; user and admin guides.
+  - *Ready to go live* (2026-12-25), with the two games shared between the eight
+    terminals: guides written (`docs/user/the_common_space.md`,
+    `docs/admin/voice_server.md`), and the change and its undo rehearsed on a copy.
+    The live voice server needs no change. After it: more games.
   - **HexGL can't go on the public hub yet:** its licence says MIT, but nine of its
     files still say CC BY-NC 3.0, and its README says a file's own notice wins. The
     author has been asked (its issue 76, open). Test hub only.
