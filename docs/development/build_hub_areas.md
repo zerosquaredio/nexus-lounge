@@ -400,7 +400,14 @@ moved into the alleys, clear of the shops' doors.
     wire shows from one's deck while one uses a thing. Proposed: on by default for
     what's electronic (game terminals, node and board terminals), off for the
     rest, set either way by its builder; seen without the Wires switch (that one shows
-    data connections, and is off at first); none from someone who carries no deck.
+    data connections, and is off at first).
+  - *Where one plugs in, as a person's setting* (the owner's idea, 2026-12-25):
+    their deck, a hand, a data port at the side of the neck behind the ear, or at
+    the back of the neck; perhaps other places (a wrist, a temple). Proposed: the
+    deck by default, the hand for those who carry none, any of them to choose with
+    a deck or without, or no cable at all; kept with one's deck choice, and seen
+    by others. Placed by the figure's bones; one without them, from the middle of
+    its body. Later: a small port drawn there, its look to choose.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
