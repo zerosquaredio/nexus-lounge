@@ -129,8 +129,25 @@ has a picture over 4096 a side (looked through 2026-12-26). So for them ultra
 means less taken away, not larger pictures: the general store is 148 MB as
 downloaded, 21 MB as the hub has it. Pictures at 8192 would come from our own
 rooms, made again finer, and from Poly Haven's ground and walls (CC0).
-**First**, one room both ways, side by side in the client, to see that it's
-worth the size.
+**One room both ways** (the apartment, 2026-12-26, in the client at the
+Ultra detail, 2560x1440): its light painted again at 8192 a side, for 4096,
+its cloth less thinned, round things rounder.
+
+| | As the hub has it | Finer |
+|---|---|---|
+| File, pictures as JPEG | 12.5 MB | 29.8 MB (121 MB lossless) |
+| Triangles | 118,000 | 246,000 |
+| Frames a second | 133 to 134 | 131 to 133 |
+| Graphics memory in use, whole computer | 7.2 GB | 8.1 GB |
+
+Side by side they are close to the same at a normal distance: a fridge
+handle, the wall behind the lamps, a rug's weave are clearer. Larger pictures
+alone aren't worth a level of their own for a room like this. What it lacks
+is **how it's made**: its light is painted on, so nothing in it shines, or
+changes as one moves. So, before the level or the ultra pack is built, the
+same room with real materials (roughness, bumps), its lamps lit as it's
+drawn, and real reflections: work for the Ultra detail, with web-sized files.
+The finer room and its script are in `art-drafts/apartment`.
 
 ## 4. Later
 
