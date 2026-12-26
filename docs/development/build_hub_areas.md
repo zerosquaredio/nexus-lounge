@@ -437,7 +437,12 @@ moved into the alleys, clear of the shops' doors.
   learned to read photos 4096 a side at full colour, and leaves large dark
   pictures as photos in its Low and Medium copies (compressed, they blotch);
   and its JPEG decoder takes under half the memory it did (vendor/jpeg-js). Later: the hallway's two shut doors could lead somewhere;
-  the window seat and the bed can't be sat on. The ready-made apartment model stays on the node.
+  the window seat and the bed can't be sat on.
+  Seen once, not explained (2026-12-26, live): one's own avatar gone but for its
+  deck on sitting on a bar stool; back after a reload. Not repeated on the test hub
+  with the same avatar (each seat, Detail and way of sitting, by the lift, and
+  the view's culling checked). If it's seen again: Detail, how long the page was
+  open, whether standing brings it back, and the browser's console. The ready-made apartment model stays on the node.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
