@@ -357,7 +357,7 @@ moved into the alleys, clear of the shops' doors.
   (BKcore; its analytics to be taken out), Underrun (phoboslab). A light-cycle
   game and a hacking puzzle to be our own: those found carry a film's or a
   game's name.
-- **The arcade, built on the test hub** (2026-12-25; space protocol 1.47; not live):
+- **The arcade, built on the test hub** (2026-12-25; space protocol 1.47):
   - *How it works.* A game is a folder in `hub/control/games` (or `games` beside the
     hub's database, for those its admin adds) with a `game.json`; it runs in a
     sandboxed frame with no network, in the player's own browser. A built thing's
@@ -380,10 +380,13 @@ moved into the alleys, clear of the shops' doors.
     Underrun (Dominic Szablewski, MIT) ships with the hub beside Neon Drift; the
     terminals take turns between them. Two playing at once, a third watching:
     no slower for any of them on this PC.
-  - *Ready to go live* (2026-12-25), with the two games shared between the eight
-    terminals: guides written (`docs/user/the_common_space.md`,
-    `docs/admin/voice_server.md`), and the change and its undo rehearsed on a copy.
-    The live voice server needs no change. After it: more games.
+  - *Live* (2026-12-26 UTC, hub b0e4542c), with the two games shared between the
+    eight terminals; guides in `docs/user/the_common_space.md` and
+    `docs/admin/voice_server.md`. Next: more games; more than two playing at once,
+    and over the internet, still to be tried.
+  - *Found on the way:* a restart waits up to 90 seconds, then stops the hub by
+    force, if it's making a light copy of a model. Harmless, but the hub is away
+    meanwhile: later, let a copy being made go at once when asked to stop.
   - **HexGL can't go on the public hub yet:** its licence says MIT, but nine of its
     files still say CC BY-NC 3.0, and its README says a file's own notice wins. The
     author has been asked (its issue 76, open). Test hub only.
