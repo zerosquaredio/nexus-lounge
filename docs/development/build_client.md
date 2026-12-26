@@ -151,6 +151,22 @@ worth the size.
   copies made there (`cutdown.ts`, by their node), so a small hub needn't.
   What's made for oneself needs no trust; what others will be sent, the hub
   still checks, which is cheaper than making it.
+- **Lighter copies made for everyone** (the owner's, 2026-12-26): the hub's
+  queue of copies wanted (`hub_cuts.ts`), taken up by users' computers and
+  sent back for others.
+  - *One's own models first*: a maker may already give their own `3d-low`,
+    so their computer's copy asks no new trust.
+  - *Others' models*: the hub's check (`checkGlb`) finds a copy safe, not
+    that it looks like the original. So the same copy is asked of two
+    unrelated people's computers and kept when both give the same bytes
+    ([compute.md](compute.md) §6.2), or an admin names whose computers may.
+    That needs the copying to give the same bytes on every computer: one
+    model did, three runs on one computer under two versions of Node
+    (2026-12-26); other kinds of processor are to be tried. Work done on a graphics
+    card can't be counted on for it.
+  - Opt-in, with limits on time and when, only for models the helper may
+    see; the hub makes a copy itself if nobody has after a while.
+  - By the node more than the client: it can run when one isn't in the world.
 - **Its own settings**: choosing the hub in a window; frame limit.
 - **Giving it to others**: an installer, an icon, signing, updates (Chrome's
   security mends come only with a new Electron), Electron's fuses set.
