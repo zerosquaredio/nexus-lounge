@@ -721,6 +721,17 @@ A flat over the city, open to everyone who's signed in.
   hub's own node plays the one and drives the other.
 - The bedroom is down the hallway.
 
+## The Futuristic Room on the Long Street
+
+A small cyberpunk bedsit, open to everyone who's signed in.
+
+- **To get there:** walk down the Long Street to the FUTURE ROOM sign and go
+  along the passage under it. The heavy yellow door at its end parts as you
+  come near.
+- **To leave,** go back through the room's own yellow door, which slides open.
+- **To sit,** walk up to the bed, the couch, the office chair or the lounge
+  chair and press **X**.
+
 ## Playing at an arcade terminal
 
 Some terminals are games. In a room with an arcade, each terminal has a

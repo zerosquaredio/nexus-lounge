@@ -443,8 +443,8 @@ moved into the alleys, clear of the shops' doors.
   with the same avatar (each seat, Detail and way of sitting, by the lift, and
   the view's culling checked). If it's seen again: Detail, how long the page was
   open, whether standing brings it back, and the browser's console. The ready-made apartment model stays on the node.
-- **The Futuristic Room moves to the street** (the owner's, 2026-12-26; built on
-  the test hub): the room the test board published (denis_cliofas, CC BY 4.0),
+- **The Futuristic Room moves to the street** (the owner's; live
+  2026-12-26, and off the test board): the room the test board published (denis_cliofas, CC BY 4.0),
   its furniture and seats as they were, now a place of the hub's own. A board's
   door can't be given a spot in a hub place (the hub checks a place's `spots`
   against its own exits), and it would have needed the test board running.
