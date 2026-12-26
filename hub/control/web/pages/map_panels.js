@@ -221,6 +221,7 @@ function openObject(id, settings) {
     //  a node terminal's interface: its files, or its status (|settings|
     //  'configure': F, a right-click)
     if ('built' === o.type && o.terminal && true !== settings) { openTerminal(id, 'configure' === settings ? 'storage' : 'files'); return; }
+    if ('built' === o.type && o.arcade && true !== settings && 'configure' !== settings) { openArcade(id); return; }
     while (panel.firstChild) { panel.removeChild(panel.firstChild); }
     if (shown && shown.stop) { shown.stop(); }
     shown = { id: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
@@ -676,6 +677,77 @@ function openTerminal(id, tab) {
         ]
     });
 }
+//  A game at an arcade's terminal (src/arcade.ts): its picture, what it is
+//  and who made it, who plays now, and Play, which fills the screen with it
+//  while its picture is cast to the terminal's screen on the wall
+//  (web/arcade_play.js). The world isn't drawn behind it meanwhile
+var gamePlaying = null;
+function openArcade(id) {
+    var o = state && state.entities.get(id);
+    if (!o || !o.arcade) { return; }
+    var game = o.arcade;
+    ifaceWin.open({
+        id: id,
+        title: game.title,
+        about: game.words || '',
+        tabs: [{ key: 'play', label: 'Play', draw: function (into, win) {
+            var now = state.entities.get(id), a = (now && now.arcade) || game;
+            var by = a.player && state.entities.get(a.player), mine = a.player === you;
+            if (a.picture) {
+                var pic = html('img', undefined, 'game-still');
+                pic.src = a.picture;
+                pic.alt = 'A picture of ' + a.title;
+                into.appendChild(pic);
+            }
+            into.appendChild(html('p', !a.url ? 'The hub doesn’t have this game any more.' : a.busy && !mine ? (by ? by.label : 'Someone') + ' is playing it now' + (a.casts ? ': watch it on its screen.' : '.') : a.casts ? 'It fills your screen, and everyone here sees you play on the wall.' : 'It fills your screen.'));
+            var row = html('div', undefined, 'row');
+            var play = html('button', 'Play');
+            play.type = 'button';
+            play.disabled = !a.url || (a.busy && !mine);
+            play.addEventListener('click', function () { playArcade(id, win); });
+            row.appendChild(play);
+            if (a.busy && !mine) {
+                var stop = html('button', 'End their turn');
+                stop.type = 'button';
+                stop.title = 'For those with the say over this place';
+                stop.addEventListener('click', function () {
+                    fetch('/space/arcade/stop', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'thing=' + encodeURIComponent(id) })
+                        .then(function (r) { return r.json(); }).then(function (j) { win.say(j.error || 'Their turn is over.'); }).catch(function () { win.say('The hub did not answer.'); });
+                });
+                row.appendChild(stop);
+            }
+            into.appendChild(row);
+            if (a.credit) { into.appendChild(html('p', a.credit, 'dim')); }
+        } }]
+    });
+}
+//  who plays has changed: the window open on it drawn again
+function updateArcade() {
+    var win = ifaceWin.current(), o = win && state && state.entities.get(win.id);
+    if (!o || !o.arcade) { return; }
+    var key = (o.arcade.busy ? 'busy ' : '') + (o.arcade.player || '');
+    if (undefined !== win.data.playing && win.data.playing !== key) { ifaceWin.show('play'); }
+    win.data.playing = key;
+}
+function playArcade(id, win) {
+    if (gamePlaying) { return; }
+    gamePlaying = true;
+    win.say('Starting…');
+    import('/web/arcade_play.js').then(function (m) {
+        return m.playAt(id, { over: function (why) {
+            gamePlaying = null;
+            if (view3d && view3d.rest) { view3d.rest(false); }
+            setStatus(why || 'You left the game.');
+            focusView();
+        } });
+    }).then(function (g) {
+        if (gamePlaying) { gamePlaying = g; if (view3d && view3d.rest) { view3d.rest(true); } }
+        if (ifaceWin.current() === win) { ifaceWin.close(); }
+    }).catch(function (e) {
+        gamePlaying = null;
+        win.say(e.message || 'It did not start; try again.');
+    });
+}
 function updateDeck() {
     var into = shown.words, me = standing(), z = me && state.entities.get(me.place);
     while (into.firstChild) { into.removeChild(into.firstChild); }
@@ -765,11 +837,11 @@ function useTerminalNear(tab) {
     if (!me || !zone) { return false; }
     var at = posAt(me, zone), best = null, far = 2.5;
     state.entities.forEach(function (e) {
-        if ('built' !== e.type || e.zone !== zone.id || !e.terminal || !e.at) { return; }
+        if ('built' !== e.type || e.zone !== zone.id || !(e.terminal || e.arcade) || !e.at) { return; }
         var d = Math.hypot(e.at.x - at.x, e.at.z - at.z);
         if (d < far) { far = d; best = e; }
     });
-    if (best) { openTerminal(best.id, tab); }
+    if (best && best.arcade) { openArcade(best.id); } else if (best) { openTerminal(best.id, tab); }
     return !!best;
 }
 function seatNear() {

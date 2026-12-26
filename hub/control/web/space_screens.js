@@ -434,7 +434,9 @@ export function screenParts(root) {
 }
 
 //  |parts| showing |screen|, each on a material of its own (the model's are
-//  shared with others wearing it), lit by itself
+//  shared with others wearing it), lit by itself. A |screen| with a |glow|
+//  under 1 shows a picture rather than light: only its own colours, the
+//  room's lamps not added, and glowing round it by that much (space_fx.js)
 export function showOn(parts, screen) {
     return parts.map(m => {
         const mat = m.material.clone();
@@ -443,6 +445,11 @@ export function showOn(parts, screen) {
             mat.emissive = new Color(0xffffff);
             mat.emissiveMap = screen.texture;
             mat.emissiveIntensity = 1;
+            if (screen.glow < 1) {
+                mat.map = null;
+                mat.color = new Color(0x000000);
+                mat.userData = { ...mat.userData, glow: screen.glow };
+            }
         }
         mat.needsUpdate = true;
         m.material = mat;

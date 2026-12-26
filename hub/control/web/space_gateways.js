@@ -2,7 +2,7 @@
 //  drawn in its opening, whose frame and fill are space_gates.js's.
 
 import {
-    Color, DirectionalLight, DoubleSide, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Plane,
+    Box3, Color, DirectionalLight, DoubleSide, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Plane,
     Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
 } from '../vendor/three/build/three.module.js';
 import { lowOf, outlineOf } from './room_shape.js';
@@ -170,6 +170,18 @@ export class Gateways {
             mesh.position.y = frame.hole.y;
         };
         cut(fill.mesh);
+        //  what stands out of the wall, for the camera to keep out of
+        //  (space_3d.js clearFor)
+        if (!far) {
+            group.updateWorldMatrix(true, true);
+            const box = new Box3().setFromObject(model).applyMatrix4(group.matrixWorld.clone().invert());
+            this.v.gateFrames.set(g.name, {
+                at: { x: group.position.x, z: group.position.z },
+                facing: (Math.atan2(Math.sin(group.rotation.y), -Math.cos(group.rotation.y)) * 180) / Math.PI,
+                size: { x: box.max.x - box.min.x, y: box.max.y, z: 2 * Math.max(0, box.max.z) },
+                solid: true,
+            });
+        }
         let pane = far ? null : this.v.portalPanes.get(g.name);
         if (pane) {
             cut(pane);

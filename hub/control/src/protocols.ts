@@ -147,7 +147,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  once (H53)
         //  1.46: what can't be walked into: a zone's solids (its buildings),
         //  a built thing's solid (its size box, or parts: facts' solid)
-        version: '1.46',
+        //  1.47: a game played at a thing (facts' arcade), who plays it now,
+        //  and the thing whose screen it's cast to (casts; that thing's
+        //  screen: cast)
+        version: '1.47',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

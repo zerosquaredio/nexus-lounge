@@ -190,6 +190,10 @@ window.hubMap = {
     labelSize: function () { return labelSize; },
     wires: function () { return wires3d; },
     backdrop: function () { return backdrop3d; },
+    //  what's cast to the screens where one stands, to watch (space_casts.js)
+    joinScreens: function (on) {
+        return Promise.all([import('/web/screens_room.js'), hubPass('/space/screens/pass', 'The screens can’t be reached right now.')]).then(function (got) { return got[0].joinScreens(got[1], on); });
+    },
     //  who's speaking now (voice), by their person's id, for the 3D view
     speaking: function () { return voiceSpeaking || {}; },
     //  faces and emoji shown now, by person id: a Map of { face | emoji,

@@ -1,0 +1,10 @@
+{
+  "name": "Neon Drift",
+  "words": "Drift a lone ship through waves of vector foes. WASD or the arrows thrust, the mouse aims, hold to fire, Shift dashes, E sets off a pulse bomb.",
+  "version": "1.0",
+  "author": "gauravp-dev",
+  "credit": "Neon Drift by gauravp-dev (MIT), github.com/gauravp-dev/neon-drift. Font: Orbitron (OFL).",
+  "licence": "MIT",
+  "entry": "index.html",
+  "picture": "picture.jpg"
+}

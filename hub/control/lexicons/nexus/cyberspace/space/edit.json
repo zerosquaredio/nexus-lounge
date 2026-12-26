@@ -387,8 +387,18 @@
         "screen": {
           "type": "string",
           "maxLength": 16,
-          "knownValues": ["rain", "node", "none"],
-          "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, the screen a node offers in its room (node), or none (1.19)."
+          "knownValues": ["rain", "node", "cast", "none"],
+          "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, the screen a node offers in its room (node), what's played at the terminal that casts to it (cast, 1.47), or none (1.19)."
+        },
+        "arcade": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "For facts: the game played at the thing, one of the hub's by its name, or none (1.47)."
+        },
+        "casts": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "For facts: the thing whose screen the game played at this one is cast to (its screen: cast), or none (1.47)."
         },
         "solid": {
           "type": "unknown",

@@ -142,6 +142,7 @@ function drawAll() {
     if (win && (!of || !me0 || (of.zone && me0.place !== of.zone))) { ifaceWin.close(); }
     //  (voice's and the people panel's trouble never stops the map
     //  being drawn: said in the console, the rest drawn)
+    try { updateArcade(); } catch (err) { if (window.console) { console.error('arcade:', err); } }
     try { syncVoice(); } catch (err) { if (window.console) { console.error('voice bar:', err); } }
     try { drawPeople(); } catch (err) { if (window.console) { console.error('people panel:', err); } }
     var p = places(), all = p.rooms.concat(p.leaves), at = {};

@@ -3,6 +3,7 @@
 //  field (checkOp), and what a view is shown of what is built.
 
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
+import type { ArcadeView } from './arcade.ts';
 import type { Part } from './model_files.ts';
 import type { Piece } from './physics.ts';
 import type { Kind } from './placement.ts';
@@ -298,6 +299,10 @@ export interface EditOp {
     //  for facts: what its screen shows (rain, or none), where its model
     //  has one
     screen?: string;
+    //  for facts: the game played at it (arcade.ts: one of the hub's, by its
+    //  name, or none), and the thing whose screen it's cast to (or none)
+    arcade?: string;
+    casts?: string;
     //  for facts: the game it holds (chess in 3D, H49): a board's
     //  chessboard object by its id, drawn on its top at its size, played
     //  by those standing by it (or none)
@@ -427,7 +432,8 @@ export const MaxReactions = 8;
 export const NodeIds = /^hub$/;
 //  what a built thing's screen may show (the views draw it)
 //  (node: the screen a node offers in its room, as the zone says)
-export const Screens = ['rain', 'node'] as const;
+//  (cast: what's played at the terminal that casts to it, arcade.ts)
+export const Screens = ['rain', 'node', 'cast'] as const;
 //  what a built thing may be a globe of (H50): the views draw it
 export const Globes = ['earth'] as const;
 //  a game a thing may hold: a board's object, by its id
@@ -640,6 +646,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['node', 40],
         ['player', 16],
         ['screen', 16],
+        ['arcade', 40],
+        ['casts', 200],
         ['game', 760],
         ['globe', 16],
         ['plays', 760],
@@ -890,7 +898,9 @@ export interface BuiltEntity {
     //  station it's tuned to (<node>/<name>), as play set them
     player?: 'radio';
     //  what its model's screen shows (the view draws it: space_screens.js)
-    screen?: 'rain' | 'node';
+    screen?: (typeof Screens)[number];
+    //  the game played at it, who plays now, and where it's cast (arcade.ts)
+    arcade?: ArcadeView;
     //  the game it holds: a board's chessboard, by its object id (H49)
     game?: string;
     //  the globe it is (H50), and the satellites' orbits it shows, where

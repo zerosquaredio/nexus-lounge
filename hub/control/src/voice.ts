@@ -8,8 +8,13 @@
 //  each room (the server's own API, by a token only the hub can sign) and
 //  sends out anyone no longer let be there (moved on, out of the world,
 //  kept out, blocked or banned). Nothing is recorded, by the server or here.
+//
+//  Screens (build_hub_areas.md, the arcade): what someone plays at a
+//  terminal, cast to a screen on the wall, goes the same way, in a room of
+//  its own beside the place's voices (so watching needs no voice, and voice
+//  carries no pictures). Those there watch; only who holds a terminal casts.
 
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import type { HubConfig } from './config.ts';
 
 //  the key and secret the voice server was given (its keys: setting),
@@ -33,6 +38,16 @@ const AdminSeconds = 60;
 const SourceMicrophone = 'MICROPHONE';
 export const voiceRoomOf = (placeId: string): string => `place-${placeId}`;
 export const placeOfRoom = (room: string): string | null => (room.startsWith('place-') ? room.slice(6) : null);
+//  the room of a place's screens, and back
+export const screensRoomOf = (placeId: string): string => `screens-${placeId}`;
+export const placeOfScreens = (room: string): string | null => (room.startsWith('screens-') ? room.slice(8) : null);
+//  Who's in a room of screens, from their identity there: someone casting
+//  (cast:DID, one each), or watching (watch:DID#n, one a page they have open)
+export const castIdentity = (did: string): string => `cast:${did}`;
+export function screensWho(identity: string): { did: string; casts: boolean } | null {
+    const m = /^(cast|watch):(did:[^#]+)(#[0-9a-z]+)?$/.exec(identity);
+    return m ? { did: m[2]!, casts: 'cast' === m[1] } : null;
+}
 
 //  how the hub asks the server: a method of its RoomService, with a body
 export type VoiceApi = (method: string, body: object, token: string) => Promise<unknown>;
@@ -109,12 +124,13 @@ export class Voice {
     }
 
     //  The hub's rooms on the server, and who's in each (their DIDs), and
-    //  those of them who may be heard there now
-    async rooms(): Promise<{ room: string; place: string; people: string[]; heard: string[] }[]> {
+    //  those of them who may be heard there now (|placeOf|: which rooms,
+    //  the voices' or the screens')
+    async rooms(placeOf: (room: string) => string | null = placeOfRoom): Promise<{ room: string; place: string; people: string[]; heard: string[] }[]> {
         const listed = (await this.api('ListRooms', {}, this.adminToken())) as { rooms?: { name?: string }[] };
         const out = [];
         for (const r of listed.rooms ?? []) {
-            const place = r.name ? placeOfRoom(r.name) : null;
+            const place = r.name ? placeOf(r.name) : null;
             if (!r.name || !place) {
                 continue;
             }
@@ -190,29 +206,56 @@ export class Voice {
         return out;
     }
 
+    //  The same for the places' screens: anyone |mayStay| says may no longer
+    //  watch, or cast, there sent out
+    async sweepScreens(mayStay: (did: string, placeId: string, casts: boolean) => boolean, log: (line: string) => void = () => {}): Promise<void> {
+        for (const r of await this.rooms(placeOfScreens)) {
+            for (const identity of r.people) {
+                const who = screensWho(identity);
+                if (!who || !mayStay(who.did, r.place, who.casts)) {
+                    await this.remove(r.room, identity);
+                    log(`screens: ${identity} sent out of ${r.room}`);
+                }
+            }
+        }
+    }
+
+    //  A pass to the room of |placeId|'s screens: to watch what's cast there,
+    //  or, casting, to send one's own picture and see nobody's
+    screensPass(who: { did: string; name: string }, placeId: string, casts: boolean): VoicePass {
+        return this.signed(casts ? castIdentity(who.did) : `watch:${who.did}#${randomBytes(6).toString('hex')}`, who.name, screensRoomOf(placeId), {
+            canPublish: casts,
+            canSubscribe: !casts,
+            canPublishData: false,
+            ...(casts ? { canPublishSources: ['camera'] } : {}),
+        });
+    }
+
     //  A pass for |who| (their DID, and the name shown for them) to the room
     //  of the place |placeId|: to hear and be heard there, nothing more (no
     //  data, no video, no say over the room)
     //  |heard|: false, to hear only (a sound ban there, §2f)
     pass(who: { did: string; name: string }, placeId: string, heard = true): VoicePass {
+        return this.signed(who.did, who.name, voiceRoomOf(placeId), {
+            canPublish: heard,
+            canSubscribe: true,
+            canPublishData: false,
+            canPublishSources: ['microphone'],
+        });
+    }
+
+    //  A pass into |room| as |identity|, for what |may| allows there
+    private signed(identity: string, name: string, room: string, may: object): VoicePass {
         const now = Math.floor(this.now() / 1000);
-        const room = voiceRoomOf(placeId);
         const exp = now + PassSeconds;
         const token = signJwt(
             {
                 iss: this.key,
-                sub: who.did,
-                name: who.name,
+                sub: identity,
+                name,
                 nbf: now - 10,
                 exp,
-                video: {
-                    room,
-                    roomJoin: true,
-                    canPublish: heard,
-                    canSubscribe: true,
-                    canPublishData: false,
-                    canPublishSources: ['microphone'],
-                },
+                video: { room, roomJoin: true, ...may },
             },
             this.secret
         );

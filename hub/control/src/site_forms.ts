@@ -25,6 +25,7 @@ export function makeForms(site: SiteContext) {
         viewCookie, viewBack, objectPageFor, redirect, sessionCookie, keptCookie, agreementText, landing,
         roomRequestsPage, blockedFrom, libraryPage, json, reply, signOnStart, adminAct, roomsOwned,
         roomOwnerAct, moderateCommand, volumeFor, muteFor, reportFrom, setPlaceSound, setSoundBan, voicePass,
+        arcadePlay, arcadeKeep, arcadeStop, screensPass,
         voiceSaid, setVoice, chatToken, reportPage,
     } = site;
 
@@ -113,6 +114,20 @@ export function makeForms(site: SiteContext) {
         //  a pass into the voice room of the place they stand in (voice.ts)
         if ('/space/voice/pass' === path) {
             return voicePass(res, who);
+        }
+        //  a pass into the room of its screens, to watch (arcade.ts); a game
+        //  at a terminal there taken, kept and let go
+        if ('/space/screens/pass' === path) {
+            return screensPass(res, who);
+        }
+        if ('/space/arcade/play' === path) {
+            return arcadePlay(res, who, form.get('thing') ?? '');
+        }
+        if ('/space/arcade/keep' === path) {
+            return arcadeKeep(res, who);
+        }
+        if ('/space/arcade/stop' === path) {
+            return arcadeStop(res, who, form.get('thing') ?? '');
         }
         //  someone's sound off, or back on (§2f)
         if ('/space/soundban' === path) {

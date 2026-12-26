@@ -432,6 +432,12 @@ function drawPlaced(zone) {
             b.setAttribute('role', 'button');
             b.setAttribute('aria-label', t.title);
             pressable(b, function () { useOn(t.id); }, function () { useOn(t.id); });
+        } else if (here && t.arcade) {
+            //  a game at an arcade's terminal: a click opens it
+            b.setAttribute('tabindex', '0');
+            b.setAttribute('role', 'button');
+            b.setAttribute('aria-label', t.title + ' (a game: ' + t.arcade.title + ')');
+            pressable(b, function () { openArcade(t.id); }, function () { openArcade(t.id); });
         } else if (here && t.terminal) {
             //  a node terminal (resource_node.md §1.2): a click its drives;
             //  held or right-clicked, its status and settings

@@ -16,6 +16,10 @@ describe("the browser's scripts", () => {
                 .replace(/^\s*\/\/.*$/gm, '')
                 .replace(/'(?:[^'\\\n]|\\.)*'/g, "''");
             const known = new Set([...code.matchAll(/import\s*\{([^}]*)\}/g)].flatMap(m => m[1]!.split(',').map(n => n.trim().split(' as ').pop()!)));
+            //  (and from one imported while running)
+            for (const m of code.matchAll(/const\s*\{([^}]*)\}\s*=\s*await import\(/g)) {
+                m[1]!.split(',').forEach(n => known.add(n.trim()));
+            }
             for (const m of code.matchAll(/\b(?:class|const|let|var|function)\s+([A-Z]\w*)/g)) {
                 known.add(m[1]!);
             }

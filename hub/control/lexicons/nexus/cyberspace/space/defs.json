@@ -305,7 +305,7 @@
         },
         "start": {
           "type": "unknown",
-          "description": "Where people come in who come by no door or gate, where its builders set it (1.42): at, a point {x, y, z} in metres from the place's middle, and facing, degrees clockwise from north; near its middle where left out."
+          "description": "Where people come in who come by no door or gate, where its builders set it (1.42): at, a point {x, y, z} in metres from the place's middle, facing, degrees clockwise from north, and up, how far up a 3D view looks there at first, in degrees, left out for level (1.47); near its middle where left out."
         },
         "solids": {
           "type": "array",
@@ -1280,8 +1280,12 @@
         "screen": {
           "type": "string",
           "maxLength": 16,
-          "knownValues": ["rain", "node"],
-          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19)."
+          "knownValues": ["rain", "node", "cast"],
+          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19); cast, what's played at the terminal that casts to it (1.47)."
+        },
+        "arcade": {
+          "type": "unknown",
+          "description": "The game played at it (1.47): game, its name on the hub, and title; url, its page, run in a sandboxed frame, picture, its still picture, words and credit, where the hub has it; casts, the id of the thing whose screen it's cast to; busy, true while someone plays, and player, their person's id (left out for those who muted them)."
         },
         "solid": {
           "type": "unknown",

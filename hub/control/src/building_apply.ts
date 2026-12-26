@@ -355,7 +355,7 @@ export class BuildingApply {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
-                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
+                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.arcade || undefined !== op.casts || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
                     return r('build.usage.facts');
@@ -546,6 +546,28 @@ export class BuildingApply {
                         data.screen = sc;
                     }
                 }
+                //  a game played at it, and the screen it's cast to (arcade.ts)
+                if (undefined !== op.arcade) {
+                    const g = op.arcade.trim().toLowerCase();
+                    if (!g || 'none' === g) {
+                        delete data.arcade;
+                    } else if (!this.b.deps.arcade?.game(g)) {
+                        return r('build.arcade.unknown', { game: op.arcade, games: this.b.deps.arcade?.names().join(', ') || 'none' });
+                    } else {
+                        data.arcade = g;
+                    }
+                }
+                if (undefined !== op.casts) {
+                    const to = op.casts.trim();
+                    const screen = to && 'none' !== to.toLowerCase() ? thingOf(to) : null;
+                    if (!to || 'none' === to.toLowerCase()) {
+                        delete data.casts;
+                    } else if (!screen || screen.id === thing.id) {
+                        return r('build.thing.unknown', { name: to });
+                    } else {
+                        data.casts = screen.id;
+                    }
+                }
                 if (undefined !== op.globe) {
                     const gl = op.globe.trim().toLowerCase();
                     if (!gl || 'none' === gl) {
@@ -650,7 +672,7 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -827,7 +849,11 @@ export class BuildingApply {
                 }
                 const at = op.at ? this.b.exactly(place, op.at) : here;
                 const facing = (((Math.round(op.facing ?? standing.facing ?? 0) % 360) + 360) % 360);
-                await this.b.changePlaces(did, place, raw => ({ ...raw, start: { at: [round(at.x), round(at.z)], facing } }), `start, facing ${wayOf(facing)}`);
+                await this.b.changePlaces(did, place, raw => {
+                    //  (how far up one looks there stays the place's)
+                    const up = (raw.start as { up?: number } | undefined)?.up;
+                    return { ...raw, start: { at: [round(at.x), round(at.z)], facing, ...(undefined !== up ? { up } : {}) } };
+                }, `start, facing ${wayOf(facing)}`);
                 return r('build.start.set', { place: placeName, way: wayOf(facing) });
             }
             case 'dynamic': {

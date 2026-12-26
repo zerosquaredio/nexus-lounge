@@ -34,6 +34,15 @@ export const DefaultViewLimits: ViewLimits = { bytes: 64 * 1024 * 1024, files: 1
 export const ViewActs = ['move', 'use', 'carry', 'build'] as const;
 export type ViewAct = (typeof ViewActs)[number];
 
+//  What a package is: a view of the world, or a game an arcade's terminal
+//  runs (arcade.ts); each with its manifest's own file
+export type PackageKind = 'view' | 'game';
+const ManifestFile: Record<PackageKind, string> = { view: 'view.json', game: 'game.json' };
+//  the script every game is given, which its page asks for first (<script
+//  src="hub_game.js">): it hands its picture to the hub's page
+//  (games/hub_game.js)
+export const GameBridge = 'hub_game.js';
+
 //  What it needs to run, the hard requirement (vision §8.3)
 export const ViewRuntimes = ['canvas2d', 'webgl2', 'webgpu', 'webxr'] as const;
 
@@ -52,6 +61,9 @@ export interface ViewManifest {
     acts: ViewAct[];
     //  where it is one of the hub's levels, the level
     level?: '2d' | '3d-low' | '3d';
+    //  a game's still picture, a path in the package: shown while nobody
+    //  plays it
+    picture?: string;
     //  a page theme for the hub's controls around it while it's in use
     //  (decision 6): its colours for the page's slots, fonts and art, as a
     //  theme someone makes on /me/theme; checked as theirs are (viewTheme)
@@ -95,21 +107,53 @@ export function viewTheme(raw: unknown, name: string): { css: string } | { probl
 const text = (v: unknown, most: number): string | null =>
     'string' === typeof v && v.trim() && v.length <= most && !/[\u0000-\u001f‪-‮⁦-⁩]/.test(v) ? v.trim() : null;
 
-//  A manifest read and checked against the package's |files|: the manifest,
-//  or why it can't be taken
-export function readViewManifest(raw: unknown, files: Set<string>): { manifest: ViewManifest } | { problem: string } {
+//  What any package's manifest says, read from |file| and checked against
+//  the package's |files|
+function readBasics(raw: unknown, files: Set<string>, file: string): { m: Record<string, unknown>; name: string; entry: string } | { problem: string } {
     const m = (raw ?? {}) as Record<string, unknown>;
     if ('object' !== typeof raw || null === raw || Array.isArray(raw)) {
-        return { problem: 'view.json is not an object' };
+        return { problem: `${file} is not an object` };
     }
     const name = text(m.name, 60);
     if (!name) {
-        return { problem: 'view.json has no name (at most 60 characters)' };
+        return { problem: `${file} has no name (at most 60 characters)` };
     }
-    const entry = text(m.entry ?? 'index.html', 200)!;
+    const entry = text(m.entry ?? 'index.html', 200) ?? '';
     if (!files.has(entry) || !/\.html?$/i.test(entry)) {
         return { problem: `its entry, ${entry}, isn't an HTML file in the package` };
     }
+    return { m, name, entry };
+}
+const aboutOf = (m: Record<string, unknown>) => ({
+    words: text(m.words, 300) ?? '',
+    version: text(m.version, 30) ?? '0',
+    ...(text(m.author, 200) ? { author: text(m.author, 200)! } : {}),
+    ...(text(m.credit, 300) ? { credit: text(m.credit, 300)! } : {}),
+    ...(text(m.licence, 100) ? { licence: text(m.licence, 100)! } : {}),
+});
+
+//  A game's manifest: what it's called and who made it, its page and its
+//  still picture. It speaks no view protocol and acts for nobody
+export function readGameManifest(raw: unknown, files: Set<string>): { manifest: ViewManifest } | { problem: string } {
+    const got = readBasics(raw, files, ManifestFile.game);
+    if ('problem' in got) {
+        return got;
+    }
+    const picture = text(got.m.picture, 200);
+    if (picture && (!files.has(picture) || !typeOfFile(picture)?.startsWith('image/'))) {
+        return { problem: `its picture, ${picture}, isn't a picture in the package` };
+    }
+    return { manifest: { name: got.name, ...aboutOf(got.m), entry: got.entry, view: [], runtime: [], acts: [], ...(picture ? { picture } : {}) } };
+}
+
+//  A manifest read and checked against the package's |files|: the manifest,
+//  or why it can't be taken
+export function readViewManifest(raw: unknown, files: Set<string>): { manifest: ViewManifest } | { problem: string } {
+    const got = readBasics(raw, files, ManifestFile.view);
+    if ('problem' in got) {
+        return got;
+    }
+    const { m, name, entry } = got;
     const view = Array.isArray(m.view) ? m.view.filter((v): v is string => 'string' === typeof v) : 'string' === typeof m.view ? [m.view] : [];
     if (!view.length) {
         return { problem: 'view.json says no version of the view protocol ("view": ["1.0"])' };
@@ -127,11 +171,7 @@ export function readViewManifest(raw: unknown, files: Set<string>): { manifest: 
     return {
         manifest: {
             name,
-            words: text(m.words, 300) ?? '',
-            version: text(m.version, 30) ?? '0',
-            ...(text(m.author, 200) ? { author: text(m.author, 200)! } : {}),
-            ...(text(m.credit, 300) ? { credit: text(m.credit, 300)! } : {}),
-            ...(text(m.licence, 100) ? { licence: text(m.licence, 100)! } : {}),
+            ...aboutOf(m),
             entry,
             view,
             runtime,
@@ -144,6 +184,7 @@ export function readViewManifest(raw: unknown, files: Set<string>): { manifest: 
 
 export interface ViewPackage {
     hash: string;
+    kind: PackageKind;
     manifest: ViewManifest;
     files: Map<string, Buffer>;
     bytes: number;
@@ -197,7 +238,7 @@ export const typeOfFile = (path: string): string | null => Types[path.split('.')
 
 //  A package's files, checked: each of a type a view may be made of,
 //  within the limits, with a manifest that can be taken
-function checked(files: Map<string, Buffer>, limits: ViewLimits): { manifest: ViewManifest; bytes: number; theme: { themeCss?: string; themeProblem?: string } } | { problem: string } {
+function checked(files: Map<string, Buffer>, limits: ViewLimits, kind: PackageKind = 'view'): { manifest: ViewManifest; bytes: number; theme: { themeCss?: string; themeProblem?: string } } | { problem: string } {
     if (files.size > limits.files) {
         return { problem: `more than ${limits.files} files` };
     }
@@ -205,23 +246,23 @@ function checked(files: Map<string, Buffer>, limits: ViewLimits): { manifest: Vi
     for (const [path, body] of files) {
         bytes += body.length;
         if (!typeOfFile(path)) {
-            return { problem: `${path} isn't a kind of file a view may have` };
+            return { problem: `${path} isn't a kind of file a ${kind} may have` };
         }
     }
     if (bytes > limits.bytes) {
         return { problem: `more than ${Math.round(limits.bytes / 1024 / 1024)} MB` };
     }
-    const manifest = files.get('view.json');
+    const manifest = files.get(ManifestFile[kind]);
     if (!manifest) {
-        return { problem: 'no view.json at its top' };
+        return { problem: `no ${ManifestFile[kind]} at its top` };
     }
     let raw: unknown;
     try {
         raw = JSON.parse(manifest.toString('utf8'));
     } catch {
-        return { problem: "view.json isn't JSON" };
+        return { problem: `${ManifestFile[kind]} isn't JSON` };
     }
-    const read = readViewManifest(raw, new Set(files.keys()));
+    const read = ('game' === kind ? readGameManifest : readViewManifest)(raw, new Set(files.keys()));
     if ('problem' in read) {
         return read;
     }
@@ -245,6 +286,8 @@ export const MostTriedBytes = 256 * 1024 * 1024;
 
 export class ViewPackages {
     private packages = new Map<string, ViewPackage>();
+    //  the games, by their folders' names
+    private named = new Map<string, ViewPackage>();
     private deps: ViewPackagesDeps;
 
     constructor(deps: ViewPackagesDeps = {}) {
@@ -262,10 +305,26 @@ export class ViewPackages {
     //  The hub's own views: each folder in |dir| a package (its files below
     //  it); one that can't be taken is said and left out
     loadDir(dir: string): ViewPackage[] {
+        return this.loadFolders(dir, 'view').map(([, p]) => p);
+    }
+
+    //  The games an arcade's terminals may run: each folder in |dir|, by
+    //  its name, given |bridge| (the hub's own script, GameBridge)
+    loadGames(dir: string, bridge: Buffer): ViewPackage[] {
+        const got = this.loadFolders(dir, 'game', new Map([[GameBridge, bridge]]));
+        got.forEach(([name, p]) => this.named.set(name, p));
+        return got.map(([, p]) => p);
+    }
+
+    games(): ReadonlyMap<string, ViewPackage> {
+        return this.named;
+    }
+
+    private loadFolders(dir: string, kind: PackageKind, more: Map<string, Buffer> = new Map()): [string, ViewPackage][] {
         if (!existsSync(dir)) {
             return [];
         }
-        const out: ViewPackage[] = [];
+        const out: [string, ViewPackage][] = [];
         for (const name of readdirSync(dir).sort()) {
             const top = join(dir, name);
             if (!statSync(top).isDirectory()) {
@@ -283,15 +342,16 @@ export class ViewPackages {
                 }
             };
             walk(top);
-            const got = checked(files, this.limits());
+            more.forEach((body, path) => files.set(path, body));
+            const got = checked(files, this.limits(), kind);
             if ('problem' in got) {
-                this.deps.log?.(`views: ${name}: ${got.problem}`);
+                this.deps.log?.(`${kind}s: ${name}: ${got.problem}`);
                 continue;
             }
             const hash = packageHash(files);
-            const p: ViewPackage = { hash, manifest: got.manifest, files, bytes: got.bytes, ...got.theme, source: 'hub' };
+            const p: ViewPackage = { hash, kind, manifest: got.manifest, files, bytes: got.bytes, ...got.theme, source: 'hub' };
             this.packages.set(hash, p);
-            out.push(p);
+            out.push([name, p]);
         }
         return out;
     }
@@ -325,7 +385,7 @@ export class ViewPackages {
             return had;
         }
         this.prune(did, got.bytes);
-        const p: ViewPackage = { hash, manifest: got.manifest, files, bytes: got.bytes, ...got.theme, source: 'tried', triedBy: did, until: this.now() + TriedMs };
+        const p: ViewPackage = { hash, kind: 'view', manifest: got.manifest, files, bytes: got.bytes, ...got.theme, source: 'tried', triedBy: did, until: this.now() + TriedMs };
         this.packages.set(hash, p);
         return p;
     }
@@ -359,7 +419,7 @@ export class ViewPackages {
 
     //  The views |did| may choose: the hub's own, and those they're trying
     list(did: string | null): ViewPackage[] {
-        return [...this.packages.values()].filter(p => 'hub' === p.source || (did && p.triedBy === did && (p.until ?? 0) >= this.now()));
+        return [...this.packages.values()].filter(p => 'view' === p.kind && ('hub' === p.source || (did && p.triedBy === did && (p.until ?? 0) >= this.now())));
     }
 
     //  A package's file at |path| (its entry for ""), with its type

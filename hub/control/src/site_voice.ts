@@ -19,17 +19,21 @@ export function makeVoice(site: SiteContext) {
         saidLimit, unwrittenLimit, chat, world, blockedFrom, json, chatLabel, soundView, soundBanOf,
     } = site;
 
-    function voiceMayStay(did: string, placeId: string): boolean {
+    //  Whether |did| stands in the place, and may be there and be with others
+    function standsIn(did: string, placeId: string): boolean {
         return (
             !!world &&
             !!presence?.mayJoin(did) &&
             !blockedFrom(did, 'space') &&
             !blockedFrom(did, 'room') &&
             world.where.get(did)?.place === placeId &&
-            !world.mayEnter(did, placeId) &&
-            //  voices off there (§2f): nobody in its voice room
-            !placeSound?.of(placeId)?.off
+            !world.mayEnter(did, placeId)
         );
+    }
+
+    //  (voices off there, §2f: nobody in its voice room)
+    function voiceMayStay(did: string, placeId: string): boolean {
+        return standsIn(did, placeId) && !placeSound?.of(placeId)?.off;
     }
 
     //  A pass to hear and be heard in the place someone stands in: signed in,
@@ -293,5 +297,5 @@ export function makeVoice(site: SiteContext) {
             return json(res, 503, { error: 'Chat is not available right now.' });
         }
     }
-    return { voiceMayStay, voicePass, voiceNear, wordsFor, voiceSaid, setVoice, chatToken };
+    return { standsIn, voiceMayStay, voicePass, voiceNear, wordsFor, voiceSaid, setVoice, chatToken };
 }

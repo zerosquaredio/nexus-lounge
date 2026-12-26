@@ -95,12 +95,12 @@ export class Effects {
         this.composer.setSize(w, h);
     }
 
-    //  |m|'s glow: its emissive colour (times its strength) and picture,
-    //  unlit; black for a material with none
+    //  |m|'s glow: its emissive colour (times its strength, and how much of
+    //  it glows, userData.glow) and picture, unlit; black for a material with none
     glowOf(m) {
         let g = this.glows.get(m);
         if (!g) {
-            const e = m.emissive && m.emissive.isColor ? m.emissive.clone().multiplyScalar(m.emissiveIntensity ?? 1) : null;
+            const e = m.emissive && m.emissive.isColor ? m.emissive.clone().multiplyScalar((m.emissiveIntensity ?? 1) * (m.userData.glow ?? 1)) : null;
             g =
                 e && e.r + e.g + e.b > 0.001
                     ? new MeshBasicMaterial({

@@ -31,11 +31,13 @@ function voiceFailed() {
     voiceState('failed');
 }
 voiceRetry.addEventListener('click', function () { voiceOn(); });
-//  a pass into the room of the place one stands in, from the hub
-function voicePass() {
-    return fetch('/space/voice/pass', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '' })
-        .then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Voice is not available right now.'); } return j; }); });
+//  a pass into a room of the place one stands in, from the hub at |path|:
+//  its voices', or its screens'; |sorry|, said where the hub says no more
+function hubPass(path, sorry) {
+    return fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '' })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || sorry); } return j; }); });
 }
+function voicePass() { return hubPass('/space/voice/pass', 'Voice is not available right now.'); }
 //  where one hears from: the 3D view's camera, else one's own spot,
 //  facing the way one faces (degrees clockwise from north, -z)
 function voiceEars() {

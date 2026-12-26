@@ -341,7 +341,7 @@ moved into the alleys, clear of the shops' doors.
 - Later: thrown things stopped by solids; something to find in the alleys (a hidden
   door, a seller, stairs down to the Cellar).
 
-- **The arcade** (the owner's idea, 2026-12-25; layouts drawn, one to be picked): a
+- **The arcade** (the owner's idea, 2026-12-25; layout B picked): a
   large eight-sided room, a big screen high on each wall, a terminal like an
   arcade machine under each. At a terminal one plays a cyberpunk game full
   screen, and it is cast to that wall's screen for all to see; or casts one's
@@ -357,6 +357,34 @@ moved into the alleys, clear of the shops' doors.
   (BKcore; its analytics to be taken out), Underrun (phoboslab). A light-cycle
   game and a hacking puzzle to be our own: those found carry a film's or a
   game's name.
+- **The arcade, built on the test hub** (2026-12-25; space protocol 1.47; not live):
+  - *How it works.* A game is a folder in `hub/control/games` (or `games` beside the
+    hub's database, for those its admin adds) with a `game.json`; it runs in a
+    sandboxed frame with no network, in the player's own browser. A built thing's
+    `arcade` fact names its game, `casts` the thing whose `screen` is `cast`. The
+    player's page copies the game's picture and sends it through the voice server
+    (room `screens-PLACE`, H.264, 1280×720 and 640×360 at 30 a second); each watcher
+    fetches only what's in sight, at the size it's seen (Low 2 screens, Medium 4,
+    High 8). One player a terminal; the place's owners and moderators can end a turn.
+  - *Measured* (one fast computer, test hub): Neon Drift and HexGL at 174 frames a
+    second while cast; about 0.5 Mbit/s for the small picture, 2.4 for the large.
+    With the player's processor slowed 20 times, casting cost the game near half
+    its rate, so a game under 50 a second is cast at 20, 12, then 6. Not measured:
+    a real slow computer, several playing at once, over the internet.
+  - *The room.* `art-drafts/arcade/tools` (room.py, machines.py, art.py, place.py):
+    eight terminals in a ring, eight screens, 16 machines along the walls, five of
+    them neon ones that play too. A place's start may say `up`, how far up one looks
+    on arriving.
+  - *Before it's live:* the door from the Long Street's ARCADE front; different
+    games for the eight terminals (seven have Neon Drift now); the voice server's
+    room for it on the live server; user and admin guides.
+  - **HexGL can't go on the public hub yet:** its licence says MIT, but nine of its
+    files still say CC BY-NC 3.0, and its README says a file's own notice wins. The
+    author has been asked (its issue 76, open). Test hub only.
+  - *Later:* casting a desktop or a window (the owner and those they allow, first);
+    the game's sound at its screen (the wall is silent now); watching a wall screen
+    full screen; a limit on a turn while others wait; the fortune teller, its ZOLTAR
+    sign replaced; sitting on the bench.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to

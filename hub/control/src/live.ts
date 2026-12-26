@@ -205,7 +205,7 @@ export interface ZoneEntity {
     tint?: false;
     //  where people come in who come by no door or gate, and the way they
     //  face (degrees clockwise from north), where its builders set it
-    start?: { at: Point; facing: number };
+    start?: { at: Point; facing: number; up?: number };
     //  boards with no spot of their own stand here, scattered
     dynamic?: true;
     //  its looks by slot (looks.ts PlaceSlots): its board's over the
@@ -965,7 +965,10 @@ export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut
             .map(e =>
                 'zone' === e.type && shut.size
                     ? { ...e, exits: (e as ZoneEntity).exits.filter(x => !shut.has(x.to)) }
-                    : e
+                    : //  a terminal someone muted plays at: in use, and no more
+                      'built' === e.type && muted.has((e as BuiltEntity).arcade?.player ?? '')
+                      ? { ...e, arcade: { ...(e as BuiltEntity).arcade!, player: undefined } }
+                      : e
             ),
         presence: state.presence.filter(p => !muted.has(p.person) && !shut.has(p.place)),
         groups: state.groups.map(g => ({ ...g, members: g.members.filter(m => !muted.has(m)) })),

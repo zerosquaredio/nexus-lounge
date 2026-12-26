@@ -1,4 +1,4 @@
-//  The view API, version 1.4 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.7 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -15,8 +15,9 @@
 //  person's own keys for the view's acts; 1.4: onAim, E and F on what the
 //  pointer is over; 1.5: hubNow, the hub's clock, for a globe turned to
 //  the real time, H50; 1.6: showSatellite, a satellite picked in the view
-//  shown on the page's world map too, H50 step 3)
-export const ViewApiVersion = '1.6';
+//  shown on the page's world map too, H50 step 3; 1.7: joinScreens, what's
+//  cast to a place's screens, the arcade)
+export const ViewApiVersion = '1.7';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -41,6 +42,7 @@ export const ViewCalls = {
         'hubNow', //  the hub's clock now, ms: a globe and the sky turned to it
         'physicsOf', //  a place's physics (gravity and the rest)
         'walkingHere', //  whether a person is walking into the place
+        'joinScreens', //  what's cast to the screens there, to watch
         'speaking', //  who is talking now (voice), for rings and mouths
         'expressions', //  people's faces (VRM expressions)
         'mouths', //  people's mouth shapes as they talk

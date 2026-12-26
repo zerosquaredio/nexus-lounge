@@ -53,6 +53,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
+import { Arcade, loadHubGames } from './arcade.ts';
 import { SweepMs, type Voice } from './voice.ts';
 import { isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type SpeechVoice, type VoiceWords } from './voice_words.ts';
@@ -149,6 +150,7 @@ import { makeBoardCalls } from './site_board_calls.ts';
 import { makeSignOnPages } from './site_signon.ts';
 import { makeCare } from './site_care.ts';
 import { makePlaceSound } from './site_sound.ts';
+import { makeArcade } from './site_arcade.ts';
 import { makeVoice } from './site_voice.ts';
 import { makeForms } from './site_forms.ts';
 import { makeMyForms } from './site_forms_me.ts';
@@ -180,6 +182,8 @@ export interface SiteDeps {
     config: HubConfig;
     //  views' packages (H42, view_packages.ts): the hub's own (views/) loaded if not given
     views?: ViewPackages;
+    //  a folder of games the hub's admin added (arcade.ts), beside its own
+    gamesDir?: string;
     //  the hub's words in each language (strings.ts); its own locales/ if not given
     strings?: Strings;
     registry: Registry;
@@ -320,6 +324,11 @@ export function createSite(deps: SiteDeps): Site {
             v.loadDir(ViewsDir);
             return v;
         })();
+    //  the arcade (arcade.ts): the hub's own games, and those its admin added
+    if (config.space.enabled) {
+        loadHubGames(views, deps.gamesDir);
+    }
+    const arcade = new Arcade(views, now);
     for (const problem of strings.problems) {
         log(`languages: ${problem}`);
     }
@@ -554,6 +563,12 @@ export function createSite(deps: SiteDeps): Site {
         get placesData() { return placesData; },
         get everyoneData() { return everyoneData; },
         get setSoundBan() { return setSoundBan; },
+        get arcade() { return arcade; },
+        get standsIn() { return standsIn; },
+        get arcadePlay() { return arcadePlay; },
+        get arcadeKeep() { return arcadeKeep; },
+        get arcadeStop() { return arcadeStop; },
+        get screensPass() { return screensPass; },
         get voicePass() { return voicePass; },
         get voiceNear() { return voiceNear; },
         get wordsFor() { return wordsFor; },
@@ -605,7 +620,8 @@ export function createSite(deps: SiteDeps): Site {
         mayBeKeptOut, soundBanOf, softBanOf, spectatorIn, mayLiftBan, soundBanState, placesData, everyoneData,
         setSoundBan,
     } = makePlaceSound(site);
-    const { voiceMayStay, voicePass, voiceNear, wordsFor, voiceSaid, setVoice, chatToken } = makeVoice(site);
+    const { standsIn, voiceMayStay, voicePass, voiceNear, wordsFor, voiceSaid, setVoice, chatToken } = makeVoice(site);
+    const { arcadePlay, arcadeKeep, arcadeStop, screensPass, sweepArcade } = makeArcade(site);
     const { spaceForms } = makeForms(site);
     const { myForms } = makeMyForms(site);
     const { boardForms } = makeBoardForms(site);
@@ -964,6 +980,7 @@ export function createSite(deps: SiteDeps): Site {
             sharedFiles: (did, place) => sharedFilesText(did, place),
             terminalFiles: (did, thing) => terminalText(did, thing),
             copyFile: (did, file) => copyFile(did, file),
+            arcade,
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
@@ -1747,13 +1764,13 @@ export function createSite(deps: SiteDeps): Site {
     //  once, until it changes
     let voiceFault = '';
     const voiceTimer =
-        deps.voice && world
+        world
             ? setInterval(() => {
                   //  a place's sound set for a time, lifted by itself (§2f)
                   for (const place of placeSound?.expired() ?? []) {
                       tellSound(place, null, null);
                   }
-                  deps.voice!.sweep(voiceMayStay, log, (did, place) => !soundBanOf(did, place)).then(
+                  (deps.voice ? deps.voice.sweep(voiceMayStay, log, (did, place) => !soundBanOf(did, place)) : Promise.resolve([])).then(sweepArcade).then(
                       () => {
                           if (voiceFault) {
                               log('voice: the server answers again');

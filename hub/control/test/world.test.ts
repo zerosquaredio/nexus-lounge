@@ -266,6 +266,11 @@ describe("a place's start", () => {
         for (const start of [{ at: [0, 6] }, { facing: 0 }, { at: [0, 6], facing: 360 }, { at: 'here', facing: 0 }]) {
             assert.throws(() => at(start), /start is/, JSON.stringify(start));
         }
+        //  how far up one looks there at first
+        for (const up of [0, 60, 'high']) {
+            assert.throws(() => at({ at: [0, 6], facing: 0, up }), /up is/, String(up));
+        }
+        assert.doesNotThrow(() => at({ at: [0, 6], facing: 0, up: 22 }));
     });
 });
 

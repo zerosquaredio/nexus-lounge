@@ -148,7 +148,12 @@ export const NodeNameRe = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export interface Start {
     at: Point;
     facing: number;
+    //  how far up the 3D view looks there at first, in degrees, where what
+    //  there is to see is high (the arcade's screens)
+    up?: number;
 }
+//  the most a place may ask for
+const MaxUp = 45;
 
 export interface Place {
     id: string;
@@ -769,7 +774,10 @@ export function placesOf(config: HubConfig): Place[] {
             if (!xz || 'number' !== typeof s.facing || !(s.facing >= 0 && s.facing < 360)) {
                 throw bad(`${id}'s start is { "at": [x, z], "facing": degrees }, 0 (north) to under 360`);
             }
-            start = { at: point(xz[0], xz[1]), facing: s.facing };
+            if (undefined !== s.up && !('number' === typeof s.up && s.up > 0 && s.up <= MaxUp)) {
+                throw bad(`${id}'s start's up is how far up one looks there at first, in degrees, to ${MaxUp}`);
+            }
+            start = { at: point(xz[0], xz[1]), facing: s.facing, ...(undefined !== s.up ? { up: s.up as number } : {}) };
         }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;

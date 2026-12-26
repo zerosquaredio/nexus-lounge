@@ -104,6 +104,17 @@ describe('the view API', () => {
         assert.match(code, /if \(text\.length <= MostSaved\)/);
         //  acts checked against what its manifest declared, before the page sends them
         assert.match(code, /if \(!act \|\| !acts\.has\(act\)\) \{\s*post\(\{ type: 'refused'/);
-        assert.equal(HostScripts.length, 1);
+    });
+
+    it('are few, and the arcade\'s hold a game to its own frame: sandboxed, no page of the hub\'s, its saves small', () => {
+        assert.deepEqual(HostScripts, ['view_frame.js', 'arcade_play.js', 'screens_room.js']);
+        const play = readFileSync(new URL('../web/arcade_play.js', import.meta.url), 'utf8');
+        assert.match(play, /frame\.setAttribute\('sandbox', 'allow-scripts allow-pointer-lock'\);/);
+        assert.doesNotMatch(play, /allow-same-origin|allow-top-navigation|allow-popups|innerHTML/);
+        assert.match(play, /if \(text\.length <= 64 \* 1024\)/);
+        //  it calls the hub's arcade, and nothing else
+        assert.deepEqual([...new Set([...play.matchAll(/(?:post|sendBeacon)\('([^']+)'/g)].map(m => m[1]))].sort(), ['/space/arcade/keep', '/space/arcade/play', '/space/arcade/stop']);
+        const room = readFileSync(new URL('../web/screens_room.js', import.meta.url), 'utf8');
+        assert.doesNotMatch(room, /\bfetch\s*\(|localStorage|publishTrack|createElement/);
     });
 });

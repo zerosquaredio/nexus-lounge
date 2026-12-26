@@ -213,7 +213,7 @@ function act(action) {
             if (by && 'leaf' === by.type && canOpen(by)) { openBoard(by); }
             else if (by && 'object' === by.type) { openObject(by.id); }
             //  a node terminal: its drives
-            else if (by && 'built' === by.type && by.terminal) { openTerminal(by.id, 'files'); }
+            else if (by && 'built' === by.type && (by.terminal || by.arcade)) { openObject(by.id); }
             //  a seat (H43 step c): one that stays put is sat on; one
             //  that may be carried, its panel (held E sits: keyDown)
             else if (by && 'built' === by.type && (by.seats || []).length && !by.heldBy) {

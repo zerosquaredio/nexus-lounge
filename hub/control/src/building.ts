@@ -34,6 +34,7 @@ import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
+import type { Arcade } from './arcade.ts';
 import { globeParts } from './model_files.ts';
 import {
     type Anchor, type AskInfo, type BuiltEntity, type Carry, type CarryBy, CarryOps, Changes, checkOp,
@@ -83,8 +84,11 @@ export async function applyEdits(building: Building, edits: ApplyEdit[]): Promis
             world.move(HubActor, at, null, HubActor);
         }
         //  a thing by its title
-        if ('string' === typeof op.thing && !/^i\d+$/.test(op.thing)) {
-            op.thing = building.thingNamed(at, op.thing) ?? op.thing;
+        for (const key of ['thing', 'casts']) {
+            const name = op[key];
+            if ('string' === typeof name && !/^i\d+$/.test(name)) {
+                op[key] = building.thingNamed(at, name) ?? name;
+            }
         }
         const r = await building.edit(HubActor, op, 'en', 'metric');
         said.push(`${n + 1}. ${r.said}`);
@@ -129,6 +133,8 @@ export interface BuildingDeps {
     terminalFiles?: (did: string, thing: string) => string;
     //  a file shared with |did| sent to their own node (site.ts): what happened
     copyFile?: (did: string, file: string) => Promise<{ ok: boolean; said: string }>;
+    //  the games terminals may run, and who plays now (arcade.ts)
+    arcade?: Arcade;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  why |did| may not build in |placeId| at all, drafts too (a
@@ -497,7 +503,10 @@ export class Building {
             ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.carrying.playerOf(i.id) : {}),
-            ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
+            ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as (typeof Screens)[number] } : {}),
+            ...('string' === typeof i.data.arcade && this.deps.arcade
+                ? { arcade: this.deps.arcade.view(`built:${i.id}`, i.data.arcade, undefined !== i.data.casts ? `built:${i.data.casts}` : null) }
+                : {}),
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
             ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) ? { globe: i.data.globe } : {}),
             ...('raised' === i.data.heights ? { heights: 'raised' as const } : {}),

@@ -363,6 +363,11 @@ ${WorldCss}
 .space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
 .space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
+/* a game at an arcade's terminal (web/arcade_play.js), over the whole page */
+.game-view { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #000; }
+.game-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 2px var(--s2); font-size: .85rem; color: var(--fg); background: var(--bg); }
+.game-view .game-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 0; display: block; }
+.game-still { display: block; width: min(100%, 480px); aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); }
 .screen-view { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer; }
 body > .screen-view { position: fixed; z-index: 60; }
 .screen-view .screen-canvas { display: block; width: 100%; height: 100%; object-fit: contain; }

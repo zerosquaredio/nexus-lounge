@@ -1,5 +1,6 @@
 //  Runs the control plane: node src/main.ts [config.json]
 
+import { addedGames } from './arcade.ts';
 import { HubGalleries } from './library_import.ts';
 import { AccountStatuses, checkAccounts } from './account_status.ts';
 import { Groups } from './groups.ts';
@@ -583,6 +584,7 @@ const site = createSite({
     boardFiles,
     boardManifests,
     hubLooks,
+    gamesDir: addedGames(config.database),
     //  the galleries kept by hubctl gallery import (H47), read as pages ask
     galleries: new HubGalleries(join(dirname(config.database), 'galleries')),
     lookBlocked: blocked,

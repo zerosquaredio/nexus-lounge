@@ -150,6 +150,7 @@ export class RoomMaker {
         const c = this.v.colours;
         if (!far) {
             this.v.portalPanes = new Map();
+            this.v.gateFrames = new Map();
             this.v.gateways.dropPockets();
         }
         const looks = zone.looks || {};

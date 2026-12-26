@@ -47,6 +47,7 @@ import {
 } from './space_labels.js';
 import { People } from './space_people.js';
 import { RoomMaker } from './space_room.js';
+import { CastScreen, Casts } from './space_casts.js';
 import { RainScreen, screenParts, showOn } from './space_screens.js';
 import { Wearing } from './space_wear.js';
 import { meshBox, Wires } from './space_wires.js';
@@ -147,6 +148,9 @@ export function start(box, map) {
         tools: view.tools,
         help: view.help,
         showBuild: () => view.builder.showBuild(),
+        //  nothing drawn while something else fills the screen (a game at
+        //  an arcade's terminal), then on again
+        rest: on => view.rest(on),
         focus: () => view.canvas?.focus(),
         //  how much it draws, for the page's Debug button; null for its own
         toDetail: detail => view.toDetail(detail),
@@ -214,6 +218,8 @@ class View3D {
         this.still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
         this.yaw = 0;
         this.pitch = 0;
+        //  the gates' frames here, by name (space_gateways.js)
+        this.gateFrames = new Map();
         this.behind = Behind;
         this.ahead = 0;
         this.ceiling = 0;
@@ -494,7 +500,7 @@ class View3D {
                 this.toggleFull();
             } else if ('Home' === e.code) {
                 e.preventDefault();
-                this.pitch = 0;
+                this.pitch = this.restPitch || 0;
             } else if ('Minus' === e.code || 'NumpadSubtract' === e.code) {
                 this.zoom(1);
             } else if ('Equal' === e.code || 'NumpadAdd' === e.code) {
@@ -1415,16 +1421,19 @@ class View3D {
     screensTick(now) {
         if (!this.screens) {
             this.screens = new Map();
+            this.casts = new Casts(on => this.map.joinScreens(on));
         }
         const seen = new Set();
+        const shows = [];
         for (const [id, m] of this.movers) {
-            if (!m.item || !['rain', 'node'].includes(m.item.screen) || 'debug' === this.detail) {
+            if (!m.item || !['rain', 'node', 'cast'].includes(m.item.screen) || 'debug' === this.detail) {
                 continue;
             }
+            const cast = 'cast' === m.item.screen;
             seen.add(id);
             let s = this.screens.get(id);
             if (!s) {
-                s = { screen: new RainScreen(), parts: [], mats: [], tried: -Infinity };
+                s = { screen: cast ? new CastScreen(this.casts) : new RainScreen(), parts: [], mats: [], tried: -Infinity };
                 this.screens.set(id, s);
             }
             if (!s.parts.length || !s.parts.every(p => isAncestor(m.group, p))) {
@@ -1434,12 +1443,25 @@ class View3D {
                 s.tried = now;
                 s.mats.forEach(x => x.dispose());
                 s.parts = screenParts(m.group);
-                s.mats = s.parts.length ? showOn(s.parts, s.screen) : [];
+                s.mats = s.parts.length && s.screen.texture ? showOn(s.parts, s.screen) : [];
                 if (!s.parts.length) {
                     continue;
                 }
+                s.height = new Box3().setFromObject(s.parts[0]).getSize(new Vector3()).y;
             }
-            if (m.group.position.distanceTo(this.camera.position) < ScreenSeen) {
+            if (cast) {
+                //  what's played at the terminal that casts to it: another
+                //  picture on its parts when one starts or stops
+                const terminal = Casts.terminalOf(m.item, this.map.state().entities);
+                if (s.screen.step(terminal) && s.screen.texture) {
+                    const was = s.mats;
+                    s.mats = showOn(s.parts, s.screen);
+                    was.forEach(x => x.dispose());
+                }
+                if (terminal) {
+                    shows.push({ terminal, object: s.parts[0], height: s.height });
+                }
+            } else if (m.group.position.distanceTo(this.camera.position) < ScreenSeen) {
                 //  a node's screen: its words, as its room says (rain alone while
                 //  no node offers one)
                 if ('node' === m.item.screen) {
@@ -1458,6 +1480,7 @@ class View3D {
                 this.screens.delete(id);
             }
         }
+        this.casts.step(now, this.map.zone()?.id.replace(/^zone:/, ''), shows, this.camera, this.canvas.height, this.detail);
     }
 
     //  Each globe turned to the hub's now (H50), and the stars kept round
@@ -1918,6 +1941,9 @@ class View3D {
                 (zone.solids || []).filter(s => undefined === s.height || s.height >= LookOver),
                 CameraClear,
             );
+            for (const f of this.gateFrames.values()) {
+                this.tall.push(...thingBlocks(f, f.size, CameraClear));
+            }
             for (const e of this.map.state()?.entities?.values() ?? []) {
                 if ('built' === e.type && e.solid && e.zone === zone.id && 'partition' !== e.kind && e.size && e.size.y >= LookOver) {
                     this.tall.push(...thingBlocks(e, e.size, CameraClear).filter(b => Math.max(b.half, b.thick) - CameraClear >= WideEnough));
@@ -1930,6 +1956,16 @@ class View3D {
     placeCamera(zone, me, dt) {
         if (!this.build.on && this.overBoard && this.chessPlay.overBoardCamera(me)) {
             return;
+        }
+        //  a place with much to see up high is come into looking up, as far
+        //  as it says (start.up); left again, level as before
+        if (me && zone && this.pitchIn !== zone.id) {
+            const up = (((zone.start && zone.start.up) || 0) * Math.PI) / 180;
+            if (up !== (this.restPitch || 0)) {
+                this.setPitch(up);
+            }
+            this.restPitch = up;
+            this.pitchIn = zone.id;
         }
         //  the free look (the middle button held): the camera's way, over
         //  the way one faces; let go, it stays there till one moves, then
@@ -2258,8 +2294,21 @@ class View3D {
         });
     }
 
+    //  Nothing drawn, and nothing cast fetched, while something else fills
+    //  the screen; then on from where it was
+    rest(on) {
+        cancelAnimationFrame(this.frame);
+        if (on) {
+            this.casts?.leave();
+        } else if (!this.stopped) {
+            this.last = performance.now();
+            this.frame = requestAnimationFrame(t => this.tick(t));
+        }
+    }
+
     stop() {
         this.stopped = true;
+        this.casts?.stop();
         cancelAnimationFrame(this.frame);
         this.starSky?.dispose();
         for (const g of this.globes) {
