@@ -385,6 +385,10 @@ moved into the alleys, clear of the shops' doors.
     the game's sound at its screen (the wall is silent now); watching a wall screen
     full screen; a limit on a turn while others wait; the fortune teller, its ZOLTAR
     sign replaced; sitting on the bench.
+  - *Kept separate for now* (the owner, 2026-12-25): each terminal runs its own
+    game, and the work goes to the world's design. Later, if wanted: high scores
+    shared in the room, and matches between terminals, the hub relaying the moves
+    (our own light cycles, up to eight riders, would suit it).
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
