@@ -10,7 +10,7 @@
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
 //      [--thin MATERIAL=SHARE ...] [--thin-error E] [--thin-keep-seams MATERIAL ...]
 //      [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round][,whole]]
-//      [--viewer-still] [--outdoors] [--pad-pictures MATERIAL ...] [--strap-behind Z] [--strap-above Y]
+//      [--viewer-still] [--outdoors] [--pack] [--pad-pictures MATERIAL ...] [--strap-behind Z] [--strap-above Y]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -66,6 +66,8 @@
 //             its parts never joined across their picture's seams, nor
 //             their edges moved (for baked pictures with dark gaps
 //             between their pieces, where thinning leaves dark specks)
+//  --pack     each vertex in fewer bytes, drawn the same (cutdown.ts
+//             packVertices): for a large place
 //  --spin     a part turning slowly as the model's idle clip (a globe on
 //             a stand): a part, by its node's name (one deeper in the tree
 //             lifted to the root, standing where it stood), turning
@@ -114,7 +116,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { shrink, simplify } from '../../src/cutdown.ts';
+import { packVertices, shrink, simplify } from '../../src/cutdown.ts';
 import { apply, blend, multiply } from '../../src/cutdown_vrm.ts';
 
 const args = process.argv.slice(2);
@@ -1028,6 +1030,9 @@ for (const a of root.listAccessors()) {
     if (a.listParents().every(q => 'Root' === q.propertyType)) {
         a.dispose();
     }
+}
+if (args.includes('--pack')) {
+    packVertices(doc);
 }
 await io.write(output, doc);
 console.log(`written ${output}`);

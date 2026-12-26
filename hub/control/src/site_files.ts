@@ -236,8 +236,8 @@ export function makeFileRoutes(site: SiteContext) {
         //  a model and its picture: from disk, never held in memory
         const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? (boardModels?.file(asset[1]!) ?? deps.hubLooks?.file(asset[1]!) ?? deps.worldLooks?.file(asset[1]!) ?? null) : null;
         if (onDisk) {
-            //  the hub's own copies are kept packed too (hub_cuts.ts)
-            const zipped = 'packed' in onDisk && 'string' === typeof onDisk.packed ? onDisk.packed : null;
+            //  the hub's own copies are kept packed too, and heavy models (hub_cuts.ts)
+            const zipped = 'packed' in onDisk && 'string' === typeof onDisk.packed ? onDisk.packed : 'model/gltf-binary' === onDisk.type ? (deps.worldLooks?.packedModel(asset![1]!, onDisk.path) ?? null) : null;
             const packed = zipped && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')) ? zipped : null;
             const from = packed ?? onDisk.path;
             let size: number;

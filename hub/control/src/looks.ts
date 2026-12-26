@@ -1173,8 +1173,10 @@ export class WorldLooks {
         };
         const cls = classOfSlot(slot);
         const free = <T extends { sha256: string }>(c: T | null): T | null => (c && !this.deps.blocked?.(c.sha256) ? c : null);
-        const low = look.low ? null : free(cuts.low(look.sha256, cls, read));
+        const light = look.low ? null : free(cuts.low(look.sha256, cls, read));
         const mid = free(cuts.mid(look.sha256, cls, read));
+        //  no light copy to be had: Medium's is still lighter than the model
+        const low = light ?? (!look.low && 'failed' === cuts.state(look.sha256, cls) ? mid : null);
         const bytes = low || mid || look.low ? this.bytesOf(look.sha256) : null;
         return { ...look, ...(low ? { low: { ...low, hub: true } } : {}), ...(mid ? { mid: { ...mid, hub: true } } : {}), ...(null !== bytes ? { bytes } : {}) };
     }
@@ -1388,6 +1390,11 @@ export class WorldLooks {
     //  |slot| (hub_cuts.ts state); null where the hub makes none
     cutState(sha256: string, slot: string): 'made' | 'fits' | 'failed' | 'waiting' | null {
         return this.deps.cuts?.state(sha256, classOfSlot(slot)) ?? null;
+    }
+
+    //  a served model's file packed, to send in its place (hub_cuts.ts)
+    packedModel(sha256: string, path: string): string | null {
+        return this.deps.cuts?.packedModel(sha256, path) ?? null;
     }
 
     //  A checked board look's file, to serve; null if it isn't one

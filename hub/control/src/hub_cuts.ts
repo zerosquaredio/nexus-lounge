@@ -18,8 +18,10 @@
 //  a file heavy enough to be worth it. Not for people's looks: compressed
 //  pictures show first on a face. Each copy is also kept packed (gzip), as
 //  it's sent: what a model weighs is mostly its shapes, which pack well.
+//  A heavy model itself is kept packed beside them (|packedModel|), for High.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
@@ -51,14 +53,24 @@ type Entry = { at: number; v?: number } & (
 //  avatar's head keeps more of its triangles, so avatars are made again; 4: a
 //  heavy file gets a copy though its triangles are few, so what fitted is
 //  looked at again; 5: folded bones' skins are bound anew, so copies whose
-//  bones were folded are made again, and only those)
-export const CopierVersion = 5;
+//  bones were folded are made again, and only those; 6: a place of many small
+//  pieces gets its copy, the smallest left out, so what failed is tried again)
+export const CopierVersion = 6;
 
 //  A file past this many bytes is heavy: a copy is made for its pictures alone
 const HeavyBytes = 1024 * 1024;
 //  and kept, where that's all it was made for, if it's sent in under this
 //  share of the model's own bytes
 const WorthIt = 0.8;
+//  a model's own file is kept packed where that's under this share of it
+const WorthPacking = 0.9;
+//  A whole place at Low, in the hub's own copy: it is most of what's drawn
+//  there, of the 300,000 triangles and 600 draw calls the view may take,
+//  where a thing is one of many. (The Long Street at 30,000 lost letters
+//  off its signs; at 80,000 its surfaces moved 3 cm, and walls came through
+//  the shutters hung before them.)
+const RoomTriangles = 120_000;
+const RoomDrawCalls = 64;
 //  Medium's pictures, a side
 const MidSide = 2048;
 
@@ -143,6 +155,9 @@ export class HubCuts {
     private readonly index: Map<string, Entry>;
     private readonly queue: Job[] = [];
     private readonly packing = new Set<string>();
+    //  models looked at for packing since the hub started, and the last's work
+    private readonly looked = new Set<string>();
+    private packingModels: Promise<void> = Promise.resolve();
     //  copies seen on the disk lately: asked for with every look, whenever
     //  anyone moves, so not looked for there each time
     private there = new Set<string>();
@@ -180,7 +195,7 @@ export class HubCuts {
             return { triangles: FullBudget.triangles, textureSide: MidSide, drawCalls: FullBudget.drawCalls, bytes: HeavyBytes, bones: FullBudget.bones, texturePixels: FullBudget.texturePixels };
         }
         const b = this.deps.budgets()['3d-low'];
-        return { triangles: b[cls], textureSide: b.textureSide, drawCalls: budgetForLevel('3d-low', b.fileBytes).drawCalls, bytes: HeavyBytes };
+        return { triangles: 'room' === cls ? Math.max(b.room, RoomTriangles) : b[cls], textureSide: b.textureSide, drawCalls: 'room' === cls ? RoomDrawCalls : budgetForLevel('3d-low', b.fileBytes).drawCalls, bytes: HeavyBytes, ...('room' === cls ? { place: true } : {}) };
     }
 
     private keyOf(source: string, level: CopyLevel, target: CutTarget): string {
@@ -212,7 +227,7 @@ export class HubCuts {
         if (e && (e.v ?? 1) < CopierVersion) {
             const v = e.v ?? 1;
             const folded = 'sha256' in e && (e.figures.bonesAfter ?? 0) < (e.figures.bonesBefore ?? 0);
-            if (folded || (v < 4 && ('failed' in e || 'fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"')))) {
+            if ((v < 5 && folded) || 'failed' in e || (v < 4 && ('fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"')))) {
                 this.index.delete(key);
                 e = undefined;
             } else {
@@ -275,6 +290,35 @@ export class HubCuts {
         }
     }
 
+    //  The served model |sha256| (its file at |path|) packed, to send in its
+    //  place; null while it isn't, or where that would save little. Packed
+    //  when first asked for, one at a time
+    packedModel(sha256: string, path: string): string | null {
+        const to = join(this.dir, `${sha256}.whole.gz`);
+        if (this.isThere(`${sha256}.whole.gz`)) {
+            return to;
+        }
+        if (this.deps.fill().enabled && !this.looked.has(sha256)) {
+            this.looked.add(sha256);
+            this.packingModels = this.packingModels.then(async () => {
+                try {
+                    if (statSync(path).size <= HeavyBytes) {
+                        return;
+                    }
+                    const body = await readFile(path);
+                    const packed = await zipped(body, { level: 9 });
+                    if (packed.length < body.length * WorthPacking) {
+                        this.keep(`${sha256}.whole.gz`, packed);
+                        this.there.add(`${sha256}.whole.gz`);
+                    }
+                } catch (err) {
+                    this.deps.log?.(`looks: a model couldn't be packed: ${(err as Error).message}`);
+                }
+            });
+        }
+        return null;
+    }
+
     private keep(name: string, body: Buffer): void {
         mkdirSync(this.dir, { recursive: true });
         const path = join(this.dir, name);
@@ -293,6 +337,7 @@ export class HubCuts {
         while (this.running || this.queue.length > 0) {
             await new Promise(r => setTimeout(r, 10));
         }
+        await this.packingModels;
     }
 
     private async next(): Promise<void> {
@@ -330,7 +375,7 @@ export class HubCuts {
         } else {
             try {
                 const as = mid ? '3d' : '3d-low';
-                const checked = checkGlb(made.glb, hubCopyBudget(as, this.deps.budgets()[as].fileBytes));
+                const checked = checkGlb(made.glb, { ...hubCopyBudget(as, this.deps.budgets()[as].fileBytes), ...(job.target.drawCalls ? { drawCalls: job.target.drawCalls } : {}), ...(RoomTriangles === job.target.triangles ? { triangles: RoomTriangles } : {}) });
                 const packed = await zipped(checked.cleaned, { level: 9 });
                 if (body.length > HeavyBytes && made.figures.trianglesAfter >= made.figures.trianglesBefore && packed.length > body.length * WorthIt) {
                     e = { at, v, fits: true };
@@ -393,6 +438,12 @@ export class HubCuts {
             if (/^[0-9a-f]{64}(\.gz)?$/.test(f) && !named.has(f.slice(0, 64))) {
                 rmSync(join(this.dir, f), { force: true });
                 this.there.delete(f);
+            }
+            //  a model's own, packed: gone with it
+            if (/^[0-9a-f]{64}\.whole\.gz$/.test(f) && !live(f.slice(0, 64)) && now - statSync(join(this.dir, f)).mtimeMs > KeepUnwantedMs) {
+                rmSync(join(this.dir, f), { force: true });
+                this.there.delete(f);
+                this.looked.delete(f.slice(0, 64));
             }
         }
     }

@@ -367,6 +367,30 @@ test("a board's look carries its hand-made 3d-low model as its low version, once
     }
 });
 
+test("a model no light copy can be made of: Medium's stands in for it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cuts-'));
+    const copy = checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 1, 0.05)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * 1024 * 1024)).cleaned;
+    const cuts = new HubCuts(
+        {
+            fill: () => ({ enabled: true, seconds: 30 }),
+            budgets: () => DefaultBudgets,
+            cut: async (_, target) => (target.triangles < 100_000 ? { error: 'too many pieces' } : { glb: copy, figures: { trianglesBefore: 12, trianglesAfter: 12, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } }),
+        },
+        dir
+    );
+    const s = layers(cuts);
+    try {
+        s.world.pick('cool', ['door']);
+        await cuts.idle();
+        const look = s.world.pick('cool', ['door'])!;
+        assert.equal(look.low!.sha256, sha(copy));
+        assert.equal(look.mid!.sha256, sha(copy));
+    } finally {
+        s.done();
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test("where its maker made no low version, a model gets the hub's own copy once made (asset levels, step 6)", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cuts-'));
     const copy = checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 1, 0.05)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * 1024 * 1024)).cleaned;

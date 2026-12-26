@@ -20,7 +20,7 @@
 
 import { createRequire } from 'node:module';
 import { Logger, NodeIO, type Accessor, type Document, type Material, type Node, type Primitive, type Texture } from '@gltf-transform/core';
-import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { ALL_EXTENSIONS, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { PNG } from 'pngjs';
@@ -39,6 +39,9 @@ export interface CutTarget {
     //  primitives, each once for each node showing it: `3d-low`'s checker
     //  ceiling (gltf.ts LightBudget)
     drawCalls?: number;
+    //  a whole place, its size in metres: what gives way is what moves its
+    //  surfaces least, alike all over
+    place?: boolean;
     //  its pictures left as they are (PNG, JPEG): for a model made light to
     //  go into the library, which takes no KTX2, not for the hub's own copy
     keepPictures?: boolean;
@@ -215,6 +218,19 @@ const Triangles = 4; //  a primitive's mode
 const UvWeight = 4;
 const NormalWeight = 0.5;
 const ColourWeight = 1;
+//  the same for a part of a place, in metres of shape: a whole picture's
+//  width, a normal turned about, black to white (as the eye has it: a night
+//  street's light is all near black)
+const PlaceWeights = [1, 1, 0.05, 0.05, 0.05, 1.5, 1.5, 1.5];
+//  How far a place's surfaces are let move, in metres: a little, then more,
+//  until it's light enough or past the most (the first figure, while no part
+//  may lose its surface)
+const PlaceFirst = 0.004;
+const PlaceStep = 1.15;
+const PlaceCareful = 0.05;
+const PlaceMost = 0.6;
+//  and the least of its surface a part keeps
+const PlaceArea = 0.85;
 //  The most a primitive's shape may move, as a share of its size: parts
 //  laid close over one another (a helmet over a head) are simplified each
 //  on its own, and past this the one beneath shows through. A model already
@@ -301,18 +317,16 @@ function letGo(a: Accessor | null): void {
     }
 }
 
-//  |prim| simplified to about |ratio| of its triangles, and its vertices
-//  cut to those still used; |maxError| the most its shape may move, as a
-//  share of its size (looks/tools/fit_model.ts's --thin lets it move more,
-//  for a part far finer than it need be). |keepSeams|: never joined across
-//  its picture's seams, nor its edges moved (meshoptimizer's LockBorder),
-//  for a part whose picture has dark gaps between its pieces (baked
-//  light), where a corner dragged over a seam shows as a dark speck.
-//  MeshoptSimplifier.ready first
-export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError, keepSeams = false, hold: Float32Array | null = null): void {
+//  A primitive as the simplifier takes it; null for what it can't
+interface Weighed {
+    indices: Uint32Array;
+    positions: Float32Array;
+    attributes: Float32Array;
+}
+function weigh(prim: Primitive): Weighed | null {
     const position = prim.getAttribute('POSITION');
     if (!position || Triangles !== prim.getMode()) {
-        return;
+        return null;
     }
     const vertices = position.getCount();
     const given = prim.getIndices();
@@ -320,26 +334,10 @@ export function simplify(doc: Document, prim: Primitive, ratio: number, maxError
     for (let i = 0; i < indices.length; i++) {
         indices[i] = given ? given.getScalar(i) : i;
     }
-    const target = Math.max(3, Math.floor((indices.length * ratio) / 3) * 3);
-    if (target >= indices.length) {
-        return;
-    }
     const positions = new Float32Array(vertices * 3);
     const el: number[] = [];
     for (let i = 0; i < vertices; i++) {
         positions.set(position.getElement(i, el).slice(0, 3), i * 3);
-    }
-    //  the head as if it were larger, about its own middle, easing off down
-    //  the neck: for the simplifier's reckoning alone, as the vertices it
-    //  keeps are the model's own
-    if (hold) {
-        const middle = [0, 0, 0];
-        let sum = 0;
-        hold.forEach((h, i) => {
-            sum += h;
-            middle.forEach((_, k) => (middle[k]! += h * positions[i * 3 + k]!));
-        });
-        hold.forEach((h, i) => middle.forEach((m, k) => (positions[i * 3 + k]! += h * (HeadSize - 1) * (positions[i * 3 + k]! - m / sum))));
     }
     //  Texture coordinates and normals weigh in each collapse: many models
     //  colour their faces from small cells of one picture (an atlas), and
@@ -362,22 +360,18 @@ export function simplify(doc: Document, prim: Primitive, ratio: number, maxError
             attributes.set(colour.getElement(i, el).slice(0, 3), i * 8 + 5);
         }
     }
-    const weights = [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight, ColourWeight, ColourWeight, ColourWeight];
-    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, keepSeams ? ['LockBorder'] : []);
-    //  hard edges everywhere (a vertex for each face it touches, as flat
-    //  shaded models come) leave it little it may join: tried again letting
-    //  it join across them, where that gets much nearer the share
-    if (!keepSeams && out.length > target * 1.5) {
-        const [across] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, ['Permissive']);
-        if (across.length < out.length * 0.8) {
-            out = across;
-        }
-    }
+    return { indices, positions, attributes };
+}
+
+//  |prim| drawn by |out| of its triangles' corners alone, its other
+//  vertices let go
+function keepOnly(doc: Document, prim: Primitive, out: Uint32Array): void {
     //  a small part simplified away is kept as it was: a primitive needs
     //  something to draw
     if (out.length < 3) {
         return;
     }
+    const given = prim.getIndices();
     //  the vertices kept, in their order of first use
     const [remap, kept] = MeshoptSimplifier.compactMesh(out);
     const keep = new Uint32Array(kept);
@@ -402,9 +396,140 @@ export function simplify(doc: Document, prim: Primitive, ratio: number, maxError
         .createAccessor()
         .setType('SCALAR')
         .setArray(kept < 65536 ? new Uint16Array(out) : new Uint32Array(out))
-        .setBuffer(position.getBuffer() ?? doc.getRoot().listBuffers()[0]!);
+        .setBuffer(prim.getAttribute('POSITION')!.getBuffer() ?? doc.getRoot().listBuffers()[0]!);
     prim.setIndices(index);
     letGo(given);
+}
+
+//  |prim| simplified to about |ratio| of its triangles, and its vertices
+//  cut to those still used; |maxError| the most its shape may move, as a
+//  share of its size (looks/tools/fit_model.ts's --thin lets it move more,
+//  for a part far finer than it need be). |keepSeams|: never joined across
+//  its picture's seams, nor its edges moved (meshoptimizer's LockBorder),
+//  for a part whose picture has dark gaps between its pieces (baked
+//  light), where a corner dragged over a seam shows as a dark speck.
+//  MeshoptSimplifier.ready first
+export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError, keepSeams = false, hold: Float32Array | null = null): void {
+    const weighed = weigh(prim);
+    if (!weighed) {
+        return;
+    }
+    const { indices, positions, attributes } = weighed;
+    const target = Math.max(3, Math.floor((indices.length * ratio) / 3) * 3);
+    if (target >= indices.length) {
+        return;
+    }
+    //  the head as if it were larger, about its own middle, easing off down
+    //  the neck: for the simplifier's reckoning alone, as the vertices it
+    //  keeps are the model's own
+    if (hold) {
+        const middle = [0, 0, 0];
+        let sum = 0;
+        hold.forEach((h, i) => {
+            sum += h;
+            middle.forEach((_, k) => (middle[k]! += h * positions[i * 3 + k]!));
+        });
+        hold.forEach((h, i) => middle.forEach((m, k) => (positions[i * 3 + k]! += h * (HeadSize - 1) * (positions[i * 3 + k]! - m / sum))));
+    }
+    const weights = [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight, ColourWeight, ColourWeight, ColourWeight];
+    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, keepSeams ? ['LockBorder'] : []);
+    //  hard edges everywhere (a vertex for each face it touches, as flat
+    //  shaded models come) leave it little it may join: tried again letting
+    //  it join across them, where that gets much nearer the share
+    if (!keepSeams && out.length > target * 1.5) {
+        const [across] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, ['Permissive']);
+        if (across.length < out.length * 0.8) {
+            out = across;
+        }
+    }
+    keepOnly(doc, prim, out);
+}
+
+//  the area |indices| draw, in square metres
+function areaOf(positions: Float32Array, indices: Uint32Array): number {
+    let sum = 0;
+    const p = (i: number, k: number) => positions[indices[i]! * 3 + k]!;
+    for (let t = 0; t + 2 < indices.length; t += 3) {
+        const u = [0, 1, 2].map(k => p(t + 1, k) - p(t, k));
+        const v = [0, 1, 2].map(k => p(t + 2, k) - p(t, k));
+        sum += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+    }
+    return sum;
+}
+
+//  A whole place made at most |most| triangles. Not a share of each part: a
+//  plain wall would lose the corners it needs (a doorway) while a carved
+//  front kept what no one sees. All its surfaces are let move the same few
+//  millimetres, then more; a part that would lose its surface so (thin
+//  panels, wires) less than the rest, unless that isn't enough
+async function thinPlace(doc: Document, most: number): Promise<void> {
+    await MeshoptSimplifier.ready;
+    const shown = (p: Primitive) => doc.getRoot().listNodes().filter(n => n.getMesh()?.listPrimitives().includes(p)).length;
+    const parts = [...new Set(doc.getRoot().listMeshes().flatMap(m => m.listPrimitives()))].flatMap(prim => {
+        const w = weigh(prim);
+        w?.attributes.forEach((v, i) => i % 8 > 4 && (w.attributes[i] = Math.sqrt(Math.max(0, v))));
+        //  the weights are against the part's size: here, against a metre
+        const size = w ? MeshoptSimplifier.getScale(w.positions, 3) || 1 : 1;
+        return w && w.indices.length ? [{ prim, w, shown: shown(prim), area: areaOf(w.positions, w.indices), weights: PlaceWeights.map(v => v / size), out: w.indices, held: false }] : [];
+    });
+    const total = () => parts.reduce((n, p) => n + (p.shown * p.out.length) / 3, 0);
+    for (const careful of [true, false]) {
+        for (let metres = PlaceFirst; metres < (careful ? PlaceCareful : PlaceMost) && total() > most; metres *= PlaceStep) {
+            for (const p of parts.filter(q => !careful || !q.held)) {
+                const [out] = MeshoptSimplifier.simplifyWithAttributes(p.w.indices, p.w.positions, 3, p.w.attributes, 8, p.weights, null, 3, metres, ['ErrorAbsolute', 'Permissive', 'Prune']);
+                if (careful && areaOf(p.w.positions, out) < p.area * PlaceArea) {
+                    p.held = true;
+                } else if (out.length < p.out.length) {
+                    //  (gone altogether, a corner of it: a primitive needs
+                    //  something to draw)
+                    p.out = out.length ? out : p.w.indices.slice(0, 3);
+                }
+            }
+        }
+    }
+    for (const p of parts) {
+        keepOnly(doc, p.prim, p.out);
+    }
+}
+
+//  Each vertex in fewer bytes, drawn the same: its normal in 8 bits a part,
+//  and where it is in its picture in 16, where that's within the picture
+//  (a picture that repeats needs more). Not of a part that bends or is
+//  skinned, whose shapes and bones work on them as they are; nor its light
+//  or place, whose steps would show
+export function packVertices(doc: Document): void {
+    const made = new Map<Accessor, Accessor>();
+    const quantized = doc.createExtension(KHRMeshQuantization);
+    let normals = false;
+    for (const prim of new Set(doc.getRoot().listMeshes().flatMap(m => m.listPrimitives()))) {
+        if (prim.listTargets().length || prim.getAttribute('JOINTS_0')) {
+            continue;
+        }
+        for (const semantic of prim.listSemantics()) {
+            const a = prim.getAttribute(semantic)!;
+            const values = a.getArray();
+            const normal = 'NORMAL' === semantic;
+            if (!(values instanceof Float32Array) || !(normal || semantic.startsWith('TEXCOORD_')) || !values.every(v => v >= (normal ? -1.001 : 0) && v <= (normal ? 1.001 : 1))) {
+                continue;
+            }
+            let packed = made.get(a);
+            if (!packed) {
+                const most = normal ? 127 : 65535;
+                const array = normal ? new Int8Array(values.length) : new Uint16Array(values.length);
+                values.forEach((v, i) => (array[i] = Math.round(Math.max(-1, Math.min(1, v)) * most)));
+                packed = doc.createAccessor().setType(a.getType()).setNormalized(true).setArray(array).setBuffer(a.getBuffer());
+                made.set(a, packed);
+            }
+            normals ||= normal;
+            prim.setAttribute(semantic, packed);
+            letGo(a);
+        }
+    }
+    if (normals) {
+        quantized.setRequired(true);
+    } else {
+        quantized.dispose();
+    }
 }
 
 //  ---- fewer draw calls ----
@@ -791,7 +916,9 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     skinRiders(doc, bones);
     //  plain colours onto the vertices first, so the simplifier weighs them
     foldColours(doc);
-    if (trianglesBefore > target.triangles) {
+    if (target.place && trianglesBefore > target.triangles) {
+        await thinPlace(doc, target.triangles);
+    } else if (trianglesBefore > target.triangles) {
         await MeshoptSimplifier.ready;
         //  a little under, as each primitive lands near its own share
         const ratio = (target.triangles * 0.95) / trianglesBefore;
@@ -816,6 +943,7 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     //  whole a small part (an eye) would lose its shape
     mergeParts(doc);
     prune(doc);
+    packVertices(doc);
 
     let textures = 0;
     const basisu = doc.createExtension(KHRTextureBasisu).setRequired(true);

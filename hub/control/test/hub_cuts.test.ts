@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { cutDown, glowOf, shrink } from '../src/cutdown.ts';
 import { budgetForLevel, checkGlb, checkKtx2, hubCopyBudget } from '../src/gltf.ts';
@@ -43,7 +44,7 @@ test('a copy: triangles simplified, pictures made KTX2 within the side, taken as
     assert.ok(made.figures.trianglesAfter > Target.triangles / 4, 'not cut to nothing');
     assert.equal(made.figures.textures, 2);
     const { json } = readGlb(made.glb);
-    assert.deepEqual(json.extensionsRequired, ['KHR_texture_basisu']);
+    assert.deepEqual([...json.extensionsRequired].sort(), ['KHR_mesh_quantization', 'KHR_texture_basisu']);
     assert.deepEqual(
         (json.images as { mimeType: string }[]).map(i => i.mimeType),
         ['image/ktx2', 'image/ktx2']
@@ -102,6 +103,26 @@ test('a model within the triangles and side but over the draw calls gets a copy;
     assert.ok(!('fits' in over));
     assert.equal(over.figures.drawCallsAfter, 1);
     assert.deepEqual(await cutDown(parts(4), { triangles: 10_000, textureSide: 1024, drawCalls: 32 }), { fits: true });
+});
+
+test('a place of many small pieces: its smallest go, its plain walls keep their corners; packed vertices drawn the same', async () => {
+    //  a wall of two triangles a face, and 200 pebbles on the ground
+    const place = checkGlb(
+        buildGlb({
+            meshes: [{ primitives: [box(10, 3, 0.2)] }, { primitives: [sphere(0.02, 24, 12)] }],
+            nodes: [{ mesh: 0 }, ...Array.from({ length: 200 }, (_, i) => ({ mesh: 1, translation: [(i % 20) * 0.5, 0, 1 + Math.floor(i / 20) * 0.5] as [number, number, number] }))],
+        }),
+        hubCopyBudget('3d', 32 * MB)
+    ).cleaned;
+    const made = await cutDown(place, { triangles: 10_000, textureSide: 256, place: true });
+    assert.ok(!('fits' in made));
+    assert.ok(made.figures.trianglesBefore > 50_000 && made.figures.trianglesAfter <= 10_000, JSON.stringify(made.figures));
+    const checked = checkGlb(made.glb, hubCopyBudget('3d-low', 8 * MB));
+    assert.equal(checked.measured.triangles, made.figures.trianglesAfter);
+    const json = readGlb(made.glb).json;
+    assert.deepEqual(json.extensionsRequired, ['KHR_mesh_quantization']);
+    const wall = (json.accessors as { min?: number[]; max?: number[] }[]).find(a => 3 === a.max?.length && a.max[0]! >= 5 && a.min![0]! <= -5);
+    assert.ok(wall, 'the wall to its corners');
 });
 
 test('a model already within the target: no copy', async () => {
@@ -343,6 +364,38 @@ test('one for Medium too, after the light ones; none for a person; each kept pac
         s.clock.now += 30 * 24 * 60 * 60_000;
         s.cuts.prune(() => false);
         assert.ok(!existsSync(file.path) && !existsSync(file.packed!));
+    } finally {
+        s.done();
+    }
+});
+
+test('a heavy model is packed when first sent, where that saves; let go once unwanted', async () => {
+    const s = setup();
+    try {
+        const model = join(s.dir, 'model');
+        const body = Buffer.alloc(2 * MB, 'shape');
+        writeFileSync(model, body);
+        assert.equal(s.cuts.packedModel(Source, model), null, 'sent as it is meanwhile');
+        await s.cuts.idle();
+        const packed = s.cuts.packedModel(Source, model)!;
+        assert.deepEqual(gunzipSync(readFileSync(packed)), body);
+        //  a light one, and one that packs badly
+        writeFileSync(model, 'light');
+        s.cuts.packedModel('b'.repeat(64), model);
+        await s.cuts.idle();
+        assert.equal(s.cuts.packedModel('b'.repeat(64), model), null);
+        writeFileSync(model, randomBytes(2 * MB));
+        s.cuts.packedModel('c'.repeat(64), model);
+        await s.cuts.idle();
+        assert.equal(s.cuts.packedModel('c'.repeat(64), model), null);
+        s.clock.now = Date.now();
+        s.cuts.prune(() => false);
+        assert.ok(existsSync(packed));
+        s.clock.now += 8 * 24 * 60 * 60_000;
+        s.cuts.prune(() => true);
+        assert.ok(existsSync(packed), 'still served');
+        s.cuts.prune(() => false);
+        assert.ok(!existsSync(packed));
     } finally {
         s.done();
     }

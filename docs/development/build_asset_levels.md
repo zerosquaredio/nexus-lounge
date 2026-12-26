@@ -369,11 +369,34 @@ The first visits after a hub is updated are as before, until it has made its
 copies: 4 to 30 seconds each on this PC, one at a time, and about three
 times that on the public hub.
 
-**Later:** packing the files as made too, for High (about 75 to 59 MB); at
+**Whole places, lighter** (on the test hub 2026-12-25). The Long Street had no
+Low copy, so Low was sent the street as made: 28 MB, 373,000 triangles.
+
+- *A place is thinned by the metre* (`thinPlace`, `cutdown.ts`): all its
+  surfaces let move the same few millimetres, then more, until it is within
+  120,000 triangles; a part that would lose its surface is held back while it
+  can be. Its light counts as the eye has it, or a night street's shutters go
+  dark. An even share of each part tore signs and doorways.
+- *Its own limits at Low* in the hub's copy: 120,000 triangles and 64 draw calls
+  (an object's stay 5,000 and 32).
+- *No light copy to be had:* Medium's is sent, not the model as made.
+- *Heavy models are sent packed too*, for High (`packedModel`, `hub_cuts.ts`).
+- *Normals in 8 bits, picture places in 16* (`packVertices`), in the hub's
+  copies and by `fit_model.ts --pack`.
+
+First visit to the Long Street, all copies made (the same PC, 60 frames a
+second throughout):
+
+| Detail | Fetched, before and now | Triangles a frame, before and now |
+|---|---|---|
+| Low | 37 MB, 11 MB | 461,000, 195,000 |
+| Medium | about 40 MB, 36 MB (its things' own Medium copies not all made yet) | 701,000, 567,000 |
+| High | 62 MB, 43 MB | 1,929,000, 1,527,000 |
+
+**Later:** at
 3 Mbit/s, showing a place before all its light copies are here in order of
-nearness; Medium copies of people's looks, if faces hold up; and Low copies
-the checker refused by a hair on the public hub (a room of 30,345 triangles
-against 30,000, an object of 33 draw calls against 32): the copier to try
+nearness; Medium copies of people's looks, if faces hold up; and an object's
+Low copy refused by a hair (33 draw calls against 32): the copier to try
 again a little tighter. An avatar of 74 face shapes (64 allowed at Low) needs
 the least used let go.
 
