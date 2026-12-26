@@ -389,6 +389,13 @@ moved into the alleys, clear of the shops' doors.
     game, and the work goes to the world's design. Later, if wanted: high scores
     shared in the room, and matches between terminals, the hub relaying the moves
     (our own light cycles, up to eight riders, would suit it).
+  - *What it is in the world* (the owner, 2026-12-25): the hub uses one's
+    cyberdeck to make the game for them, in their browser. Everyone carries a
+    deck, node or none (resource_node.md), so everyone can play. Casting a
+    desktop or a window goes the other way, something of one's own put up in the
+    world, so it needs a node, besides being the owner or someone they allow.
+    Proposed: while one plays, a cable from their deck to the terminal, and the
+    floor line from it to its screen lit.
 - **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
   the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
   game for one or a group, run by an AI game master; slow and readable, so good to
