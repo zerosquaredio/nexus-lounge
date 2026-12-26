@@ -202,7 +202,7 @@ export class Wearing {
                     this.v.ready.add(url);
                     //  its pictures kept sharp when seen at a slant (a floor
                     //  into the distance), once for every copy that shares them
-                    const most = Math.min(8, this.v.renderer.capabilities.getMaxAnisotropy());
+                    const most = Math.min(this.v.ultra ? 16 : 8, this.v.renderer.capabilities.getMaxAnisotropy());
                     r.gltf.scene?.traverse(o => {
                         for (const m of [].concat(o.material || [])) {
                             for (const v of Object.values(m)) {
@@ -214,7 +214,7 @@ export class Wearing {
                         }
                     });
                     if (r.gltf.scene) {
-                        plainGlass(r.gltf.scene, 'high' !== this.v.detail);
+                        plainGlass(r.gltf.scene, !this.v.draws().glass);
                     }
                     //  (an avatar's own copies are warmed as they're read)
                     return (r.gltf.userData && r.gltf.userData.vrm ? Promise.resolve() : this.warm(r.gltf.scene)).then(() => r.gltf);
@@ -442,7 +442,7 @@ export class Wearing {
                 return null;
             }
             vrm = gltf.userData.vrm;
-            plainGlass(gltf.scene, 'high' !== this.v.detail);
+            plainGlass(gltf.scene, !this.v.draws().glass);
             await this.warm(gltf.scene);
             if (this.v.stopped || group.userData.gone) {
                 freeModel(gltf.scene, true);
@@ -450,7 +450,7 @@ export class Wearing {
             }
         }
         //  (read at another Detail, perhaps)
-        plainGlass(gltf.scene, 'high' !== this.v.detail);
+        plainGlass(gltf.scene, !this.v.draws().glass);
         //  what its maker set on the model (glTF extras): a door's
         //  "opens", "near" or "use"
         const extras = (gltf.scene && gltf.scene.userData) || {};
@@ -562,7 +562,7 @@ export class Wearing {
             model.traverse(o => {
                 if (o.isMesh) {
                     o.castShadow = !shell;
-                    o.receiveShadow = shell;
+                    o.receiveShadow = shell || this.v.draws().all;
                 }
             });
         }

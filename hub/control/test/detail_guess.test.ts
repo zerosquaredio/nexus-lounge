@@ -99,3 +99,19 @@ test('a room over its total has its heaviest looks lowered, as many as it takes'
     assert.deepEqual(overTotal(worn, { calls: 50, triangles: 9000 }, limit), ['big', 'middle', 'small'], 'not one that would save nothing to speak of');
     assert.deepEqual(overTotal(new Map(), { calls: 150, triangles: 5000 }, limit), []);
 });
+
+test('Ultra: offered to a computer with the graphics for it, drawn at twice the screen each way within a limit', () => {
+    const { offersUltra, dotsFor } = guess as unknown as { offersUltra: (d: object) => boolean; dotsFor: (detail: string, screen: number, w: number, h: number) => number };
+    assert.equal(offersUltra({ maxTexture: 16384, coarse: false }), true);
+    assert.equal(offersUltra({ maxTexture: 16384, coarse: true }), false, 'not a phone');
+    assert.equal(offersUltra({ maxTexture: 8192, coarse: false }), false);
+    //  the others: the screen's own, two at most
+    assert.equal(dotsFor('high', 1, 2560, 1440), 1);
+    assert.equal(dotsFor('high', 3, 400, 800), 2);
+    //  a 1440p screen at 100%: four drawn for each shown
+    assert.equal(dotsFor('ultra', 1, 2560, 1440), 2);
+    //  a 4K one at 150%: as far as the limit, never under the screen's own
+    const most = dotsFor('ultra', 1.5, 2560, 1440);
+    assert.ok(most >= 1.5 && most * most * 2560 * 1440 <= 16_700_000, String(most));
+    assert.equal(dotsFor('ultra', 1.5, 6000, 4000), 1.5);
+});

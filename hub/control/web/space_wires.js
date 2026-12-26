@@ -9,6 +9,7 @@
 
 import { floorWay } from './floor_way.js';
 import { ifaceSpot, linkNodes, nodeHex, wireHex } from './wire_plan.js';
+import { drawsAt } from './space_common.js';
 import {
     AdditiveBlending,
     Box3,
@@ -191,7 +192,7 @@ export class Wires {
         if (!this.shown || !this.sphere) {
             return;
         }
-        const packets = 'medium' === this.detail || 'high' === this.detail;
+        const packets = drawsAt(this.detail).lit;
         //  what stands on the floor changed (a model came, a thing moved):
         //  every wire laid again, checked every two seconds
         if (!this.blocksAt || seconds - this.blocksAt > 2) {
@@ -390,8 +391,8 @@ export class Wires {
         w.tube.raycast = () => {};
         this.group.add(w.tube);
         if (packets && busy && !w.packets.length) {
-            const n = busy * ('high' === this.detail ? 3 : 2);
-            const geometry = new SphereGeometry('high' === this.detail ? 0.045 : 0.035, 8, 6);
+            const n = busy * (drawsAt(this.detail).effects ? 3 : 2);
+            const geometry = new SphereGeometry(drawsAt(this.detail).effects ? 0.045 : 0.035, 8, 6);
             const material = new MeshBasicMaterial({ color: w.colour.clone().lerp(new Color(White), 0.5), blending: AdditiveBlending, transparent: true, depthWrite: false });
             for (let i = 0; i < n; i++) {
                 const p = new Mesh(geometry, material);

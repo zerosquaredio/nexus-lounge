@@ -193,7 +193,8 @@ clicks; watched from a second browser. All as it should be.
   API. It comes before the engine is chosen, and a Bevy trial is a view
   in the host. Native code can't be sandboxed, so a native client runs
   only data views (style sheets, models, approved scripts), not others'
-  full views; a desktop client starts as a shell around web views.
+  full views; a desktop client starts as a shell around web views
+  (started 2026-12-26: [build_client.md](build_client.md)).
 - **A native client, if one is ever wanted** (§8): Resonite's renderer
   requirements and candidate write-ups (Renderite.Candidates) are ready
   research; Bevy (it also builds for the web) and Godot are the ones to

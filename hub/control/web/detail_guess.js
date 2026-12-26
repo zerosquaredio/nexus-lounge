@@ -9,7 +9,7 @@ export const LongestWait = 40;
 const ShortEnough = 25;
 //  How large a thing must look, its size over its distance, for its better
 //  model to be fetched
-export const WorthSeeing = { medium: 0.1, high: 0.04 };
+export const WorthSeeing = { medium: 0.1, high: 0.04, ultra: 0.005 };
 //  A better model saving less than this over the light one is fetched at once
 const LightSaves = 200_000;
 //  The speed isn't judged on less than this
@@ -26,6 +26,26 @@ export function firstDetail({ maxTexture, saveData, effectiveType, deviceMemory,
         detail: small || 'low' === found ? 'low' : 'medium',
         light: true === saveData || ['slow-2g', '2g', '3g'].includes(effectiveType),
     };
+}
+
+//  Whether Ultra is offered: a computer (a mouse or the like, not a finger)
+//  whose graphics take the largest pictures. A phone may say it takes them
+//  too, and would run out of memory
+export function offersUltra({ maxTexture, coarse } = {}) {
+    return maxTexture >= 16384 && !coarse;
+}
+
+//  How many dots are drawn for each of the page's, a view |w| by |h| on a
+//  screen of |screen| dots each: the screen's own, two at most; at Ultra,
+//  twice the screen's each way (four drawn for each shown, so edges and
+//  fine patterns are smooth), as far as MostDots
+const MostDots = 16_600_000;
+export function dotsFor(detail, screen, w, h) {
+    const own = screen || 1;
+    if ('ultra' !== detail) {
+        return Math.min(2, own);
+    }
+    return Math.max(Math.min(2, own), Math.min(own * 2, Math.sqrt(MostDots / Math.max(1, w * h))));
 }
 
 //  How fast files come: their bytes over the time any was on its way, as
@@ -106,7 +126,7 @@ export function overTotal(worn, drawn, limit) {
 //  How much of what nothing shows any more is kept, in bytes on the graphics
 //  card, by Detail: the last place or two, for a quick way back, but not all
 //  those visited (hub plan H53 step 4)
-export const KeepSpare = { low: 48 * 1024 * 1024, medium: 160 * 1024 * 1024, high: 320 * 1024 * 1024 };
+export const KeepSpare = { low: 48 * 1024 * 1024, medium: 160 * 1024 * 1024, high: 320 * 1024 * 1024, ultra: 1536 * 1024 * 1024 };
 //  and nothing is let go sooner than this, as it may be about to be shown
 export const SpareForMs = 10_000;
 

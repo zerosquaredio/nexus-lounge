@@ -285,7 +285,8 @@ export class Gateways {
             return;
         }
         const size = this.v.renderer.getDrawingBufferSize(new Vector2());
-        const scale = 'high' === this.v.detail ? 1 : 0.5;
+        const scale = this.v.draws().gates;
+        const samples = this.v.draws().smooth;
         this.v.camera.updateMatrixWorld();
         const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(this.v.camera.projectionMatrix, this.v.camera.matrixWorldInverse));
         for (const [name, pane] of this.v.portalPanes) {
@@ -309,9 +310,9 @@ export class Gateways {
             const w = Math.max(1, Math.floor(size.x * scale));
             const h = Math.max(1, Math.floor(size.y * scale));
             const own = p || pocket;
-            if (!own.target || own.target.width !== w || own.target.height !== h) {
+            if (!own.target || own.target.width !== w || own.target.height !== h || own.target.samples !== samples) {
                 own.target?.dispose();
-                own.target = new WebGLRenderTarget(w, h);
+                own.target = new WebGLRenderTarget(w, h, { samples });
             }
             u.map.value = own.target.texture;
             u.size.value.set(size.x, size.y);

@@ -134,7 +134,7 @@ export class RoomMaker {
             t.colorSpace = SRGBColorSpace;
             t.wrapS = RepeatWrapping;
             t.wrapT = RepeatWrapping;
-            t.anisotropy = Math.min(8, this.v.renderer.capabilities.getMaxAnisotropy());
+            t.anisotropy = Math.min(this.v.ultra ? 16 : 8, this.v.renderer.capabilities.getMaxAnisotropy());
             t.repeat.set(across / metres, up / metres);
             material.map = t;
             material.needsUpdate = true;
@@ -213,7 +213,7 @@ export class RoomMaker {
         //  it, so a floor of any look shows them (a sphere's glass one too: what
         //  stands on it would seem to float)
         if (this.v.shadows() && (!sphere || glass) && !far) {
-            const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.v.detail ? 0.35 : 0.25, depthWrite: false }));
+            const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: this.v.draws().effects ? 0.35 : 0.25, depthWrite: false }));
             //  over a see-through floor (a wet road), never in its way
             catcher.renderOrder = 1;
             catcher.rotation.x = -Math.PI / 2;
@@ -723,8 +723,17 @@ export class RoomMaker {
         this.v.lampLights = [...this.v.lampsWanted]
             .sort((a, b) => b.size - a.size)
             .slice(0, MaxLamps)
-            .map(w => {
+            .map((w, i) => {
                 const light = new PointLight(w.colour, LampPower, 0, 2);
+                //  the biggest casting shadows, at Ultra; not of the lamp
+                if (i < this.v.draws().lampShadows) {
+                    light.castShadow = true;
+                    light.shadow.mapSize.set(1024, 1024);
+                    light.shadow.camera.near = Math.max(0.1, w.size * 0.6);
+                    light.shadow.camera.far = 15;
+                    light.shadow.normalBias = 0.03;
+                    light.shadow.radius = 3;
+                }
                 //  a little below the lamp, so it lights the room, not itself
                 light.position.set(w.at.x, w.at.y - 0.15, w.at.z);
                 room.add(light);

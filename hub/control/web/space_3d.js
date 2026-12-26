@@ -25,7 +25,7 @@ import {
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { Meter } from './detail_guess.js';
+import { dotsFor, Meter, offersUltra } from './detail_guess.js';
 import { fitArms, freeMaterial, freeModel, isShared, useRenderer } from './model_load.js';
 import { StageColours } from './model_stage.js';
 import { blockHit, solidBlocks, thingBlocks } from './partition.js';
@@ -34,7 +34,7 @@ import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
 import { ChessPlay } from './space_chess_play.js';
 import {
-    BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, flipFrame, IndoorReflections, IndoorSun,
+    BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, drawsAt, flipFrame, IndoorReflections, IndoorSun,
     isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { Cables } from './space_cables.js';
@@ -130,8 +130,9 @@ const MaxPitch = 1.25;
 //  plain look with what's underneath shown (each thing's box, its id, its
 //  path), no one's models; light, the plain light with true colours (a
 //  phone's start); standard, materials, a room's soft light and a sun's
-//  soft shadows; full, sharper shadows. The map page keeps the choice
-const Details = ['debug', 'low', 'medium', 'high'];
+//  soft shadows; full, sharper shadows; ultra (2026-12-26), all a computer's
+//  graphics card has (space_common.js, drawsAt). The map page keeps the choice
+const Details = ['debug', 'low', 'medium', 'high', 'ultra'];
 
 //  what a browser kept from before they were renamed (2026-12-12)
 const OldDetails = { light: 'low', standard: 'medium', full: 'high' };
@@ -384,7 +385,7 @@ class View3D {
         //  built things' name tags, by id, and the one under the pointer
         this.thingTags = new Map();
         this.hovered = null;
-        this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
+        this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High, and Ultra on a computer', () => this.cycleDetail());
         //  data connections (resource_node.md §1.2): all of the room's
         //  when switched on (always at Debug), else those of the things
         //  traced alone
@@ -443,7 +444,13 @@ class View3D {
             this.stopped = true;
             return;
         }
-        this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+        //  Ultra, where the device may take it (kept, but not: High)
+        this.ultra = offersUltra({ maxTexture: this.renderer.capabilities.maxTextureSize, coarse: window.matchMedia('(pointer: coarse)').matches });
+        if ('ultra' === this.detail && !this.ultra) {
+            this.detail = 'high';
+            this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
+        }
+        this.renderer.setPixelRatio(dotsFor(this.detail, window.devicePixelRatio, 600, 400));
         //  for the KTX2 textures of the hub's lighter copies
         useRenderer(this.renderer);
         this.scene = new Scene();
@@ -584,11 +591,21 @@ class View3D {
         }
         this.w = w;
         this.h = h;
+        this.dots();
         this.renderer.setSize(w, h, false);
         this.fx?.setSize(w, h);
         this.canvas.style.height = `${h}px`;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
+    }
+
+    //  How finely it's drawn, for its Detail, its size and its screen
+    dots() {
+        const dots = dotsFor(this.detail, window.devicePixelRatio, this.w || 600, this.h || 400);
+        if (dots !== this.renderer.getPixelRatio()) {
+            this.renderer.setPixelRatio(dots);
+            this.fx?.setSize(this.w || 600, this.h || 400);
+        }
     }
 
     //  Full screen: the browser's own where it has it for a part of the
@@ -2095,15 +2112,20 @@ class View3D {
 
     //  ── Detail (build_looks_content.md decision 7) ─────────────────────
 
+    //  What this Detail draws with
+    draws() {
+        return drawsAt(this.detail);
+    }
+
     //  Whether the sun casts shadows
     shadows() {
-        return 'medium' === this.detail || 'high' === this.detail;
+        return this.draws().lit;
     }
 
     //  A surface's material: plain light at Debug and Light, a physically
     //  based one (lit by the room's soft light) at Standard and Full
     stuff(opts) {
-        return 'medium' === this.detail || 'high' === this.detail ? new MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...opts }) : new MeshLambertMaterial(opts);
+        return this.shadows() ? new MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...opts }) : new MeshLambertMaterial(opts);
     }
 
     //  The renderer, the lights and the environment as the detail says;
@@ -2112,7 +2134,9 @@ class View3D {
         const r = this.renderer;
         //  frames redrawn and looks read again: not judged for a while
         this.settleUntil = performance.now() + 5000;
-        const lit = 'medium' === this.detail || 'high' === this.detail;
+        const draws = this.draws();
+        const lit = draws.lit;
+        this.dots();
         //  true colours: tone mapped, but for the debug view's plain look
         r.toneMapping = 'debug' === this.detail ? NoToneMapping : NeutralToneMapping;
         r.toneMappingExposure = 1;
@@ -2133,18 +2157,22 @@ class View3D {
             this.sun.shadow.normalBias = 0.02;
             this.scene.add(this.sun, this.sun.target);
         }
-        //  High's effects, read the first time they're wanted
-        this.effects('high' === this.detail);
+        //  High's effects, read the first time they're wanted; made again
+        //  for a Detail with others
+        if (this.fx && this.fxFor !== draws) {
+            this.effects(false);
+        }
+        this.effects(draws.effects);
         if (this.sun) {
             this.sun.visible = lit;
             this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
-            const size = 'high' === this.detail ? 2048 : 1024;
+            const size = draws.sun || 1024;
             if (this.sun.shadow.mapSize.x !== size) {
                 this.sun.shadow.mapSize.set(size, size);
                 this.sun.shadow.map?.dispose();
                 this.sun.shadow.map = null;
             }
-            this.sun.shadow.radius = 'high' === this.detail ? 2 : 4;
+            this.sun.shadow.radius = draws.soft || 4;
         }
         if (rebuild) {
             this.people.dropMovers(this.movers, this.scene);
@@ -2209,7 +2237,8 @@ class View3D {
         this.capTags();
         if (this.fxWanted && !this.fx && !this.fxFailed) {
             try {
-                this.fx = new Effects(this.renderer, this.scene, this.camera);
+                this.fxFor = this.draws();
+                this.fx = new Effects(this.renderer, this.scene, this.camera, this.fxFor);
                 this.fx.setSize(this.w || 600, this.h || 400);
             } catch (e) {
                 this.fxFailed = true;
@@ -2238,15 +2267,21 @@ class View3D {
         this.taken.draw(this.renderer, performance.now() / 1000);
     }
 
+    //  Those this device may draw
+    details() {
+        return Details.filter(d => 'ultra' !== d || this.ultra);
+    }
+
     //  The next detail, kept in this browser
     cycleDetail() {
-        this.toDetail(Details[(Details.indexOf(this.detail) + 1) % Details.length]);
+        const all = this.details();
+        this.toDetail(all[(all.indexOf(this.detail) + 1) % all.length]);
     }
 
     //  |detail|, as the person chose; null for none, where it finds its own
     //  again, from Medium
     toDetail(detail) {
-        this.detailChosen = Details.includes(detail);
+        this.detailChosen = this.details().includes(detail);
         this.detail = this.detailChosen ? detail : 'medium';
         //  kept by the map page, as its other settings are
         if (this.map.setDetail) {

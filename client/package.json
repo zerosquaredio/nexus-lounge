@@ -1,0 +1,14 @@
+{
+  "name": "cyberclient",
+  "productName": "Cyberclient",
+  "version": "0.1.0",
+  "description": "A window of its own for a hub's shared world, drawn with all this computer's graphics card has",
+  "type": "module",
+  "main": "src/main.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node build.js"
+  }
+}

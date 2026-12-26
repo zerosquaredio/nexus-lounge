@@ -12,7 +12,7 @@
 //  as a plain draw would have them. Everything here is three.js's own,
 //  copied into vendor/three from the same release (see its README).
 
-import { Color, MeshBasicMaterial, ShaderMaterial, Vector2 } from '../vendor/three/build/three.module.js';
+import { Color, HalfFloatType, MeshBasicMaterial, ShaderMaterial, Vector2, WebGLRenderTarget } from '../vendor/three/build/three.module.js';
 import { EffectComposer } from '../vendor/three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../vendor/three/examples/jsm/postprocessing/ShaderPass.js';
@@ -28,7 +28,10 @@ const ShadowReach = 0.5;
 const Black = new Color(0x000000);
 
 export class Effects {
-    constructor(renderer, scene, camera) {
+    //  |smooth|: samples a dot, for its edges (0, as drawn); |corners|,
+    //  |cornerDots|: samples for a corner's shadow, and the share of the
+    //  dots they're worked out at
+    constructor(renderer, scene, camera, { smooth = 0, corners = 16, cornerDots = 1 } = {}) {
         this.renderer = renderer;
         this.scene = scene;
         this.camera = camera;
@@ -43,13 +46,15 @@ export class Effects {
         this.bloom = new UnrealBloomPass(new Vector2(size.x, size.y), GlowStrength, GlowRadius, 0);
         this.glowComposer.addPass(this.bloom);
 
-        this.composer = new EffectComposer(renderer);
+        this.composer = new EffectComposer(renderer, smooth ? new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: smooth }) : undefined);
         this.composer.addPass(new RenderPass(scene, camera));
         this.corners = new GTAOPass(scene, camera, size.x, size.y);
-        this.corners.updateGtaoMaterial({ radius: ShadowReach, distanceFallOff: 1, thickness: 1, scale: 1 });
+        this.corners.updateGtaoMaterial({ radius: ShadowReach, distanceFallOff: 1, thickness: 1, scale: 1, samples: corners });
         //  the shadows worked out from solid things only: names, lines and
         //  points (drawn over everything, or as thin as a line) hidden
         //  while the pass reads the scene's depth, then shown again
+        const cornersSize = this.corners.setSize.bind(this.corners);
+        this.corners.setSize = (w, h) => cornersSize(Math.ceil(w * cornerDots), Math.ceil(h * cornerDots));
         const cornersRender = this.corners.render.bind(this.corners);
         this.corners.render = (...args) => {
             const hidden = [];

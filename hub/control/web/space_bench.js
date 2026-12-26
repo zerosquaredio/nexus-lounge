@@ -144,7 +144,7 @@ export class Benching {
                 }
             } else {
                 for (const crowd of [false, true]) {
-                    for (const detail of ['low', 'medium', 'high']) {
+                    for (const detail of this.v.details().filter(d => 'debug' !== d)) {
                         await this.benchDetail(detail, crowd ? 'crowded' : '');
                         const extra = crowd ? this.benchCrowd(12) : null;
                         if (crowd && !extra) {
@@ -160,7 +160,7 @@ export class Benching {
                 }
                 //  the headroom: the crowd doubled until the slowest frames
                 //  pass 20 ms (about 50 fps)
-                for (const detail of ['low', 'medium', 'high']) {
+                for (const detail of this.v.details().filter(d => 'debug' !== d)) {
                     await this.benchDetail(detail, 'finding the limit');
                     let held = null;
                     let slipped = null;

@@ -819,7 +819,7 @@ Bluesky list: a person's list never gives power over the hub's places.
 give a look a file for each level it's made for: `3d` (a model's one
 full version), `3d-low` (a lighter one made by hand for phones and
 standalone headsets), or the map's. How much a 3D view draws (its
-**Detail**: Low, Medium, High) is each viewer's own setting, not a
+**Detail**: Low, Medium, High, Ultra) is each viewer's own setting, not a
 level. The hub measures each file against its level's budget, showing
 it on the board's page and telling you once of what's over (not
 refused, for now), except a model's file size, `fileBytes`: a model

@@ -542,7 +542,9 @@ Inflator, Grabber) or with `/make tool paint`.
 
 **Detail in 3D:** the 3D view's **Detail** button chooses how much it
 draws: **Low** (quick), **Medium** (soft light and shadows), **High**
-(sharper shadows), or **Debug**, the plain look with
+(sharper shadows), **Ultra** (on a computer with a strong graphics card:
+smooth edges, the finest shadows, and lamps that cast them; the most work
+by far), or **Debug**, the plain look with
 each thing's box, its id and a thrown thing's path shown. Things built in
 a place don't wear their names in 3D: point at one to see its name, or
 click (tap) it for its panel, with its name and what it is; in build
@@ -567,7 +569,7 @@ ones anyway. All of this is worked out in your browser: nothing about
 your device or connection is sent to the hub.
 
 **Bench:** in the Debug view, **Bench** measures how your device draws
-the room you're in at Low, Medium and High, first as it is and then with
+the room you're in at each Detail, first as it is and then with
 a crowd of a dozen copies of someone there, and then doubles the crowd
 (up to 192) to find the largest each Detail holds (about two minutes;
 stay out of first person so there's someone to copy). It shows the frame

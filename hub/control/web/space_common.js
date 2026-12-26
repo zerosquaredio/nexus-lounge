@@ -100,7 +100,28 @@ export const DoorNear = 2.2;
 
 export const WallHeight = 3;
 
-export const DetailNames = { debug: 'Debug', low: 'Low', medium: 'Medium', high: 'High' };
+export const DetailNames = { debug: 'Debug', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+
+//  What each Detail draws with:
+//  - lit: physically based materials, the sun and its shadows, reflections
+//  - sun, soft: the side of the sun's shadow picture, and its edges' blur
+//  - effects: glow and corner shadows (space_fx.js); smooth: samples a dot
+//    in them; corners, cornerDots: samples for a corner's shadow, and
+//    the share of the view's dots they're worked out at (at Ultra, the
+//    screen's own: finer costs a third of the frames, and shows nothing)
+//  - glass: real glass, seen through bent; gates: the far side's share of
+//    the view's own dots
+//  - lampShadows: how many of a room's lamps cast shadows; all: things
+//    take shadows too, not the place alone
+const Plain = { lit: false, sun: 0, soft: 0, effects: false, smooth: 0, corners: 16, cornerDots: 1, glass: false, gates: 0.5, lampShadows: 0, all: false };
+const Draws = {
+    debug: Plain,
+    low: Plain,
+    medium: { ...Plain, lit: true, sun: 1024, soft: 4 },
+    high: { ...Plain, lit: true, sun: 2048, soft: 2, effects: true, glass: true, gates: 1 },
+    ultra: { ...Plain, lit: true, sun: 8192, soft: 3, effects: true, smooth: 4, corners: 32, cornerDots: 0.5, glass: true, gates: 1, lampShadows: 3, all: true },
+};
+export const drawsAt = detail => Draws[detail] || Plain;
 
 //  how far a seat is above one's feet, for a look without hips (H43 step c)
 //  whether |a| holds |b|, however deep
