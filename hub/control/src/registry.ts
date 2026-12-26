@@ -534,6 +534,16 @@ CREATE TABLE IF NOT EXISTS asset_block (
     reason     TEXT NOT NULL DEFAULT '',
     blocked_at TEXT NOT NULL
 );
+--  what the hub keeps back from others of a node's files (node_holds.ts): a
+--  folder or a file, or all of it (path ''); a hub from before it leaves it
+--  be, so the schema's number stays
+CREATE TABLE IF NOT EXISTS node_hold (
+    node       TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    path       TEXT NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    held_at    TEXT NOT NULL,
+    PRIMARY KEY (node, path)
+);
 --  accounts whose art the hub refuses, all of it (schema 14)
 CREATE TABLE IF NOT EXISTS asset_publisher_block (
     did        TEXT PRIMARY KEY,

@@ -347,9 +347,14 @@ first (below).
 
 ### Terms, age and ratings
 
-The hub's terms of service and privacy notice are HTML files it serves at
-`/terms` and `/privacy` (`policy.termsFile` and `policy.privacyFile` in the
-config; the public hub's are in `hub/policy/`). People confirm the hub's
+A hub comes with standard terms of service and a privacy notice, for one run
+as a hobby, served at `/terms` and `/privacy`. They use what you set:
+`policy.operator` (who runs it), `contact.abuse` (where to write),
+`policy.minimumAge`, `directory.ratings`, and `policy.law` (a state or
+country whose law they're under; left out, they name none). To use your own
+instead, give HTML files in `policy.termsFile` and `policy.privacyFile` (the
+public hub's are in `hub/policy/`); [policies.md](policies.md) says when
+you'd want to. People confirm the hub's
 minimum age (`policy.minimumAge`, 16 by default) and agree to those terms
 before signing in; sysops confirm their BBS's rating before registering.
 The age has to fit the ratings the directory lists (`directory.ratings`): 16

@@ -11,6 +11,7 @@ import { CeilingLimits, DefaultLimits, sizeName, type NodeLimitForm, type NodeLi
 import type { AbuseReport } from './abuse.ts';
 import { AbuseKinds } from './abuse.ts';
 import type { AssetBlock, RefusedPublisher } from './asset_blocks.ts';
+import type { NodeHold } from './node_holds.ts';
 import type { BoardRoom, RoomStatus } from './board_places.ts';
 import type { Waiting } from './compute_grants.ts';
 import { esc } from './html.ts';
@@ -69,6 +70,8 @@ export interface AdminItems {
     rooms: WaitingRoom[];
     waiting: Waiting[];
     abuse: AbuseReport[];
+    //  files reports are about that nodes share, and from where
+    onNodes?: Record<string, string[]>;
     space: Report[];
     //  builders' uploads waiting for a curator (looks, decision 5)
     looks?: number;
@@ -125,6 +128,7 @@ export type AdminWhat =
     | 'grant'
     | 'declined'
     | 'nodes'
+    | 'node'
     | 'place'
     | 'ban'
     | 'moderator'
@@ -138,6 +142,8 @@ export type AdminAct =
     | 'resume'
     | 'block'
     | 'lift'
+    | 'hold'
+    | 'release'
     | 'hide'
     | 'unhide'
     | 'unblock'
@@ -158,7 +164,7 @@ export function viewOf(what: AdminWhat): AdminView {
         ? 'themes'
         : 'place' === what
         ? 'places'
-        : ['board', 'grant', 'declined', 'nodes'].includes(what)
+        : ['board', 'grant', 'declined', 'nodes', 'node'].includes(what)
         ? 'boards'
         : ['block', 'listing', 'art', 'publisher', 'ban', 'moderator'].includes(what) ? 'people' : 'waiting';
 }
@@ -200,7 +206,7 @@ export const BlockLengths = ['1h', '1d', '7d', '30d', 'forever'] as const;
 const when = (iso: string) => esc(iso.slice(0, 16).replace('T', ' '));
 
 //  Acts that take something away from someone, shown as such (H44)
-const DangerActs: readonly AdminAct[] = ['reject', 'refuse', 'suspend', 'block', 'ban', 'hide', 'revoke', 'remove'];
+const DangerActs: readonly AdminAct[] = ['reject', 'refuse', 'suspend', 'block', 'hold', 'ban', 'hide', 'revoke', 'remove'];
 
 //  A form with one button, posting to the admin page
 function button(
@@ -313,6 +319,8 @@ ${
             r.contact ? `; reply to ${esc(r.contact)}` : ''
         }</p>
 <blockquote>${esc(r.details ?? '')}</blockquote>
+${(r.asset && items.onNodes?.[r.asset]) ? `<p>Shared from ${items.onNodes[r.asset]!.map(esc).join('; ')}. To hold back its folder, or put the node on probation: <a href="${AdminBoardsPath}">Systems</a>.</p>` : ''}
+${r.asset ? `<p>${button('art', r.asset, 'block', 'Block this file', { name: 'reason', label: 'Reason', placeholder: 'shown to its owner' })}</p>` : ''}
 <p>${button('abuse', String(r.id), 'close', 'Close', { name: 'outcome', label: 'Outcome' })}</p></div>`
     );
 
@@ -435,7 +443,8 @@ export function boardsBody(
     nameOf: (did: string) => string,
     notice?: { ok: boolean; text: string },
     nodes: Bbs[] = [],
-    limits: NodeLimits = DefaultLimits
+    limits: NodeLimits = DefaultLimits,
+    holds: NodeHold[] = []
 ): string {
     //  resource nodes (build_resource_nodes.md): suspended and resumed as
     //  a board is
@@ -453,10 +462,25 @@ export function boardsBody(
                       label: 'Reason',
                       placeholder: 'shown to its owner',
                   });
+        //  its files held back from others (node_holds.ts), and a form to
+        //  hold back more: a folder, a file, or, with none named, all of it
+        const held = holds
+            .filter(h => h.node === n.name)
+            .map(
+                h => `<li>${h.path ? `Held back: <code>${esc(h.path)}</code>` : '<strong>On probation:</strong> nothing on it reaches anyone but its owner'}, since ${when(h.heldAt)} UTC${h.reason ? ` (${esc(h.reason)})` : ''}
+<form class="inline" method="post" action="${AdminActPath}"><input type="hidden" name="what" value="node"><input type="hidden" name="id" value="${esc(n.name)}"><input type="hidden" name="act" value="release"><input type="hidden" name="path" value="${esc(h.path)}"><button>${h.path ? 'Let others see it' : 'End its probation'}</button></form></li>`
+            )
+            .join('');
+        const hold = `<form method="post" action="${AdminActPath}" class="add"><input type="hidden" name="what" value="node"><input type="hidden" name="id" value="${esc(n.name)}"><input type="hidden" name="act" value="hold">
+<label>Folder or file <input type="text" name="path" maxlength="512" placeholder="objects/lamps; empty for all of it (probation)"></label>
+<label>Reason <input type="text" name="reason" maxlength="300" placeholder="shown to its owner"></label>
+<button class="danger">Hold back</button></form>`;
         return `<div class="item"><p><strong>${esc(n.name)}</strong> <span class="dim">${esc(n.state)}${
             n.stateReason ? ` (${esc(n.stateReason)})` : ''
         }, ${link}</span></p>
 <p>Owner ${esc(nameOf(n.sysopDid))}</p>
+${held ? `<ul>${held}</ul>` : ''}
+${hold}
 <p>${act}</p></div>`;
     });
     const rows = boards.map(b => {

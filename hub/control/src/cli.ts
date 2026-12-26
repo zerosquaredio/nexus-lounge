@@ -47,6 +47,7 @@ import { SpaceNowFile, type SpaceNow } from './space_now.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
+import { NodeHolds, sharedOnNodes } from './node_holds.ts';
 import { memberAssetsSummary } from './member_assets.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
@@ -293,6 +294,16 @@ them as they take BBSes
                          the most of each kind of file the hub opens from
                          nodes (also on the admin page); with none, shows
                          them. Nodes are told within a few minutes
+  node shared [NAME]     what nodes share with others: each file's hash, and
+                         whether it's shown, blocked or held back
+  node hold NAME [PATH] [--reason TEXT]
+                         keep a folder or a file of its from everyone but its
+                         owner, who sees why; with no PATH, all of it
+                         (probation). "asset block" refuses one file from
+                         every node
+  node release NAME [PATH]
+                         let others have it again
+  node holds [NAME]      what is held back
 
 MUD clients (build_mud_clients.md): players' keys for the hub's MUD gate
   mud keys [BOARD]       the keys people made, each with who and when
@@ -1100,12 +1111,16 @@ export async function run(argv: string[]): Promise<void> {
                     console.log(blocks.accept(did) ? `Taking art from ${did} again.` : `${did} wasn't refused.`);
                     return;
                 }
-                const hash = resolveHash(need(positional, 2, 'SHA256'), artOnHub(artDirs(config)));
+                const hash = resolveHash(need(positional, 2, 'SHA256'), [...artOnHub(artDirs(config)), ...sharedOnNodes(registry.db)]);
+                const onNodes = sharedOnNodes(registry.db, { sha256: hash });
                 if ('block' === what) {
                     const b = blocks.block(hash, options.reason ?? '');
                     console.log(
                         `Blocked ${b.sha256}${b.reason ? ` (${b.reason})` : ''}. The hub stops showing and serving it, and the piece it belongs to, within half a minute, and refuses it if offered again.`
                     );
+                    for (const f of onNodes) {
+                        console.log(`  shared from the node ${f.node}: ${plain(f.path)}`);
+                    }
                     return;
                 }
                 if ('unblock' === what) {
@@ -1682,7 +1697,46 @@ Token (shown once): ${token}`);
                     }
                     return;
                 }
-                throw new HubError('usage', 'node add, list, applications, agent-config or limits');
+                if ('shared' === what) {
+                    const files = sharedOnNodes(registry.db, positional[2] ? { node: positional[2] } : {});
+                    if (!files.length) {
+                        console.log('No node shares a file with others.');
+                    }
+                    for (const f of files) {
+                        console.log(`${f.id.slice(0, 12)}  ${f.state.padEnd(8)} ${f.node}  ${plain(f.path)}`);
+                    }
+                    return;
+                }
+                if ('hold' === what || 'release' === what) {
+                    const holds = new NodeHolds(registry.db);
+                    const name = need(positional, 2, 'NAME');
+                    const path = positional.slice(3).join(' ');
+                    if ('hold' === what) {
+                        const h = holds.hold(name, path, options.reason ?? '');
+                        console.log(
+                            h.path
+                                ? `Held back on ${name}: ${h.path}. Its owner alone has it now, and sees why.`
+                                : `${name} is on probation: it stays connected, but nothing on it reaches anyone but its owner, who sees why.`
+                        );
+                        return;
+                    }
+                    if (!holds.release(name, path)) {
+                        throw new HubError('not-found', `${path || 'All of it'} wasn't held back on ${name}: see hubctl node holds`);
+                    }
+                    console.log(path ? `No longer held back on ${name}: ${path}` : `${name} is no longer on probation.`);
+                    return;
+                }
+                if ('holds' === what) {
+                    const held = new NodeHolds(registry.db).list(positional[2]);
+                    if (!held.length) {
+                        console.log('Nothing is held back.');
+                    }
+                    for (const h of held) {
+                        console.log(`${h.node.padEnd(24)} ${h.heldAt.slice(0, 10)}  ${h.path ? plain(h.path) : '(all of it: on probation)'}${h.reason ? `  ${plain(h.reason)}` : ''}`);
+                    }
+                    return;
+                }
+                throw new HubError('usage', 'node add, list, applications, agent-config, limits, shared, hold, release or holds');
             }
             case 'mud': {
                 const keys = new MudKeys(registry.db);

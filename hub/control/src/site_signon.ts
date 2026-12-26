@@ -1,6 +1,7 @@
 //  Ways in: signing on to a board from the hub, MUDs and their keys, and connecting a
 //  node (build_hub_sign_on.md, build_mud_clients.md).
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { NodeHolds } from './node_holds.ts';
 import { nodeAgentConfig, tunnelName } from './generate.ts';
 import { esc, page } from './html.ts';
 import { aboutNodes, Guide as NodeGuide, installNode, moreAboutNodes, nodeFilesView, NodePageStyle, nodeSettings } from './node_page.ts';
@@ -269,11 +270,18 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                   }${list?.problem ? ` <span class="warn">${esc(list.problem)}</span>` : ''}</p>`
                 : '';
             const note = nodeFiles?.noteFor(who.did);
+            const holds = new NodeHolds(registry.db).list(node.name);
+            const kept = holds.length
+                ? `<div class="notice caution"><p>This hub's admin holds back from others, so only you see it here:</p><ul>${holds
+                      .map(h => `<li>${h.path ? `<code>${esc(h.path)}</code>` : 'everything on your node (it’s on probation)'}${h.reason ? `: ${esc(h.reason)}` : ''}</li>`)
+                      .join('')}</ul><p>Your own files stay as they are. If it’s a mistake, say so with <a href="/report">the report form</a>.</p></div>`
+                : '';
             return `${problem}
 <p><strong>${esc(node.name)}</strong>: ${state}.</p>
 ${node.lastConnectedAt ? `<section id="files"><h2>Files</h2>
 ${note ? `<p class="notice ${note.ok ? 'ok' : 'bad'}" role="status">${esc(note.text)}</p>` : ''}
 ${held}
+${kept}
 ${nodeFilesView(listed, query, { folders: nodeFiles?.takesUploads(node.name) ?? [], maxMB: config.nodes.uploadMB, connected: node.connected && 'active' === node.state, hidden: nodeFiles?.hiddenTags(node.name) ?? null, ...nodeFiles?.keeping(node.name) })}</section>
 ${nodeSettings()}` : ''}
 <h2>Its connection to the hub</h2>

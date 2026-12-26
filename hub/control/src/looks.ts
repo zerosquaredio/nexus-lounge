@@ -264,6 +264,10 @@ export const MaxLibraryNames = 500;
 //  work, each to be named
 export const MaxCreditText = 3000;
 
+//  What lets an uploader use it, in their word: nobody checks it
+export const UploadRights = ['own', 'licence', 'leave'] as const;
+export type UploadRight = (typeof UploadRights)[number];
+
 export interface LibraryCredit {
     text: string;
     url?: string;
@@ -297,6 +301,9 @@ export interface LibraryVariant {
     //  reviewed: offered to everyone; proposed: its proposer's alone, until
     //  a curator reviews it; withdrawn: kept for what uses it, not offered
     status: 'reviewed' | 'proposed' | 'withdrawn';
+    //  what lets its uploader use it, in their word: they made it, its
+    //  licence, or its maker's leave (since 2026-12-26)
+    right?: UploadRight;
     by: string;
     addedAt: string;
 }
@@ -649,7 +656,7 @@ export class HubLooks {
     addVariant(
         name: string,
         body: Buffer,
-        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; heightCm?: number; level?: string; made?: string; credit: LibraryCredit; by: string; reviewed: boolean; checked?: CheckedModel }
+        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; heightCm?: number; level?: string; made?: string; credit: LibraryCredit; right?: UploadRight; by: string; reviewed: boolean; checked?: CheckedModel }
     ): LibraryVariant {
         const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
         if (!LibraryNameRe.test(key)) {
@@ -724,6 +731,7 @@ export class HubLooks {
                 ...(given.credit.licenceUrl ? { licenceUrl: given.credit.licenceUrl } : {}),
             },
             status: given.reviewed ? 'reviewed' : 'proposed',
+            ...(given.right ? { right: given.right } : {}),
             by: given.by,
             addedAt: new Date(this.now()).toISOString(),
         };

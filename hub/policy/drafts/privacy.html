@@ -1,0 +1,176 @@
+<p class="dim">For hub.cyberspace.nexus. Last updated DATE.</p>
+
+<p>This hub is run by <strong>zerosquared.io</strong> (Charles Lucas, Oregon, USA). It keeps as little about
+you as it can, sells nothing, and shows no ads. This notice says what it keeps, why, and for how long.
+A <strong>system</strong> here is a BBS (bulletin board system) or, later, a MUD, a game server or a world,
+run by its <strong>sysop</strong>.</p>
+
+<h2>1. When you sign in</h2>
+<p>You sign in with your AT Protocol account (such as a Bluesky account). Your account's server tells the hub
+your <strong>DID</strong> (your account's permanent ID) and your <strong>handle</strong>. The hub never sees
+your password, can't post or read anything in your account, and keeps no access to it afterwards. It sets a
+cookie, <code>hub_session</code>, to keep you signed in for up to 7 days; only a scrambled copy of it is
+stored.</p>
+<p>Signed in or not, if you choose a <strong>page theme</strong> (how the hub's pages look), a second cookie,
+<code>hub_view</code>, remembers it for a year, on the hub's pages and on its systems' pages at their addresses
+here; it holds only the theme's name, and isn't passed on to the systems themselves. How you choose to see art in
+the chat is remembered in your browser alone.</p>
+<p>When you open a system from the hub (the map, a portal, or its page) and that system takes sign-ins from the
+hub, the hub signs you in there too: it gives the system your <strong>DID</strong> and <strong>handle</strong>,
+the same as the system would learn if you signed in there yourself. It does this through a one-minute,
+single-use ticket, held in a cookie, <code>hub_signon</code>, for that system's address alone. With it comes a
+second cookie there, <code>hub_signon_session</code>, so that reconnecting to that system's terminal signs you in
+again: it lasts up to 12 hours, ends when you sign out of the hub, and only a scrambled copy of it is stored. The
+hub logs each sign-in (your DID and the system). You can turn this off on your <a href="/me">profile</a>.</p>
+<p>If a system here lets you play its MUD from a MUD client (such as Mudlet), you can make a <strong>MUD
+key</strong> for it on the hub, beside the MUD's portal. The hub keeps a scrambled copy of the key, never the
+key itself, with which MUD it's for, and when you made it and last used it. The hub's MUD gate decrypts
+your connection and passes it down the system's tunnel, as the edge does for web pages (§5), without recording
+what's in it. It logs each connection: your DID, the MUD, and the internet address you connected from. You
+can remove your key on your profile at any time.</p>
+<p>A MUD that is a system of its own can also be played in your browser, in the hub's web terminal. The hub
+connects you to it as you, signed in, passing what you type and what the MUD sends down the MUD's tunnel
+without recording it, and logs each connection as the MUD gate does: your DID, the MUD, and the internet
+address you connected from.</p>
+
+<h2>2. In the common space</h2>
+<ul>
+<li><strong>Your profile:</strong> your DID, handle, when you first came and last signed in, and whether
+you're shown in the space (off until you turn it on); and, if you set them, your controls for moving in
+the world (which keys and controller buttons do what, and your controllers' names as your browser gives
+them).</li>
+<li><strong>Your systems:</strong> systems you belong to report your membership and whether you're on, for members
+who chose it there (by your DID and your name there, or by your name alone if you have no AT account); the hub
+keeps the latest report from each system, and your answer when you confirm or deny one.</li>
+<li><strong>Through a system:</strong> a system you're a member of can show you the common space from inside it. It
+then receives what you would see there (who is shown, and the chat), and, once you have confirmed that system on
+your profile, what you type there is said in the chat as you. A system you haven't confirmed can't speak as
+you.</li>
+<li><strong>Where you stand:</strong> the place in the world you're in, and the spot you stand on, while you're in it, and for <strong>30 minutes</strong> after you leave, so a refresh or a restart of the hub puts you back where you were. It's kept by your DID, and deleted 30 minutes after you leave.</li>
+<li><strong>Your picture:</strong> while you're shown as your own account, the map draws you with the
+picture from your public Bluesky profile. The hub keeps a copy, so others' browsers fetch it from the hub,
+not from Bluesky; it checks for a new one every few hours, and deletes it when you turn this off on your
+profile, remove your profile, or haven't been shown for a week.</li>
+<li><strong>Portraits from your systems:</strong> a system you belong to may offer a portrait of you for the
+map, with its report. The hub keeps what it offers (your DID, or your name there, the file's fingerprint, its
+description and credit, and whether to use it always or only while you're on that system), a copy of the
+picture, and, if you choose one on your profile, which system's. Until you choose it, it's used only while
+you're shown on that system's word (as "you via that system"); once you do, the map credits it to that
+system. It's deleted, with the copy, when the system stops offering it or leaves the hub.</li>
+<li><strong>Chat:</strong> messages are kept in memory only, never written down, and are gone when the chat
+server restarts.</li>
+<li><strong>Mutes:</strong> the people you've muted, so you don't see them.</li>
+<li><strong>Reports:</strong> a report you make about someone keeps your DID, your note, and what was said
+in the chat in the minutes before it. When the admin closes it, what was said is deleted.</li>
+</ul>
+
+<h2>3. If you run a system here</h2>
+<p>Your DID, your system's name and its own AT account if you give one, the ports your agent uses, a scrambled
+copy of its token, when its tunnel was last up, and how much traffic it carried each day.</p>
+<p>If your system publishes live objects (such as the weather in a town), the hub keeps each one's record, its
+last readings, and what its program keeps between updates, until the object is taken off your system's list or
+the hub stops running it.</p>
+<p>What you ask the hub for, for your system or for its mobs, with any note you add, and how each request was
+decided, by whom and when, is kept until your system is removed, and logged. Who decides sees your request with
+your DID or handle and your note: the hub's admins, or, when one of your mobs asks into another system's room,
+that system's sysop.</p>
+
+<h3>If you run a resource node here</h3>
+<p>A resource node is a program you run on your own machine that serves files from folders you choose. The
+hub keeps your node's name, your DID as its owner, a scrambled copy of its token, and when its tunnel was
+last up. It keeps the list of files your node offers (each one's folder and name, size, kind and a hash of
+its contents), and copies of the files you've opened and of small ones, in a cache with a limit, so they still
+open while your machine is off. They're shown to you alone, unless you share
+a folder: its files are then shown to those you share it with, which may be anyone signed in. A copy leaves the cache when your node stops
+listing the file, or when newer ones need the room; removing your node deletes the list and every copy. The
+hub knows your node's network address while its tunnel is up, as it knows a system's.</p>
+<p>If you list sites for your node to fetch (a feed, or a picture such as a webcam), your node fetches them
+from your machine; the hub never does. The hub keeps the list your node gives (each site's name and address,
+when it was last fetched, and what went wrong if it failed), a feed's latest items (their titles, links and
+dates) and the latest picture, with your node's files and on the same terms: shown to you alone, replaced as
+your node fetches again, and deleted when you remove your node.</p>
+<p>If you connect an account to your node (such as Dropbox), you do it on your node's own settings page, and
+its sign-in stays on your machine, sealed: the hub never sees it. The files your node shows from that account
+are your node's files, above. The hub also keeps what your node says of the account: which service it is, how
+much of it your node may read, whether it's working (and since when it hasn't), what went wrong, when your node
+last looked and how many files it shows. That's shown to you alone, replaced at each reading, and deleted when
+you remove your node.</p>
+
+<h3>If you upload a model or a picture</h3>
+<p>What you upload where you build is kept with your DID, when you added it, whose you said it is, its licence, and
+what you said lets you use it. The hub's curators see it, and others once it's in the library, with its credit. It's
+kept until it's withdrawn and nothing here uses it.</p>
+
+<h2>4. Abuse reports</h2>
+<p>A report sent with the report form keeps what it's about, the kind of problem, what you wrote, how to reach
+you if you said, and your DID if you were signed in. When the report is closed, what you wrote, how to reach
+you, and who you are are deleted; what it was about and the outcome stay.</p>
+<p>The hub also keeps a record of what its admin, its moderators and places' owners do to keep it in order
+(approving or turning down a system, suspending, banning, silencing, keeping out), naming the system or account
+and the reason, for the long term. Bans, silences and keep-outs on you stay when you remove your profile, as do
+reports you made.</p>
+
+<h2>5. Traffic and logs</h2>
+<p>To carry visitors to a system, the hub's edge (and, for MUD clients and MUDs' web terminals, its MUD gate and the hub itself) decrypts the connection and passes it down the system's tunnel; it
+doesn't record what's in it, and keeps no log of pages visited. The hub's own programs log what they do (for
+example, which system connected, or who signed in, by DID) and some internet addresses, such as those of
+refused connections and of connections through the MUD gate or to a MUD's web terminal. Logs never contain messages or what reports say, and are kept for <strong>3
+months</strong>. Internet addresses are also held in memory for a short time to limit how often someone can
+try to sign in or send reports.</p>
+
+<h2>6. What's public</h2>
+<p>Some things are public by design, on the AT network: the hub's own account publishes whether each system's
+tunnel is up, and systems publish their own directory listings and live objects, with what each object is
+given, such as a place name or coordinates for the weather; the hub shows those objects, and what they read,
+to everyone. People allowed into the common space, and the
+systems on this hub (which show it to their members), can see who's shown there and what's said in its chat.</p>
+
+<h2>7. Usage totals</h2>
+<p>The hub keeps daily totals, such as how many people signed in and how much traffic each system carried. They
+hold no DIDs and nothing anyone said, and are kept for the long term.</p>
+
+<h2>8. Who else sees it</h2>
+<p>Nobody, except: the company that hosts the hub's server (OVHcloud, in Oregon, USA); your own AT account's
+server, when you sign in; the systems on this hub, which are run by their own sysops, for what section 2 says
+passes through them and for whatever you do on them; the services that live objects read, such as
+<strong>Open-Meteo</strong> for the weather, which the hub asks, from its own address, about the place each
+object names (Open-Meteo keeps the coordinates it is asked about in its logs for 90 days); and authorities
+when the law requires it. Nothing is sold
+or shared for advertising.</p>
+
+<h2>9. Where it's kept, and backups</h2>
+<p>The hub's server is in Oregon, USA. Its database is backed up nightly to the operator's own equipment in
+Oregon. Backups are kept for up to 12 months, so something deleted from the hub can remain in a backup until
+that backup is deleted; backups are used only to restore the hub.</p>
+
+<h2>10. Your choices</h2>
+<ul>
+<li>Turn being shown in the common space on or off, your picture on the map, and being signed in to
+systems you open from the hub, and see what the hub holds about you, on your <a href="/me">profile</a>.</li>
+<li>Download a copy of everything the hub holds about you there, as a ZIP of files any program can read
+(once an hour). It leaves out other people's data, secrets, and reports about you, which protect whoever
+made them; the hub's logs (§5) aren't in it, but you can ask for the lines that name you.</li>
+<li>Remove your profile there: it deletes your profile and choices, your answers about systems, your picture,
+your sign-ins, the hub's groups you're in, whom you muted, your drafts, kits and themes, your MUD keys, house
+rules you agreed to, and where you stood in the world. Bans, silences and keep-outs on you, reports you made,
+and your edits in places' history stay (§4).</li>
+<li>Remove your resource node, on your profile: its list of files and the hub's copies of them are deleted
+at once, and so is the node, if you remove your profile.</li>
+<li>Remove your system: what the hub holds about it is deleted, its art among it, except its name, held for 90
+days, its daily usage totals (§7), and abuse reports and moderation records about it (§4).</li>
+<li>Ask about anything else, or ask for a copy or deletion of what the hub holds, by writing to
+<a href="mailto:abuse@cyberspace.nexus">abuse@cyberspace.nexus</a>.</li>
+</ul>
+<p>If you're in the EU or UK, you have rights to access, correct, delete, and object to the use of your
+data, and to complain to your data protection authority. The hub uses your data to provide the service you
+asked for and, for safety and preventing abuse, in its legitimate interests.</p>
+
+<h2>11. Children</h2>
+<p>The hub is not for anyone under 16. If you believe someone under 16 has signed in, tell us and we'll
+remove what the hub holds about them.</p>
+
+<h2>12. Changes</h2>
+<p>This notice may change; the date at the top says when it last did.</p>
+
+<h2>Contact</h2>
+<p><a href="mailto:abuse@cyberspace.nexus">abuse@cyberspace.nexus</a></p>

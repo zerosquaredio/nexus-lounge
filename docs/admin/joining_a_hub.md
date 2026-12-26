@@ -542,6 +542,10 @@ atProto: {
 The rating must be one the hub lists, or the board isn't listed; on the
 public hub that's `general`. The board's name is its `general.boardName`.
 
+Give the board rules, if it has none:
+[board-rules.txt](../templates/board-rules.txt) is a text to fill in and show
+to new users ([policies.md](policies.md)).
+
 ### 6.4 Start the board
 
 Start the board and its agent, for good (they come back after a restart):

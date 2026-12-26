@@ -11,6 +11,7 @@ import { Profiles } from '../src/profiles.ts';
 import { SignIn, type Identity } from '../src/signin.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { AbuseReports } from '../src/abuse.ts';
+import { AssetBlocks } from '../src/asset_blocks.ts';
 import { ComputeGrants } from '../src/compute_grants.ts';
 import { Moderation } from '../src/moderation.ts';
 import { noticeText } from '../src/admin_notices.ts';
@@ -356,6 +357,30 @@ describe('the admin page, stage 2', () => {
             ['resume', 'coolbbs', `web:${Root}`],
         ]);
         assert.equal((await act(alice, { what: 'board', id: 'nosuch', act: 'resume' })).status, 400);
+    });
+
+    it("holds back a node's folder, or all of it, and lets go again; a report says which node a file is on", async () => {
+        registry.add('bobsnode', SysopDid, null, {}, 'node');
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const node = { what: 'node', id: 'bobsnode' };
+        const done = await act(alice, { ...node, act: 'hold', path: 'objects/lamps', reason: 'its maker <asked>' });
+        assert.match(done.location!, /done=held/);
+        await act(alice, { ...node, act: 'hold', path: '' });
+        const held = (await call('GET', '/admin/boards', alice)).body;
+        assert.match(held, /Held back: <code>objects\/lamps<\/code>[^\n]*its maker &lt;asked&gt;/);
+        assert.match(held, /On probation:/);
+        await act(alice, { ...node, act: 'release', path: '' });
+        const after = (await call('GET', '/admin/boards', alice)).body;
+        assert.doesNotMatch(after, /On probation:/);
+        assert.match(after, /<code>objects\/lamps<\/code>/);
+        assert.equal((await act(alice, { ...node, act: 'release', path: 'nosuch' })).status, 400);
+
+        const sha = 'ab'.repeat(32);
+        registry.db.prepare("INSERT INTO node_file (node, path, sha256, size, type, for_dids) VALUES ('bobsnode', 'cars/taxi.glb', ?, 9, 'model/gltf-binary', ?)").run(sha, JSON.stringify([SysopDid, 'anyone']));
+        new AbuseReports(registry.db).file({ bbs: null, kind: 'selling', asset: sha, details: 'Mine', contact: '', reporter: null });
+        assert.match((await call('GET', '/admin', alice)).body, /Selling what isn[\s\S]*Shared from bobsnode: cars\/taxi\.glb[\s\S]*Block this file/);
+        await act(alice, { what: 'art', id: sha.slice(0, 12), act: 'block', reason: 'its maker asked' });
+        assert.equal(new AssetBlocks(registry.db).has(sha), true, 'found by the start of its hash');
     });
 
     it("sets the most of each kind of file the hub opens from nodes, logged as the admin's", async () => {

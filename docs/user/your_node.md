@@ -142,6 +142,11 @@ show, and nothing else on your computer. It keeps copies of files that have
 been opened, and of small ones, so they still open while your computer is
 off.
 
+**The hub's admin can hold back** a folder, a file or everything on your node
+from others, for instance when its maker asks. **Your node** says so, with the
+reason. You still see what's held back, and nothing on your computer changes.
+A single file the admin blocks isn't opened for anyone, you included.
+
 ## If something's wrong
 
 | What you see | What to do |

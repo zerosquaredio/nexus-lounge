@@ -9,7 +9,7 @@ import { budgetForLevel } from './gltf.ts';
 import { esc, page } from './html.ts';
 import { classOfSlot, modelBytes } from './levels.ts';
 import { boardReport, previewPageBody, PreviewPath, PreviewStyle } from './look_preview.ts';
-import { type LibraryName, LibrarySuits, type LibraryVariant, limitFor, lookLimits } from './looks.ts';
+import { type LibraryName, LibrarySuits, UploadRights, type UploadRight, type LibraryVariant, limitFor, lookLimits } from './looks.ts';
 import { checkHere } from './model_check.ts';
 import { rulesText } from './protocols.ts';
 import { LibraryActPath, LibraryPath, readRaw, UploadLicences } from './site_http.ts';
@@ -95,13 +95,25 @@ export function makeLibraryPages(site: SiteContext) {
         if (!(LibrarySuits as readonly string[]).includes(suit) || 'room' === suit) {
             return json(res, 400, { error: `Say what it's for: ${LibrarySuits.filter(s => 'room' !== s).join(', ')}.` });
         }
-        const licence = q('licence');
+        //  what lets them use it, in their word; a maker's leave is for this
+        //  hub, whatever the form said of a licence
+        const right = q('right') as UploadRight;
+        if (!UploadRights.includes(right)) {
+            return json(res, 400, { error: "Say what lets you use it: you made it, its licence, or its maker's leave. If you don't know, please don't upload it." });
+        }
+        const licence = 'leave' === right ? 'hub-only' : q('licence');
+        if ('licence' === right && 'hub-only' === licence) {
+            return json(res, 400, { error: 'Say which licence lets you use it.' });
+        }
         if (!UploadLicences.some(([id]) => id === licence)) {
             return json(res, 400, { error: 'Say its licence.' });
         }
         const link = q('url');
         if (link && !/^https:\/\/\S{3,300}$/.test(link)) {
             return json(res, 400, { error: 'A link to where it comes from is https://…' });
+        }
+        if ('licence' === right && !link) {
+            return json(res, 400, { error: 'Say where it comes from (a link), so its licence can be seen.' });
         }
         const picture = 'floor' === suit || 'wall' === suit;
         const limits = lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets);
@@ -131,6 +143,7 @@ export function makeLibraryPages(site: SiteContext) {
                 about: name,
                 suits: [suit],
                 credit: { text: q('credit'), licence, ...(link ? { url: link } : {}) },
+                right,
                 by: did,
                 reviewed: !room.review,
             });
@@ -165,7 +178,7 @@ export function makeLibraryPages(site: SiteContext) {
         const show = ({ name, variant: v }: { name: LibraryName; variant: LibraryVariant }, acts: [string, string][]) =>
             `<div class="item"><p><strong>${esc(name.name)} ${v.n}</strong>: ${esc(v.words)} <span class="dim">(${esc(name.suits.join(', '))}; ${(v.size / 1024).toFixed(0)} KB; ${esc(v.status)})</span></p>
 ${'picture' === v.kind ? `<p><img src="/assets/${v.sha256}" alt="${esc(v.words)}" width="128" height="128"></p>` : `<p><a href="/assets/${v.sha256}">The model</a> <span class="dim">(a .glb)</span></p>`}
-<p>${esc(v.credit.text)}${v.credit.url ? ` (<a href="${esc(v.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}, ${esc(v.credit.licence)}. Uploaded by ${esc(profiles?.get(v.by)?.handle ? `@${profiles.get(v.by)!.handle}` : v.by)} ${esc(v.addedAt.slice(0, 16).replace('T', ' '))} UTC.</p>
+<p>${esc(v.credit.text)}${v.credit.url ? ` (<a href="${esc(v.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}, ${esc(v.credit.licence)}${'leave' === v.right ? ", with its maker's leave" : 'own' === v.right ? ", its uploader's own work" : ''}. Uploaded by ${esc(profiles?.get(v.by)?.handle ? `@${profiles.get(v.by)!.handle}` : v.by)} ${esc(v.addedAt.slice(0, 16).replace('T', ' '))} UTC.</p>
 <form method="post" action="${LibraryActPath}"><input type="hidden" name="name" value="${esc(name.name)}"><input type="hidden" name="n" value="${v.n}">${acts
                 .map(([act, label]) => `<button name="act" value="${act}">${esc(label)}</button>`)
                 .join(' ')}</form></div>`;

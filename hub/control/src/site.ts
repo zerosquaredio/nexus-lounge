@@ -51,6 +51,7 @@
 //  POST /signout
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { NodeHolds } from './node_holds.ts';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
 import { Arcade, loadHubGames } from './arcade.ts';
@@ -758,11 +759,12 @@ export function createSite(deps: SiteDeps): Site {
         }
         return stationsRead.map;
     };
+    const nodeHolds = new NodeHolds(registry.db);
     const readStations = (): Map<string, RoomStation[]> =>
         world && deps.nodeFiles
             ? stationsByZone({
                   config,
-                  nodes: () => registry.leaves('node'),
+                  nodes: () => registry.leaves('node').filter(n => !nodeHolds.onProbation(n.name)),
                   sites: node => deps.nodeFiles!.sites(node),
                   place: id => world.place(id),
                   whereIs: did => world.where.get(did)?.place ?? null,
@@ -810,7 +812,7 @@ export function createSite(deps: SiteDeps): Site {
                         ? screensByZone({
                               run: (node, screen) => nodeScreens?.run(node, screen),
                               config,
-                              nodes: () => registry.leaves('node'),
+                              nodes: () => registry.leaves('node').filter(n => !nodeHolds.onProbation(n.name)),
                               sites: node => deps.nodeFiles!.sites(node),
                               place: id => world.place(id),
                               whereIs: did => world.where.get(did)?.place ?? null,

@@ -23,6 +23,7 @@ import { negotiate, offered, versionText } from './protocols.ts';
 import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
+import { NotBlocked, NotHeld } from './node_holds.ts';
 import { mayShareFiles } from './stations.ts';
 import { DefaultLimits, limitsQuery, nodeLimits, sizeName, type NodeLimitForm, type NodeLimits } from './node_limits.ts';
 import { checkVoiceFile, VoiceFileBytes, VoiceMediaType, voiceFileTitle, type VoiceFileOffer } from './voice_files.ts';
@@ -271,6 +272,8 @@ export class NodeFiles {
             }
             await this.readList(node);
         }
+        //  no copy is kept of what the admin blocked
+        this.db.exec('DELETE FROM node_cache WHERE sha256 IN (SELECT sha256 FROM asset_block)');
         this.prune();
     }
 
@@ -493,7 +496,7 @@ export class NodeFiles {
             .prepare(
                 `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE b.kind = 'node' AND b.state = 'active' AND b.sysop_did != ? AND (? IS NULL OR b.sysop_did = ?)
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                   AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY f.node, f.path LIMIT 500`
             )
             .all(did, owner ?? null, owner ?? null, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
@@ -509,7 +512,7 @@ export class NodeFiles {
             .prepare(
                 `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE b.kind = 'node' AND b.state = 'active'
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                   AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 5000`
             )
             .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
@@ -531,7 +534,7 @@ export class NodeFiles {
             .prepare(
                 `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE b.kind = 'node' AND b.state = 'active' AND f.type = 'text/plain' AND lower(f.path) LIKE '%.hjson'
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                   AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 2000`
             )
             .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
@@ -599,7 +602,8 @@ export class NodeFiles {
                 .prepare(
                     `SELECT f.node, f.path, f.sha256, f.size, f.type, f.about,
                             EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) AS cached,
-                            (SELECT problem FROM node_refused r WHERE r.node = f.node AND r.sha256 = f.sha256) AS problem
+                            COALESCE((SELECT rtrim('blocked by this hub''s admin: ' || k.reason, ': ') FROM asset_block k WHERE k.sha256 = f.sha256),
+                                (SELECT problem FROM node_refused r WHERE r.node = f.node AND r.sha256 = f.sha256)) AS problem
                      FROM node_file f WHERE f.node = ? ORDER BY f.path`
                 )
                 .all(node) as unknown as (Omit<NodeFile, 'form' | 'cached' | 'about'> & { cached: number; about: string | null })[]
@@ -803,7 +807,7 @@ export class NodeFiles {
             return null;
         }
         const row = this.db
-            .prepare(`SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node WHERE f.node = ? AND f.sha256 = ? AND b.kind = 'node' AND b.state = 'active' LIMIT 1`)
+            .prepare(`SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node WHERE f.node = ? AND f.sha256 = ? AND b.kind = 'node' AND b.state = 'active' AND ${NotBlocked} AND ${NotHeld} LIMIT 1`)
             .get(node, sha256) as { type: string; size: number } | undefined;
         if (!row || !Forms[row.type]) {
             return null;
@@ -820,7 +824,7 @@ export class NodeFiles {
             .prepare(
                 `SELECT f.node, f.path, f.sha256 FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE b.kind = 'node' AND b.state = 'active' AND f.type = ? AND f.size = ?
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                   AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 200`
             )
             .all(VoiceMediaType, VoiceFileBytes, did, did) as { node: string; path: string; sha256: string }[];
@@ -837,7 +841,7 @@ export class NodeFiles {
         const row = this.db
             .prepare(
                 `SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node
-                 WHERE f.node = ? AND f.sha256 = ? AND f.type = ? AND b.kind = 'node' AND b.state = 'active' LIMIT 1`
+                 WHERE f.node = ? AND f.sha256 = ? AND f.type = ? AND b.kind = 'node' AND b.state = 'active' AND ${NotBlocked} AND ${NotHeld} LIMIT 1`
             )
             .get(node, sha256, VoiceMediaType) as { type: string; size: number } | undefined;
         return row ? this.take(node, sha256, row.type, row.size) : null;
@@ -852,7 +856,7 @@ export class NodeFiles {
         const row = this.db
             .prepare(
                 `SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node
-                 WHERE f.node = ? AND f.sha256 = ? AND f.type = 'audio/ogg' AND b.kind = 'node' AND b.state = 'active' LIMIT 1`
+                 WHERE f.node = ? AND f.sha256 = ? AND f.type = 'audio/ogg' AND b.kind = 'node' AND b.state = 'active' AND ${NotBlocked} AND ${NotHeld} LIMIT 1`
             )
             .get(node, sha256) as { type: string; size: number } | undefined;
         return row ? this.take(node, sha256, row.type, row.size) : null;
@@ -868,7 +872,7 @@ export class NodeFiles {
             .prepare(
                 `SELECT f.node, f.type, f.size, f.path FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE f.sha256 = ? AND b.kind = 'node' AND b.state = 'active'
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                   AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) DESC
                  LIMIT 1`
             )
@@ -891,7 +895,7 @@ export class NodeFiles {
     private async takeNow(node: string, sha256: string, type: string, size: number): Promise<Buffer | null> {
         const form = Forms[type];
         const limits = this.limits();
-        if (!form || size > limits[form.form]) {
+        if (!form || size > limits[form.form] || this.db.prepare('SELECT 1 FROM asset_block WHERE sha256 = ?').get(sha256)) {
             return null;
         }
         const file = join(this.deps.dir, sha256);

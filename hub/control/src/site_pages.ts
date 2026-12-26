@@ -27,6 +27,7 @@ import {
 import { CallbackPath, ClientMetadataPath, SessionDays } from './signin.ts';
 import { JwksPath } from './oauth_client.ts';
 import { PortalRe } from './signon.ts';
+import { stockPrivacy, stockTerms } from './stock_policy.ts';
 import { BeganCookie, cookies, LibraryPath, ThemeScript } from './site_http.ts';
 import { type Answered, NotMine, type Visit } from './site_visit.ts';
 import { MapPagePath, SpaceScript, SpaceScriptPath } from './space_page.ts';
@@ -52,7 +53,7 @@ export function makePageRoutes(site: SiteContext) {
             const file = '/terms' === path ? config.policy.termsFile : config.policy.privacyFile;
             const title = '/terms' === path ? 'Terms of service' : 'Privacy notice';
             if (!file) {
-                return send(res, 404, notFound(req, who ?? undefined));
+                return send(res, 200, page(title, '/terms' === path ? stockTerms(config) : stockPrivacy(config), who ?? undefined));
             }
             try {
                 //  read each time, so the admin can change it without a restart

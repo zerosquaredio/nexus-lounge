@@ -1,5 +1,6 @@
 //  The art gallery, objects' pages, and every file the hub hands on: looks,
 //  pictures, voices, boards' models and what a node shares.
+import { sharedOnNodes } from './node_holds.ts';
 import { createReadStream, statSync } from 'node:fs';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artJson, ArtJsonPath, artPageBody, ArtPath, modelPageBody } from './art_page.ts';
@@ -474,9 +475,12 @@ export function makeFileRoutes(site: SiteContext) {
                 return send(res, 404, notFound(req, who ?? undefined));
             }
             const name = row.path.split('/').pop() ?? row.path;
+            const own = registry.getLeaf(row.node)?.sysopDid === who!.did;
             return viewerPage(
                 name,
-                `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. Only you see it.</p>`,
+                own
+                    ? `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. ${sharedOnNodes(registry.db, { node: row.node, sha256: nodeModel[1]! }).some(f => 'shown' === f.state) ? 'Those you share it with see it too.' : 'Only you see it.'}</p>`
+                    : `<p class="dim">Shared from the node ${esc(row.node)}: ${esc(row.path)}. <a href="/report?kind=copied&amp;asset=${nodeModel[1]!}">Report it</a></p>`,
                 `/node/files/${nodeModel[1]!}`,
                 row.size,
                 `<a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a>`,

@@ -13,6 +13,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
+import { AssetBlocks } from '../src/asset_blocks.ts';
+import { Moderation } from '../src/moderation.ts';
+import { NodeHolds, sharedOnNodes } from '../src/node_holds.ts';
 import { checkNodeFile, ListGapMs, NodeFiles } from '../src/node_files.ts';
 import { box, buildGlb } from './glb.ts';
 import { VoiceFileBytes, VoiceMediaType } from '../src/voice_files.ts';
@@ -190,6 +193,49 @@ describe("resource nodes' files on the hub", () => {
         } finally {
             mock.timers.reset();
         }
+    });
+
+    it('keeps back what the admin says: a file from everyone, a folder or the whole node from all but its owner', async () => {
+        const [a, b, c] = [bigPng(1), bigPng(2), bigPng(3)];
+        add('objects/lamps/a.png', a, 'image/png', [Ana, 'anyone']);
+        add('objects/lamps2/b.png', b, 'image/png', [Ana, 'anyone']);
+        add('own/c.png', c, 'image/png');
+        const files = hub(8 * 1024 * 1024, 100, { share: 'open' });
+        await files.refresh();
+        const seen = () => files.sharedWith(Ben).map(f => f.path);
+        assert.deepEqual(seen(), ['objects/lamps/a.png', 'objects/lamps2/b.png']);
+        const holds = new NodeHolds(registry.db);
+
+        //  a folder: at once, and not one whose name only begins the same
+        holds.hold('anasnode', '/objects/lamps/', 'its maker asked');
+        assert.deepEqual(seen(), ['objects/lamps2/b.png']);
+        assert.equal(await files.open(Ben, sha(a)), null);
+        assert.equal(await files.openListed('anasnode', sha(a)), null, 'nor on its way to another node');
+        same((await files.open(Ana, sha(a)))?.body, a);
+        assert.deepEqual(sharedOnNodes(registry.db).map(f => [f.path, f.state]), [['objects/lamps/a.png', 'held'], ['objects/lamps2/b.png', 'shown']], "what's its owner's alone isn't listed");
+
+        //  all of it (probation), then let go
+        assert.equal(holds.onProbation('anasnode'), false);
+        holds.hold('anasnode', '', '');
+        assert.equal(holds.onProbation('anasnode'), true);
+        assert.deepEqual(seen(), []);
+        same((await files.open(Ana, sha(b)))?.body, b);
+        assert.equal(holds.release('anasnode', ''), true);
+        assert.equal(holds.release('anasnode', 'objects/lamps'), true);
+        assert.equal(holds.release('anasnode', 'objects/lamps'), false);
+        assert.deepEqual(seen().length, 2);
+
+        //  a file blocked by its hash: nobody's here, its owner told, its copy gone
+        assert.ok(existsSync(join(dir, sha(a))));
+        new AssetBlocks(registry.db).block(sha(a), 'its maker asked');
+        assert.deepEqual(seen(), ['objects/lamps2/b.png']);
+        assert.equal(await files.open(Ana, sha(a)), null);
+        assert.equal(files.files('anasnode')[0]!.problem, "blocked by this hub's admin: its maker asked");
+        await files.refresh();
+        assert.ok(!existsSync(join(dir, sha(a))));
+
+        assert.throws(() => holds.hold('nosuch', '', ''), /No node/);
+        assert.deepEqual(new Moderation(registry.db).latest(10, null).map(e => e.action).sort(), ['asset-block', 'node-hold', 'node-hold', 'node-release', 'node-release']);
     });
 
     it("keeps a node's sites, each field checked again, its picture as one of its files", async () => {

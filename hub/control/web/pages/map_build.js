@@ -34,8 +34,16 @@ function makeUploadBox() {
     };
     var name = text('Name', 'armchair, oak: an old name or a new one', 40);
     var words = text('In words', 'a deep red armchair', 120);
+    //  what lets them use it: asked once, taken at their word
+    var right = document.createElement('select');
+    [['', 'choose one'], ['own', 'I made it'], ['licence', 'its licence does'], ['leave', 'its maker said I may, here'], ['unsure', 'I’m not sure']].forEach(function (x) {
+        var op = html('option', x[1]);
+        op.value = x[0];
+        right.appendChild(op);
+    });
+    row('What lets you use it?', right);
     var credit = text('Whose', 'who made it: you, or its maker', 200);
-    var link = text('From', 'https://… where it comes from (if not yours)', 300);
+    var link = text('From', 'https://… where it comes from, if not yours', 300);
     var licence = document.createElement('select');
     [['CC0-1.0', 'CC0: no rights kept'], ['CC-BY-4.0', 'CC BY 4.0: credit kept'], ['CC-BY-SA-4.0', 'CC BY-SA 4.0: credit, shared alike'], ['hub-only', 'all rights kept; shown on this hub only']].forEach(function (x) {
         var op = html('option', x[1]);
@@ -43,19 +51,33 @@ function makeUploadBox() {
         licence.appendChild(op);
     });
     row('Licence', licence);
+    var hint = html('p', '', 'dim');
+    var showRight = function () {
+        licence.parentNode.style.display = 'leave' === right.value || 'unsure' === right.value ? 'none' : '';
+        licence.options[3].hidden = licence.options[3].disabled = 'licence' === right.value;
+        if ('licence' === right.value && 'hub-only' === licence.value) { licence.value = 'CC-BY-4.0'; }
+        hint.textContent = {
+            own: 'The licence says what others may do with it.',
+            licence: 'Give the link it came from, so its licence can be seen.',
+            leave: 'Their yes should cover others here using it too.',
+            unsure: 'Then please don’t upload it. Being able to download something isn’t permission: look for its licence, or ask its maker.'
+        }[right.value] || '';
+        send.disabled = 'unsure' === right.value;
+    };
+    right.addEventListener('change', showRight);
+    box.appendChild(hint);
     var room = html('p', '', 'dim');
     box.appendChild(room);
-    box.appendChild(html('p', 'Upload only what is yours to share, or what its licence lets you share; say whose it is.', 'dim'));
     var send = html('button', 'Upload');
     send.type = 'button';
     send.addEventListener('click', function () {
         var f = file.files && file.files[0];
-        if (!f || !name.value.trim() || !words.value.trim() || !credit.value.trim()) {
-            lastSaid = { text: 'Choose a file, and give it a name, its words and whose it is.', ok: false, at: Date.now() };
+        if (!f || !name.value.trim() || !words.value.trim() || !credit.value.trim() || !right.value) {
+            lastSaid = { text: 'Choose a file, and give it a name, its words, whose it is and what lets you use it.', ok: false, at: Date.now() };
             showBuild();
             return;
         }
-        var q = new URLSearchParams({ name: name.value.trim(), words: words.value.trim(), for: forSel.value, credit: credit.value.trim(), licence: licence.value });
+        var q = new URLSearchParams({ name: name.value.trim(), words: words.value.trim(), for: forSel.value, credit: credit.value.trim(), right: right.value, licence: licence.value });
         if (link.value.trim()) { q.set('url', link.value.trim()); }
         send.disabled = true;
         fetch('/space/library/upload?' + q.toString(), { method: 'POST', body: f, credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream' } })
@@ -69,6 +91,7 @@ function makeUploadBox() {
             .then(function () { send.disabled = false; });
     });
     box.appendChild(send);
+    showRight();
     box.room = room;
     return box;
 }

@@ -601,28 +601,39 @@ warning.
 - Imports from other platforms must respect their terms: models from
   VRChat come from their source files, never from uploads (world.md §7.1).
 
-### 10.1 Models from other platforms (asked by the owner, 2026-12-26; proposed)
+### 10.1 Models from other platforms, and rules that come with the software (the owner's, 2026-12-26)
 
 Looked at with a Resonite export. Being able to export something isn't leave to
 use it elsewhere: the maker's licence is what counts, not the platform's.
-Resonite's terms leave the maker the owner, take a very broad licence for the
-company, and don't say what other users may do. For the hub, proposed:
 
-- **As theirs:** the maker keeps the work; whoever brings it answers for having
-  the right; notices and takedowns.
-- **Not as theirs:** the hub's leave stays narrow, as in its terms (§5a: fetch,
-  keep, convert, show), and what others may do is always said, never left open.
-- **On bringing in a model, one of:** I made it; its licence allows it (which,
-  and a link); I have the maker's leave (from whom); I don't know (stays private,
-  worn or placed nowhere on the hub).
+**The owner's rule:** those who run hubs and nodes are hobbyists, without
+companies, lawyers or time to police licences. So the software comes with
+umbrella rules for general use; what's really worth watching is **selling what
+one has no right to sell**; a hub run as a company, making money, gets its own.
+
+- **Built on the test hub, not live:** standard terms and a privacy notice for a
+  hub that sets none (`stock_policy.ts`), rules for a board
+  (`docs/templates/board-rules.txt`), `docs/admin/policies.md`; a report kind,
+  **Selling what isn't theirs to sell**; and on uploading a look, **What lets you
+  use it?** (I made it; its licence, with a link; its maker's leave; not sure, so
+  not uploaded), taken at the uploader's word.
+- **Taking down what's on a node** (the owner's, 2026-12-26; built, not live): the
+  hub can only keep it off itself. Blocking a file by its hash now covers nodes'
+  files, which it hadn't; a folder, a file or a whole node (probation) held back
+  from all but its owner (`node_holds.ts`); then suspending, removing, banning,
+  as before. The owner sees why; a report on a shared model says which node.
+  Later: near-copies (§7.3), as a changed file has another hash; a report link on
+  things worn or placed; a board's admin asking the hub to hold one back.
+- **The public hub's own terms and notice:** next versions in `hub/policy/drafts`,
+  as today's don't cover people's uploads or what they share from their nodes.
 - **The hub's library** stays CC0, public domain and CC BY: its admin picks what
   goes in, so can't point to somebody else's upload.
-- **Reading a `.resonitepackage`** works in principle: a zip of meshes with their
-  bones and shapes, pictures, and a record (brotli BSON) that may hold a `License`
-  component (`CreditString`, `RequireCredit`, `CanExport`). An importer would show
-  that tag, and treat `CanExport` off as a reason to ask the maker.
-- **The terms to bring up to date** (the lawyer's look): people's node files and
-  looks uploaded in build mode aren't covered as a system's art is.
+- **Later:** the same question for avatars and models used from a node, whose
+  licences come from the file; the board's rules offered by the fork at setup.
+- **Later: reading a `.resonitepackage`.** Works in principle: a zip of meshes with
+  their bones and shapes, pictures, and a record (brotli BSON) that may hold a
+  `License` component (`CreditString`, `RequireCredit`, `CanExport`). An importer
+  would show that tag, and say so where `CanExport` is off.
 
 ## 11. Order
 

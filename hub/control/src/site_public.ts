@@ -431,7 +431,7 @@ ${entry ? listingDetails(entry, false) : ''}
             `${error ? `<p class="warn">${esc(error)}</p>` : ''}
 <p>Tell this hub's admin about a system on it, or about the hub itself: illegal content, harassment, spam or
 scams, someone's private information, a copyright claim, art that shouldn't be here or was copied without
-permission, or a security problem.${
+permission, someone selling what isn't theirs, or a security problem.${
                 email ? ` You can also write to <a href="mailto:${esc(email)}">${esc(email)}</a>.` : ''
             }</p>
 <form method="post" action="/report">${

@@ -27,22 +27,11 @@ export function makeAccountPages(site: SiteContext) {
     //  What someone agrees to by signing in: the hub's age, and its terms
     function agreementText(): string {
         const age = config.policy.minimumAge;
-        const docs = [
-            config.policy.termsFile ? '<a href="/terms">terms of service</a>' : '',
-            config.policy.privacyFile ? '<a href="/privacy">privacy notice</a>' : '',
-        ].filter(Boolean);
-        const parts = [
-            age ? `I'm ${age} or older` : '',
-            docs.length ? `I agree to this hub's ${docs.join(' and ')}` : '',
-        ].filter(Boolean);
-        return parts.join(', and ');
+        return `${age ? `I'm ${age} or older, and ` : ''}I agree to this hub's <a href="/terms">terms of service</a> and <a href="/privacy">privacy notice</a>`;
     }
 
     function agreement(): string {
-        const text = agreementText();
-        return text
-            ? `<p><label><input type="checkbox" name="agree" value="yes" required> ${text}.</label></p>`
-            : '';
+        return `<p><label><input type="checkbox" name="agree" value="yes" required> ${agreementText()}.</label></p>`;
     }
 
     function landing(error?: string): string {

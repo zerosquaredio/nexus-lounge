@@ -28,6 +28,7 @@ import { AssetLibrary } from '../src/assets.ts';
 import { bake } from '../src/bake.ts';
 import { pageThemeProblems, PageThemes } from '../src/page_themes.ts';
 import { ViewPackages } from '../src/view_packages.ts';
+import { stockPrivacy, stockTerms } from '../src/stock_policy.ts';
 import { zip } from '../src/zip.ts';
 import { OtherSysopDid, SysopDid, testConfig, testFont, testRegistry } from './helpers.ts';
 import { checkDef, checkInput, checkOutput } from './lexicon_check.ts';
@@ -210,7 +211,7 @@ describe('the hub site', () => {
 
     it('asks people to confirm their age before signing in', async () => {
         const home = await call('GET', '/signin');
-        assert.match(home.body, /name="agree" value="yes" required> I'm 16 or older\./);
+        assert.match(home.body, /name="agree" value="yes" required> I'm 16 or older, and I agree to this hub's <a href="\/terms">/);
         const refused = await call('POST', '/signin', { form: { handle: 'a.example' } });
         assert.equal(refused.status, 400);
         assert.match(refused.body, /tick the box/);
@@ -1402,15 +1403,22 @@ describe("the hub's terms", () => {
         }
     });
 
-    it('has no terms pages, and asks nothing, when a hub sets none', async () => {
-        assert.equal((await call('GET', '/terms')).status, 404);
+    it('serves the standard terms and privacy notice, and asks people to agree to them, when a hub sets none', async () => {
+        //  none of its own: the standard ones, with the hub's own particulars
+        const terms = (await call('GET', '/terms')).body;
+        assert.match(terms, /as a hobby[\s\S]*don't have the right to sell/);
+        assert.doesNotMatch(terms, /under the law of/);
+        assert.match((await call('GET', '/privacy')).body, /What it keeps/);
+        const own = makeConfig({ policy: { operator: 'Ana & co', minimumAge: 18, law: 'Oregon, USA' }, contact: { abuse: 'help@example.org' }, directory: { ratings: ['general', 'adult'] } });
+        assert.match(stockTerms(own), /Ana &amp; co[\s\S]*18 or older[\s\S]*isn't rated for it[\s\S]*help@example\.org[\s\S]*under the law of Oregon, USA/);
+        assert.match(stockPrivacy(own), /under 18/);
         const config = makeConfig({ policy: { minimumAge: 0 } });
         const reg = testRegistry();
         const site = createSite({ config, registry: reg, signin: new SignIn(reg.db, config) });
         await new Promise<void>(r => site.listen(0, '127.0.0.1', r));
         try {
             const page = await fetch(`http://127.0.0.1:${(site.address() as AddressInfo).port}/signin`);
-            assert.doesNotMatch(await page.text(), /name="agree"/);
+            assert.match(await page.text(), /name="agree" value="yes" required> I agree to this hub's <a href="\/terms">/, 'no age asked, the terms all the same');
         } finally {
             site.closeAllConnections();
             await new Promise(r => site.close(r));
@@ -1711,7 +1719,7 @@ describe("builders' own looks (build_looks_content.md decision 5, looks step d)"
     const Bob = 'did:plc:bobbobbobbobbobbobbobbob';
     const up = (q: Record<string, string>, body: Buffer, cookie: string, origin?: string | null) =>
         call('POST', `/space/library/upload?${new URLSearchParams(q).toString()}`, { cookie, raw: { body, type: 'image/png' }, ...(undefined !== origin ? { origin } : {}) });
-    const oak = { name: 'oak', words: 'pale oak boards', for: 'floor', credit: 'Ann', licence: 'CC0-1.0' };
+    const oak = { name: 'oak', words: 'pale oak boards', for: 'floor', credit: 'Ann', right: 'own', licence: 'CC0-1.0' };
 
     it("takes a builder's picture or model as theirs at once, everyone's once a curator reviews it, within their quota", async () => {
         const dir = mkdtempSync(join(tmpdir(), 'site-uploads-'));
@@ -1733,6 +1741,10 @@ describe("builders' own looks (build_looks_content.md decision 5, looks step d)"
             assert.match((await up(oak, one, bob)).body, /Only those who build/);
             assert.equal((await up(oak, one, ann, 'https://elsewhere.example')).status, 403);
             assert.match((await up({ ...oak, licence: 'mine' }, one, ann)).body, /its licence/);
+            //  what lets them use it: always said; by a licence, one that can be looked up
+            assert.match((await up({ ...oak, right: 'unsure' }, one, ann)).body, /what lets you use it/);
+            assert.match((await up({ ...oak, right: 'licence', licence: 'hub-only' }, one, ann)).body, /which licence/);
+            assert.match((await up({ ...oak, right: 'licence' }, one, ann)).body, /where it comes from/);
             //  up, theirs, waiting for a curator
             const r = JSON.parse((await up(oak, one, ann)).body) as { ok: boolean; n: number; review: boolean; said: string };
             assert.deepEqual([r.ok, r.n, r.review], [true, 1, true]);

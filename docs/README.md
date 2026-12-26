@@ -72,6 +72,7 @@ hub.
 | Doc | Covers |
 |---|---|
 | [running_a_hub.md](admin/running_a_hub.md) | A hub admin's day to day: deploying and rolling back, registering, suspending and banning, moderating the common space, the hub's own AT account, and backups |
+| [policies.md](admin/policies.md) | The terms and rules a hub, a board and a node come with, what they ask of whoever runs one, and when to write your own |
 | [joining_a_hub.md](admin/joining_a_hub.md) | For sysops: putting a board on a hub, from nothing to listed (the fork, registering, the tunnel agent, the board's settings and its own account, leaving) |
 | [bbs_account.md](admin/bbs_account.md) | Setting up a BBS's AT account and its handle under a hub: the steps, and how the check works |
 | [voice_server.md](admin/voice_server.md) | The hub's voice server (LiveKit): what's involved, who gets in and how the hub keeps each room to the rules, its settings, running, updating and turning it off |

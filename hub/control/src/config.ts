@@ -38,8 +38,9 @@ export interface HubConfig {
     contact: { abuse: string };
     //  the hub's terms: who runs it, the age people confirm at sign-in (0
     //  for none), and its terms of service and privacy notice, as HTML
-    //  files the hub serves at /terms and /privacy ("" for none)
-    policy: { operator: string; minimumAge: number; termsFile: string; privacyFile: string };
+    //  files the hub serves at /terms and /privacy ("" for the standard ones,
+    //  stock_policy.ts, which name |law|, a state or country, if it's given)
+    policy: { operator: string; minimumAge: number; termsFile: string; privacyFile: string; law: string };
     //  art the hub offers (assets spec, a first slice): a directory made by
     //  the baker ("npm run bake"), served at /assets and shown at /art and in
     //  the chat; "" for none. splashes: each BBS's splash screen, by its
@@ -536,7 +537,7 @@ export const Defaults: HubConfig = {
     },
     edge: { tls: 'internal', bindAddr: '127.0.0.1', httpPort: 7081, httpsPort: 7443 },
     contact: { abuse: '' },
-    policy: { operator: '', minimumAge: 16, termsFile: '', privacyFile: '' },
+    policy: { operator: '', minimumAge: 16, termsFile: '', privacyFile: '', law: '' },
     assets: {
         library: '',
         splashes: {},
@@ -939,6 +940,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     const age = config.policy.minimumAge;
     if (!Number.isInteger(age) || (0 !== age && (age < 13 || age > 21))) {
         throw new HubError('config', 'policy.minimumAge is 13 to 21, or 0 for none');
+    }
+    const law = config.policy.law;
+    if ('string' !== typeof law || law.length > 100 || /[\p{Cc}\p{Cf}]/u.test(law)) {
+        throw new HubError('config', 'policy.law is a state or country, at most 100 characters, or "" to name none');
     }
     //  a hub that lists older ratings asks for an age to match
     for (const [rating, least] of [

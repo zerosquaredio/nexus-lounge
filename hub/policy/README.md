@@ -9,11 +9,15 @@ its own page around them.
 
 `drafts/` holds sections not yet in force, for the lawyer's review first:
 `terms-art.html`, on the art the hub shows (with the questions for the
-lawyer in a comment at its end). The hub doesn't serve them.
+lawyer in a comment at its end). The hub doesn't serve them. `terms.html`
+and `privacy.html` there are the next versions of both, whole: on what people
+upload or share from their nodes, and on selling what isn't one's own.
 
-Another hub should write its own, since these name this hub's operator, its
-age limit, its content rules and how long it keeps things. They're a
-starting point, not legal advice, and they haven't yet been reviewed by a
+Another hub needn't write any: the software comes with standard ones, for a
+hub run as a hobby (`control/src/stock_policy.ts`;
+`docs/admin/policies.md`). These name this hub's operator, its
+age limit, its content rules and how long it keeps things, so don't copy
+them as they are. They're a starting point, not legal advice, and they haven't yet been reviewed by a
 lawyer.
 
 What they say must match what the hub does. When the hub changes what it

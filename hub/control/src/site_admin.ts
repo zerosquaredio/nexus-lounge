@@ -9,6 +9,7 @@ import {
     type AdminWhat, boardsBody, logBody, peopleBody, placesBody, themesBody, versionsBody,
 } from './admin_page.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
+import { NodeHolds, sharedOnNodes } from './node_holds.ts';
 import { banLogged, unbanLogged } from './bans.ts';
 import { placeIdOf } from './board_places.ts';
 import { setsFromText } from './build_rights.ts';
@@ -117,6 +118,12 @@ export function makeAdmin(site: SiteContext) {
                 : [],
             waiting: adminGrants().waiting(),
             abuse: site.abuse.list(false),
+            onNodes: Object.fromEntries(
+                site.abuse
+                    .list(false)
+                    .flatMap(r => (r.asset ? [[r.asset, sharedOnNodes(registry.db, { sha256: r.asset }).map(f => `${f.node}: ${f.path}`)] as const] : []))
+                    .filter(([, places]) => places.length)
+            ),
             space: site.moderation?.reports(false) ?? [],
             looks: deps.hubLooks?.uploads({ status: 'proposed' }).length ?? 0,
         };
@@ -174,6 +181,8 @@ export function makeAdmin(site: SiteContext) {
         resumed: 'Resumed',
         blocked: 'Blocked',
         lifted: 'Lifted',
+        held: 'Held back',
+        released: 'No longer held back',
         hidden: 'Hidden',
         unhidden: 'Shown again',
         unblocked: 'Unblocked',
@@ -197,7 +206,7 @@ export function makeAdmin(site: SiteContext) {
     ): void {
         const body =
             'boards' === view
-                ? boardsBody(adminBoards(), adminNameOf, notice, registry.leaves('node'), nodeLimits(registry))
+                ? boardsBody(adminBoards(), adminNameOf, notice, registry.leaves('node'), nodeLimits(registry), new NodeHolds(registry.db, now).list())
                 : 'people' === view
                   ? peopleBody(adminPeople(who), adminNameOf, notice)
                   : 'log' === view
@@ -448,8 +457,20 @@ export function makeAdmin(site: SiteContext) {
                 }
                 return ['hide' === act ? 'hidden' : 'unhidden', id];
             }
+            if ('node' === what && ('hold' === act || 'release' === act)) {
+                const holds = new NodeHolds(registry.db, now);
+                const path = (form.get('path') ?? '').slice(0, 512);
+                if ('hold' === act) {
+                    const h = holds.hold(id, path, text('reason'));
+                    return ['held', h.path ? `${id}: ${h.path}` : `${id}, all of it`];
+                }
+                if (!holds.release(id, path)) {
+                    throw new HubError('not-found', `That wasn't held back on ${id}.`);
+                }
+                return ['released', path ? `${id}: ${path}` : id];
+            }
             if ('art' === what && ('block' === act || 'unblock' === act)) {
-                const hash = resolveHash(id, artOnHub(artDirs(config)));
+                const hash = resolveHash(id, [...artOnHub(artDirs(config)), ...sharedOnNodes(registry.db)]);
                 if ('block' === act) {
                     adminArt().block(hash, text('reason'));
                     return ['blocked', hash.slice(0, 12)];

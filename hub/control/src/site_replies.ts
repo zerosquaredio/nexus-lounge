@@ -374,10 +374,10 @@ export function makeReplies(site: SiteContext) {
     function footer(): string {
         const p = config.policy;
         const links = [
-            p.termsFile ? '<a href="/terms">Terms of service</a>' : '',
-            p.privacyFile ? '<a href="/privacy">Privacy</a>' : '',
+            '<a href="/terms">Terms of service</a>',
+            '<a href="/privacy">Privacy</a>',
             '<a href="/report">Report a problem</a>',
-        ].filter(Boolean);
+        ];
         return `<p class="dim">${p.operator ? `This hub is run by ${esc(p.operator)}. ` : ''}${links.join(' · ')}</p>`;
     }
     return {

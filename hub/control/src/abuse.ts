@@ -15,6 +15,7 @@ export const AbuseKinds = {
     copyright: 'Copyright',
     art: 'Art on the hub (what it shows)',
     copied: 'Art copied without permission',
+    selling: "Selling what isn't theirs to sell",
     privacy: "Someone's private information",
     security: 'A security problem',
     other: 'Something else',
