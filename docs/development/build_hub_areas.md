@@ -357,4 +357,13 @@ moved into the alleys, clear of the shops' doors.
   (BKcore; its analytics to be taken out), Underrun (phoboslab). A light-cycle
   game and a hacking puzzle to be our own: those found carry a film's or a
   game's name.
+- **Nightwire at an arcade terminal** (the owner's find, 2026-12-25; later, after
+  the first games): github.com/Cyb3rRon1n/nightwire, MIT, a cyberpunk role-playing
+  game for one or a group, run by an AI game master; slow and readable, so good to
+  watch on a wall. Not a game that runs in the player's browser: it needs its
+  own server and a language model, so it would run on the owner's computer
+  behind the hub, not on the VPS. Before that: have the hub say who each player
+  is (it has no sign-in of its own), leave out its optional picture maker (that
+  model's licence forbids commercial use) and find out what made the pictures
+  that come with it.
 - Later: the next street; moving signs; people and sounds; rain.
