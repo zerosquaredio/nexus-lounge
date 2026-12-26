@@ -28,7 +28,7 @@ import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomE
 import { Meter } from './detail_guess.js';
 import { fitArms, freeMaterial, freeModel, isShared, useRenderer } from './model_load.js';
 import { StageColours } from './model_stage.js';
-import { blockHit, solidBlocks } from './partition.js';
+import { blockHit, solidBlocks, thingBlocks } from './partition.js';
 import { outlineOf } from './room_shape.js';
 import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
@@ -96,6 +96,8 @@ const CameraClear = 0.2;
 const NearestBehind = 0.6;
 //  a solid part of a place lower than this is looked over
 const LookOver = 3;
+//  (half) how wide what's built must be for the camera to stay out of it
+const WideEnough = 1.2;
 
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
@@ -1904,17 +1906,23 @@ class View3D {
         r.y += by * Math.min(1, dt * FaceSpeed);
     }
 
-    //  How far along |v| from |me| is clear of |zone|'s own buildings
+    //  How far along |v| from |me| is clear of |zone|'s own buildings, and of
+    //  the tall things built in it that are solid (a house; not a pole, whose
+    //  coming between would make the camera jump), looked up twice a second
     clearFor(zone, me, v) {
-        if (!zone.solids) {
-            return Infinity;
-        }
-        if (this.solidsOf !== zone.solids) {
-            this.solidsOf = zone.solids;
+        const now = performance.now();
+        if (this.solidsOf !== zone.id || now - this.solidsAt > 500) {
+            this.solidsOf = zone.id;
+            this.solidsAt = now;
             this.tall = solidBlocks(
-                zone.solids.filter(s => undefined === s.height || s.height >= LookOver),
+                (zone.solids || []).filter(s => undefined === s.height || s.height >= LookOver),
                 CameraClear,
             );
+            for (const e of this.map.state()?.entities?.values() ?? []) {
+                if ('built' === e.type && e.solid && e.zone === zone.id && 'partition' !== e.kind && e.size && e.size.y >= LookOver) {
+                    this.tall.push(...thingBlocks(e, e.size, CameraClear).filter(b => Math.max(b.half, b.thick) - CameraClear >= WideEnough));
+                }
+            }
         }
         return blockHit(this.tall, me, v);
     }

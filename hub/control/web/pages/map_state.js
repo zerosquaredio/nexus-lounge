@@ -113,6 +113,7 @@ function apply(message) {
 //  Moving (H23), for someone in the world
 function send(kind, fields) {
     if ('walk' === kind && fields && isFinite(fields.x) && isFinite(fields.z)) { walkTo({ x: Number(fields.x), z: Number(fields.z) }); return; }
+    if (('approach' === kind || 'go' === kind) && fields && goTo(kind, fields)) { return; }
     if (MovesOne.indexOf(kind) >= 0) { legsOff(); }
     sendNow(kind, fields);
 }

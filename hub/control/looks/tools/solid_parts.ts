@@ -1,13 +1,16 @@
 //  A model's solid parts, for a thing's `solid` (web/partition.js): what of
 //  it stands at body height, as rectangles in its own frame, printed as JSON.
 //
-//    node solid_parts.ts MODEL.glb [--low 0.4] [--high 1.6] [--cell 0.1] [--most 12] [--least 0.02] [--fill]
+//    node solid_parts.ts MODEL.glb [--low 0.4] [--high 1.6] [--cell 0.1] [--most 12] [--least 0.02] [--fill] [--show] [--without WORDS]
 //
 //  --low, --high  the band of heights looked at, in metres (over a slab one
 //                 stands on, both raised by its height)
 //  --cell         the grid's squares
 //  --most         the most parts: more are joined into the nearest
 //  --least        parts smaller than this, in square metres, are left out
+//  --show         a floor map instead: # solid, . not, its front at the bottom
+//  --without      materials whose name has WORDS in it are looked through (a
+//                 regular expression)
 //  --fill         what the parts go all round is solid too (a counter's inside)
 //
 //  The parts are for a thing whose size box is the model's own, its front
@@ -28,6 +31,8 @@ if (!file) {
 }
 const [low, high, cell, most, least] = [num('low', 0.4), num('high', 1.6), num('cell', 0.1), num('most', 12), num('least', 0.02)];
 
+const without = args.includes('--without') ? new RegExp(args[args.indexOf('--without') + 1]!, 'i') : null;
+
 const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).read(file);
 const triangles: number[][] = [];
 let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -47,6 +52,9 @@ const visit = (n: Node): void => {
             z1 = Math.max(z1, w[2]!);
             return w;
         });
+        if (without?.test(p.getMaterial()?.getName() ?? '')) {
+            continue;
+        }
         const ix = p.getIndices();
         const count = ix ? ix.getCount() : at.getCount();
         for (let i = 0; i + 2 < count; i += 3) {
@@ -102,6 +110,14 @@ for (let q = 0; q < queue.length; q++) {
 }
 if (args.includes('--fill')) {
     full.forEach((f, i) => (full[i] = f || !outside[i] ? 1 : 0));
+}
+
+if (args.includes('--show')) {
+    console.log(`${file}: x ${(x1 - x0).toFixed(2)}, z ${(z1 - z0).toFixed(2)}; each square ${cell} m; from its left (its own right is -x) and back`);
+    for (let k = 0; k < d; k++) {
+        console.log((z0 + k * cell).toFixed(1).padStart(6), Array.from(full.subarray(k * w, (k + 1) * w), f => (f ? '#' : '.')).join(''));
+    }
+    process.exit(0);
 }
 
 //  covered by rectangles, the largest first; then joined, those that add

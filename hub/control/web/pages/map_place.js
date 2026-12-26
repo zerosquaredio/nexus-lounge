@@ -74,12 +74,13 @@ import('/web/partition.js').then(function (m) { partitions = m; }).catch(functio
 //  give back with its answer
 //  What walking in |zone| goes by, as the hub's (own_walk.js headingOf): its
 //  bounds, and what's solid in it; null while that isn't known
-function walkRoom(zone) {
+//  (|but|: a thing not in the way, being where one's going)
+function walkRoom(zone, but) {
     var ph = zone.physics;
     if (!partitions || !ph || !ph.walkSpeed || !zone.layout) { return null; }
     var blocks = partitions.solidBlocks(zone.solids);
     state.entities.forEach(function (e) {
-        if ('built' === e.type && ('partition' === e.kind || e.solid) && e.zone === zone.id) {
+        if ('built' === e.type && ('partition' === e.kind || e.solid) && e.zone === zone.id && e.id !== but) {
             blocks = blocks.concat(partitions.thingBlocks(e, KindSizes[e.kind] || KindSizes.decoration));
         }
     });
@@ -97,14 +98,40 @@ function alongWall(dir, run) {
 var wayRound = null, legs = null, legTimer = null;
 import('/web/way_round.js').then(function (m) { wayRound = m; }).catch(function () { /* straight, up to what's in the way */ });
 function legsOff() { clearTimeout(legTimer); legs = null; }
-function walkTo(to) {
+function walkTo(to, but) {
     legsOff();
-    var mine = standing(), zone = mine && state.entities.get(mine.place), room = wayRound && zone && walkRoom(zone), at = mine && zone && posAt(mine, zone);
+    var mine = standing(), zone = mine && state.entities.get(mine.place), room = wayRound && zone && walkRoom(zone, but), at = mine && zone && posAt(mine, zone);
     var ways = room && !room.fly && !mine.seat && at ? wayRound.wayRound(at, to, room.blocks, room.size) : [to];
     if (ways.length > 1) { legs = { place: mine.place, ways: ways, blocks: room.blocks }; }
     leg(ways[0]);
 }
+//  Up to someone or something, or out by a door or a gate: round what's in
+//  the way, the last leg the hub's own (where one stands by it is its
+//  choice). False where that's straight, or it isn't known where it is
+function goTo(kind, fields) {
+    var near = 'go' === kind ? fields.exit : fields.near, mine = standing(), zone = mine && state.entities.get(mine.place);
+    if (!near || !zone || !zone.layout || !wayRound || mine.seat) { return false; }
+    var spots = zone.layout.spots || {}, p = null;
+    if ('go' === kind) {
+        var g = (zone.gates || []).filter(function (x) { return x.name === near; })[0], w = g && wallSpot(zone, g.wall, g.at);
+        //  (a step in front of it: its frame may be solid)
+        p = spots['exit:' + near] || (w && { x: w.x - w.n.x, z: w.z - w.n.z });
+    } else {
+        var e = state.entities.get(near);
+        state.presence.forEach(function (x) { if (x.person === near && x.place === zone.id && 'world' === x.source) { p = posAt(x, zone); } });
+        p = p || spots[near] || (e && e.at && e.zone === zone.id ? posAt(e, zone) : null);
+    }
+    var room = p && walkRoom(zone, near), at = posAt(mine, zone);
+    var ways = room && !room.fly ? wayRound.wayRound(at, p, room.blocks, room.size) : [];
+    if (ways.length < 2) { return false; }
+    legsOff();
+    ways[ways.length - 1] = { x: p.x, z: p.z, kind: kind, fields: fields };
+    legs = { place: mine.place, ways: ways, blocks: room.blocks };
+    leg(ways[0]);
+    return true;
+}
 function leg(p) {
+    if (p.kind) { legsOff(); sendNow(p.kind, p.fields); return; }
     var x = Math.round(p.x * 100) / 100, z = Math.round(p.z * 100) / 100;
     sendNow('walk', { x: x, z: z });
     if (legs) {

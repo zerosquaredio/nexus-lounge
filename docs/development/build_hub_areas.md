@@ -317,8 +317,12 @@ wall, the camera stays out of the tall ones and the map draws the place's. The
 Long Street's place is now 30 m wide: its road, both alleys and the front of the
 arcade. Space protocol 1.46.
 
-- To do: the Old Street's things made solid (the water tower's legs, the trailer,
-  the houses' walls).
+- The Old Street's things made solid (on the test hub 2026-12-25): the houses,
+  trailer, gas station, water tower's legs, rocket, poles, trees' trunks, car and
+  barriers (`art-drafts/lot/tools/solids.py`). The half-drawn house is entered by
+  its wire side; the playground, grass and cellar hatch stay as they were. The
+  camera keeps out of wide solid things 3 m tall or more.
+- To do: the old farmhouse replaced (the owner's: poor close up).
 **Not sticking to them** (live 2026-12-25, the owner's: brushing a
 solid thing stopped one dead). Keys: the page steers along a thing just before
 one is at it, and sideways past its end or a post (`Slider`, `web/own_walk.js`).
@@ -326,8 +330,9 @@ Clicks: the shortest way round (`web/way_round.js`), sent to the hub a leg at a
 time. The Neo-Fizz machines' front is the model's side: turned to suit, and
 moved into the alleys, clear of the shops' doors.
 
-- Later: walking up to someone or something finds a way round too (now only a
-  click on the floor does); thrown things stopped by solids; something to find in the alleys (a hidden
+- Clicks on people, things, doors and gates go round what's in the way too (on
+  the test hub 2026-12-25).
+- Later: thrown things stopped by solids; something to find in the alleys (a hidden
   door, a seller, stairs down to the Cellar).
 
 - Later: the next street; moving signs; people and sounds; rain.
