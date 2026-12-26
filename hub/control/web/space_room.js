@@ -630,7 +630,13 @@ export class RoomMaker {
                 wanted = g.userData.sides.some(([id, name]) => this.v.people.someoneAt(id, name, 'near' === d.opens));
             } else if (zone) {
                 g.getWorldPosition(at);
-                for (const [, m] of this.v.movers) {
+                //  oneself first: in first person one isn't drawn, so isn't
+                //  among the movers
+                const me = this.v.me;
+                if (me && ('room' === d.opens || ('near' === d.opens && Math.hypot(me.x - at.x, me.z - at.z) < (d.reach || DoorNear)))) {
+                    wanted = true;
+                }
+                for (const [, m] of wanted ? [] : this.v.movers) {
                     //  people and creatures, not things: a thing standing
                     //  by it (or a thing that wakes, by itself) would keep
                     //  it open

@@ -214,13 +214,15 @@ function act(action) {
             else if (by && 'object' === by.type) { openObject(by.id); }
             //  a node terminal: its drives
             else if (by && 'built' === by.type && (by.terminal || by.arcade)) { openObject(by.id); }
+            //  a thing that takes one somewhere: gone by
+            else if (by && 'built' === by.type && by.takes) { send('go', { exit: by.id }); }
             //  a seat (H43 step c): one that stays put is sat on; one
             //  that may be carried, its panel (held E sits: keyDown)
             else if (by && 'built' === by.type && (by.seats || []).length && !by.heldBy) {
                 if (by.carry) { openObject(by.id); } else { sitOn(by.id); }
             }
-            else { useTerminalNear(); }
-        } else { useTerminalNear(); }
+            else { useNear(); }
+        } else { useNear(); }
     } else if ('configure' === action) {
         //  the secondary use (the owner's, 2026-12-21): the status and
         //  settings of what one stands by, in its panel

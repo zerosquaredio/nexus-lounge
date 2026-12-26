@@ -358,7 +358,8 @@ export class BuildingApply {
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.arcade || undefined !== op.casts || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 const cable = undefined !== op.cable;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable) {
+                const takes = undefined !== op.takes || undefined !== op.taken;
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -646,6 +647,37 @@ export class BuildingApply {
                         data.cable = colour;
                     }
                 }
+                //  the place it takes people to: like a gate, for someone who
+                //  builds there too
+                if (undefined !== op.takes) {
+                    const to = op.takes.trim();
+                    if (!to || /^(none|nowhere)$/i.test(to)) {
+                        delete data.takes;
+                    } else {
+                        const far = this.b.placeNamed(to);
+                        if (!far) {
+                            return r('build.place.unknown', { name: to });
+                        }
+                        if (far.id === place.id) {
+                            return r('build.takes.here', { place: far.title });
+                        }
+                        if (far.id !== data.takes && !this.b.deps.rights.mayBuild(me, far.id)) {
+                            return r('build.takes.both', { place: far.title });
+                        }
+                        data.takes = far.id;
+                    }
+                }
+                if (undefined !== op.taken) {
+                    const by = op.taken.trim().toLowerCase();
+                    if ('swirl' !== by && 'fade' !== by) {
+                        return r('build.usage.takes');
+                    }
+                    if ('fade' === by) {
+                        data.taken = by;
+                    } else {
+                        delete data.taken;
+                    }
+                }
                 //  when it wakes, if its model wakes: kept as said, as what
                 //  it does may change (wakesOf)
                 if (undefined !== op.wakes) {
@@ -686,7 +718,7 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -741,6 +773,10 @@ export class BuildingApply {
                 if (1 === given.length && cable) {
                     const c = cableOf(after.data);
                     return c ? r('build.facts.cable.on', { thing: the(after), colour: 'on' === c ? t('build.cable.glow') : colourName(c) }) : r('build.facts.cable.off', { thing: the(after) });
+                }
+                if (1 === given.length && takes) {
+                    const to = 'string' === typeof after.data.takes ? this.b.deps.world.place(after.data.takes) : null;
+                    return to ? r('build.facts.takes', { thing: the(after), place: to.title, by: 'fade' === after.data.taken ? 'fade' : 'swirl' }) : r('build.facts.takes.none', { thing: the(after) });
                 }
                 if (1 === given.length && op.carry) {
                     return r('build.facts.carry', { thing: the(after), by: t(`carry.by.${op.carry.by}`), leaves: this.b.carrying.leavesWords(op.carry.leaves, t) });

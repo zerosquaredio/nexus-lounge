@@ -114,6 +114,8 @@ const Done = new Set([
     'build.facts.solid.off',
     'build.facts.cable.on',
     'build.facts.cable.off',
+    'build.facts.takes',
+    'build.facts.takes.none',
     'build.facts.wakes.near',
     'build.facts.wakes.room',
     'build.exit.renamed',

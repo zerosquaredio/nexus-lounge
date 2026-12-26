@@ -131,6 +131,7 @@ function made() {
     //  places dug in drafts, as the site wires them
     world.mayEnter = (did, placeId) => (world.place(placeId)?.draftOf && !building.maySee(did, placeId) ? "That place is in someone's draft." : null);
     world.ownExits = (did, placeId) => building.ownExits(did, placeId);
+    world.waysBy = placeId => building.waysBy(placeId);
     return { building, world, store, registry, drafts, changes: () => changes, told, quiet, modes };
 }
 
@@ -161,6 +162,47 @@ describe('building in text (step 3a)', () => {
         assert.ok(store.byId('i1'), 'back, under its own id');
         assert.match(await building.say(Ana, '/make table x'), /no kind "table"/);
         assert.match(await building.say(Ana, '/move armchair to the moon'), /nothing here called "the moon"/);
+    });
+
+    it('a thing that takes people somewhere: set by who builds in both places, gone by, and out beside what leads back', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make decoration "crystal ball"');
+        const ball = () => building.entities().find(e => 'crystal ball' === e.title)!;
+        assert.match(await building.say(Ana, '/takes crystal ball'), /\/takes THING to PLACE/);
+        assert.match(await building.say(Ana, '/takes crystal ball to atlantis'), /atlantis/);
+        assert.match(await building.say(Ana, '/takes crystal ball to garden'), /takes people to another place/);
+        //  the entryway isn't one she builds in
+        assert.match(await building.say(Ana, '/takes crystal ball to entry'), /can't build in The Entryway/);
+        assert.equal(ball().takes, undefined);
+        assert.deepEqual(world.waysBy('garden'), []);
+        //  (as an owner of both would)
+        const i = store.byId('i1')!;
+        store.update('i1', 'garden', { ...i.data, takes: 'entry' }, Ana, 'test');
+        assert.deepEqual(ball().takes, { place: 'zone:entry', title: 'The Entryway' });
+        assert.match(ball().said, /It takes you to The Entryway: \/go crystal ball\./);
+        assert.match(await building.say(Ana, '/takes crystal ball with a fade'), /goes to The Entryway, with a fade/);
+        assert.equal(ball().takes!.by, 'fade');
+        assert.match(world.go(Ana, 'atlantis')!, /crystal ball/, 'among the ways out');
+        //  by its id, as the map asks; not where one may not go
+        const may = world.mayEnter;
+        world.mayEnter = () => 'Not you.';
+        assert.equal(world.go(Ana, 'built:i1'), 'Not you.');
+        world.mayEnter = may;
+        assert.equal(world.go(Ana, 'built:i1'), null);
+        assert.equal(world.where.get(Ana)!.place, 'entry');
+        //  moving off before one is taken calls it off
+        world.go(Ana, 'north');
+        const later: (() => void)[] = [];
+        world.later = (_ms, fn) => later.push(fn);
+        assert.equal(world.go(Ana, 'crystal'), null);
+        world.walk(Ana, 3, 3);
+        later.forEach(fn => fn());
+        assert.equal(world.where.get(Ana)!.place, 'garden');
+        world.later = (_ms, fn) => fn();
+        assert.match(await building.say(Ana, '/takes crystal ball nowhere'), /takes nobody anywhere/);
+        assert.equal(ball().takes, undefined);
     });
 
     it('reads the world as few times for many things as for one: it is worked out at every step anyone takes', async () => {
@@ -1689,7 +1731,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.47', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.48', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });
@@ -1701,7 +1743,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light, partition or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

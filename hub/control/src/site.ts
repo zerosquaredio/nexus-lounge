@@ -1239,6 +1239,7 @@ export function createSite(deps: SiteDeps): Site {
                     : "That place is in someone's draft: only they and those they share it with can go in."
                 : enter(did, placeId);
         world.ownExits = (did, placeId) => b.ownExits(did, placeId);
+        world.waysBy = placeId => b.waysBy(placeId);
         //  the drafts' places, kept across a restart
         if (b.deps.drafts?.all().some(d => Object.keys(d.places ?? {}).length)) {
             b.reload();

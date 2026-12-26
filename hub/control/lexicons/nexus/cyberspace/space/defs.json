@@ -1307,6 +1307,10 @@
           "maxLength": 24,
           "description": "A cable is drawn to it from whoever uses it (1.47): on, in the view's own glow, or its colour as #rrggbb. Left out, none is."
         },
+        "takes": {
+          "type": "unknown",
+          "description": "The place it takes whoever uses it to (1.48), {place, title, by}: the place's zone, what it's called, and how a view shows it to the one taken: fade, darkening and clearing; left out, a swirl. One goes by it with go, its id as the exit."
+        },
         "wakes": {
           "type": "string",
           "maxLength": 8,

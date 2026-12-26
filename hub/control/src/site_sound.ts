@@ -120,8 +120,9 @@ export function makePlaceSound(site: SiteContext) {
         houseRules.agree(did, placeId, p.houseRules);
         stoppedAt.delete(did);
         const here = world.where.get(did)?.place;
-        const way = here ? world.place(here)?.exits.find(e => e.to === placeId) : null;
-        const why = way ? world.go(did, way.name) : null;
+        const from = here ? world.place(here) : null;
+        const way = from?.exits.find(e => e.to === placeId)?.name ?? from?.gates?.find(g => g.to.place === placeId)?.name ?? world.waysBy(here ?? '').find(w => w.to === placeId)?.id;
+        const why = way ? world.go(did, way) : null;
         return way && !why ? `You agreed to ${p.title}'s house rules.` : `You agreed to ${p.title}'s house rules: go in again.${why ? ` (${why})` : ''}`;
     }
 

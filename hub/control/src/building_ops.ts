@@ -45,6 +45,7 @@ export const Commands = [
     'solid',
     'wakes',
     'cable',
+    'takes',
     'heights',
     'satellites',
     'doorway',
@@ -328,6 +329,12 @@ export interface EditOp {
     //  for facts: whether a cable runs to it from whoever uses it (on, off,
     //  or on in a colour: its name or #rrggbb), else as what it is says (auto)
     cable?: string;
+    //  for facts: the place it takes people to who use it, its id or title
+    //  (or none)
+    takes?: string;
+    //  for facts: how its taker sees it: swirl (as a crystal ball), or fade
+    //  (a hatch, a ladder)
+    taken?: string;
     //  for facts: when a thing that wakes (its model has wake, awake and
     //  sleep clips) wakes: near (as someone comes near) or
     //  room (while anyone is in the room)
@@ -667,6 +674,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['playsAs', 16],
         ['wakes', 8],
         ['cable', 24],
+        ['takes', 100],
+        ['taken', 8],
         ['heights', 8],
         ['satellites', 80],
         ['file', 600],
@@ -935,6 +944,9 @@ export interface BuiltEntity {
     plays?: { game: string; side: string };
     //  a cable runs to it from whoever uses it (cableOf): on, or its colour
     cable?: string;
+    //  the place it takes people to (its zone, and what it's called)
+    //  (by: fade: its taker's view darkens and clears; else a swirl)
+    takes?: { place: string; title: string; by?: 'fade' };
     //  a thing that wakes: while anyone is in the room, not as someone
     //  comes near (wakesOf: its builder's say, else by what it does)
     wakes?: 'room';

@@ -151,7 +151,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  and the thing whose screen it's cast to (casts; that thing's
         //  screen: cast); a cable to a thing from whoever uses it (facts'
         //  cable, the using message, a person's using and plug)
-        version: '1.47',
+        //  1.48: a thing that takes people to another place (facts' takes and
+        //  taken; a thing's takes), gone by with go, its id as the exit
+        version: '1.48',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -1126,6 +1126,14 @@ function fillPanel() {
     var cable0 = 'on' === t.cable || !t.cable ? t.cable || 'off' : Object.keys(Colours).filter(function (n) { return Colours[n] === t.cable; })[0] || t.cable;
     var cableSel = choice('Cable while used', cable0, [['off', 'none'], ['on', 'a soft glow']].concat(Object.keys(Colours).map(function (n) { return [n, n]; })).concat(t.cable && cable0 === t.cable && 'on' !== cable0 ? [[cable0, cable0]] : []));
     cableSel.title = 'A cable drawn to it from whoever uses it, for everyone there to see';
+    //  the place it takes whoever uses it to (the hub's own places; the hub
+    //  says no where one doesn't build there too), and how that looks
+    var takes0 = t.takes ? t.takes.place.replace(/^zone:/, '') : '', by0 = (t.takes && t.takes.by) || 'swirl', leads = [['', 'nowhere']];
+    state.entities.forEach(function (z) { if ('zone' === z.type && z.id !== t.zone && z.id.indexOf('.') < 0) { leads.push([z.id.replace(/^zone:/, ''), nameOf(z)]); } });
+    if (takes0 && !leads.some(function (p) { return p[0] === takes0; })) { leads.push([takes0, t.takes.title]); }
+    var takesSel = choice('Takes people to', takes0, leads);
+    takesSel.title = 'Whoever uses it goes there: a crystal ball, a hatch. They come out by whatever there leads back here';
+    var takenSel = choice('Seen by them as', by0, [['swirl', 'a swirl'], ['fade', 'a fade to dark']]);
     //  whether it stops walking: its whole box, or parts of it as given
     //  (kept as they are while this stays on)
     var solidSel = choice('Solid', t.solid ? 'on' : 'off', [['off', 'people walk through it'], ['on', 'people can\'t walk through it']]);
@@ -1210,7 +1218,7 @@ function fillPanel() {
     };
     var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
     section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
+    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)
@@ -1274,6 +1282,7 @@ function fillPanel() {
         }
         if ('partition' !== t.kind && solidSel.value !== (t.solid ? 'on' : 'off')) { edit({ op: 'facts', thing: id, solid: 'on' === solidSel.value }); }
         if (cableSel.value !== cable0) { edit({ op: 'facts', thing: id, cable: cableSel.value }); }
+        if (takesSel.value !== takes0 || takenSel.value !== by0) { edit({ op: 'facts', thing: id, takes: takesSel.value || 'none', taken: takenSel.value }); }
         if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
         //  a partition's openings as their rows now say
         if (openRows.length) {

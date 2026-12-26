@@ -214,6 +214,7 @@ window.hubMap = {
     useOn: useOn,
     sitOn: sitOn,
     mySeat: mySeat,
+    goingBy: function () { return goingBy; },
     coarse: coarse,
     //  each kind's size box, for things with none of their own (5b)
     kindSizes: KindSizes,

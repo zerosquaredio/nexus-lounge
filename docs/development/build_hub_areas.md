@@ -467,3 +467,29 @@ moved into the alleys, clear of the shops' doors.
   model's licence forbids commercial use) and find out what made the pictures
   that come with it.
 - Later: the next street; moving signs; people and sounds; rain.
+
+## 10. Things that take you somewhere (built and tried on the test hub, 2026-12-26; not live)
+
+Any builder's thing can carry `takes` (space 1.48): `/takes THING to PLACE`,
+`with a swirl` or `with a fade`, `/takes THING nowhere`; on the map its panel in
+build mode, **Look**, **Takes people to**. Setting it needs build rights in both
+places. Using it (E, the panel's **Go to** button, a click held on it, `/go THING`)
+walks one up to it; one comes out beside whatever there leads back, else at the
+place's start. The place's own rules on who may enter hold.
+
+- **Crystal ball**, past the barriers in the Old Street's unfinished end, to the
+  Void; the **dusk ball** in the Void leads back. The ball grows over the view.
+- **Cellar hatch**, by the white house: its lid opens as one comes near, on a lit
+  shaft; a fade, then the Cellar, where a **ladder** leads back.
+- Less motion asked for: always the fade.
+- The Void becomes a sphere of stars, the Cellar a smaller brick room.
+- `art-drafts/taken/tools`: make.sh the models, place.py the things.
+- Fixed on the way: in first person, things that wake as one comes near never
+  woke for oneself.
+
+The Void's ring gate and the garden's way down to the Cellar stay: every hub
+place must be reachable by doors, and these things don't count as doors.
+
+Later: asking the far place's owners to approve one, as gates do; furnishing the
+Cellar (old terminals along the walls, a seller); lifting the ball to one's face
+in VR; kits whose things carry `takes`.

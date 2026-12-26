@@ -116,6 +116,9 @@ function goTo(kind, fields) {
         var g = (zone.gates || []).filter(function (x) { return x.name === near; })[0], w = g && wallSpot(zone, g.wall, g.at);
         //  (a step in front of it: its frame may be solid)
         p = spots['exit:' + near] || (w && { x: w.x - w.n.x, z: w.z - w.n.z });
+        //  (a thing that takes one somewhere)
+        var by = !p && /^built:/.test(near) && state.entities.get(near);
+        if (by && by.at && by.zone === zone.id) { p = posAt(by, zone); }
     } else {
         var e = state.entities.get(near);
         state.presence.forEach(function (x) { if (x.person === near && x.place === zone.id && 'world' === x.source) { p = posAt(x, zone); } });

@@ -125,11 +125,15 @@ function apply(message) {
 
 //  Moving (H23), for someone in the world
 function send(kind, fields) {
-    if ('walk' === kind && fields && isFinite(fields.x) && isFinite(fields.z)) { walkTo({ x: Number(fields.x), z: Number(fields.z) }); return; }
+    if ('walk' === kind && fields && isFinite(fields.x) && isFinite(fields.z)) { goingBy = null; walkTo({ x: Number(fields.x), z: Number(fields.z) }); return; }
+    if ('go' === kind && fields && /^built:/.test(fields.exit)) { goingBy = String(fields.exit); } else if (MovesOne.indexOf(kind) >= 0) { goingBy = null; }
     if (('approach' === kind || 'go' === kind) && fields && goTo(kind, fields)) { return; }
     if (MovesOne.indexOf(kind) >= 0) { legsOff(); }
     sendNow(kind, fields);
 }
+//  the thing one asked to be taken somewhere by, till one moves otherwise
+//  (the 3D view's swirl, space_taken.js)
+var goingBy = null;
 //  what ends a walk round something (map_place.js, walkTo)
 var MovesOne = ['go', 'approach', 'jump', 'head', 'stop'];
 function sendNow(kind, fields) {

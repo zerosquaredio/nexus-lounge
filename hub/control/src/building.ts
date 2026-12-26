@@ -27,7 +27,7 @@ import { DefaultHeight, DefaultPhysics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { type OwnExit, type Place, placesOf, type TextRule, TextRules, type World } from './world.ts';
+import { type OwnExit, type Place, placesOf, type TextRule, TextRules, type Way, type World } from './world.ts';
 import { AwayMs, legAt, type Loose, LooseThings, ResetTimes } from './carrying.ts';
 import { BuildingResets } from './building_resets.ts';
 import type { Instance, Kit, WorldStore } from './world_store.ts';
@@ -516,6 +516,7 @@ export class Building {
             ...(Array.isArray(i.data.satellites) ? { satellites: (i.data.satellites as unknown[]).filter((g): g is string => 'string' === typeof g && g in OrbitGroups) } : {}),
             ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
             ...(cableOf(i.data) ? { cable: cableOf(i.data)! } : {}),
+            ...(this.leadsTo(i) ? { takes: { place: `zone:${this.leadsTo(i)!.id}`, title: this.leadsTo(i)!.title, ...('fade' === i.data.taken ? { by: 'fade' as const } : {}) } } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
@@ -1110,6 +1111,28 @@ export class Building {
         return this.drafts.maySee(did, placeId);
     }
 
+    //  The place |i| takes people to, if it does and the place is there
+    private leadsTo(i: Instance): Place | null {
+        return 'string' === typeof i.data.takes && i.data.takes !== i.place ? (this.deps.world.place(i.data.takes) ?? null) : null;
+    }
+
+    //  The things in |placeId| that take people somewhere (world.ts, goBy):
+    //  where they belong, not carried off
+    waysBy(placeId: string): Way[] {
+        const out: Way[] = [];
+        for (const raw of this.store.instances(placeId)) {
+            if (!isBuilt(raw) || this.loose.get(raw.id)) {
+                continue;
+            }
+            const i = this.kits.resolve(raw);
+            const to = this.leadsTo(i);
+            if (to) {
+                out.push({ id: `built:${i.id}`, title: String(i.data.title ?? i.data.kind), to: to.id });
+            }
+        }
+        return out;
+    }
+
     //  The ways out of |placeId| only |did| has: into places dug in their
     //  draft of it (or one shared with them), where their draft puts them
     ownExits(did: string, placeId: string): OwnExit[] {
@@ -1220,7 +1243,8 @@ export class Building {
         const holes = 'partition' === i.data.kind ? openingWords(i.data as { size?: { x: number; y: number; z: number }; openings?: Opening[] }) : '';
         const line = `${thing} ${this.whereIn(lang, i, place, t)}${holes ? `, ${t('place.partition.openings', { words: holes })}` : ''}.`;
         const text = withText && i.data.text ? ` ${t('place.reads', { text: String(i.data.text) })}` : '';
-        return line + text;
+        const to = withText ? this.leadsTo(i) : null;
+        return line + text + (to ? ` ${t('place.takes', { place: to.title, name })}` : '');
     }
 }
 

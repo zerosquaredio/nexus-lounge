@@ -264,6 +264,16 @@ export interface SurfacePick {
 //  A way out only someone drafting has (into a place dug in their
 //  draft), with where its door stands in their draft of the place
 export type OwnExit = Exit & { at?: Point };
+//  A thing that takes people to a place (building.ts, takes): its entity id,
+//  what it's called, and where it leads. A crystal ball, a hatch in the ground
+export interface Way {
+    id: string;
+    title: string;
+    to: string;
+}
+//  how long someone stands at such a thing before they're there, in ms: time
+//  for it to be seen to happen (web/space_taken.js)
+export const TakesMs = 700;
 
 export interface Portal {
     name: string;
@@ -1048,6 +1058,18 @@ export function checkWorld(config: HubConfig): void {
 }
 
 //  Find an exit by its name, or by the start of one name only ("n")
+//  The one of |ways| that |said| names: its id, its title, or the start of
+//  one's title alone
+export function findWay(ways: Way[], said: string): Way | null {
+    const want = said.trim().toLowerCase();
+    if (!want) {
+        return null;
+    }
+    const exact = ways.find(w => w.id === said.trim() || w.title.toLowerCase() === want);
+    const starts = ways.filter(w => w.title.toLowerCase().startsWith(want));
+    return exact ?? (1 === starts.length ? starts[0]! : null);
+}
+
 //  The gate of |place| called |name| (or titled it), if any
 export function findGate(place: Pick<Place, 'gates'>, name: string): Gate | null {
     const n = name.trim().toLowerCase();
@@ -1103,6 +1125,8 @@ export class World {
     mayEnter: (did: string, place: string) => string | null = () => null;
     //  ways out of |place| only |did| has: into places dug in their draft
     ownExits: (did: string, place: string) => OwnExit[] = () => [];
+    //  the things in |place| that take people somewhere
+    waysBy: (place: string) => Way[] = () => [];
     //  what stops walking within a place besides its walls: its partitions'
     //  solid stretches (web/partition.js), from the place's built things
     builtBlocks: (place: string) => Block[] = () => [];
@@ -2100,8 +2124,13 @@ export class World {
         if (gate) {
             return this.goGate(did, gate);
         }
+        const ways = exit ? [] : this.waysBy(s.place);
+        const way = findWay(ways, exitName);
+        if (way) {
+            return this.goBy(did, way);
+        }
         if (!exit) {
-            const names = [...here.exits.map(e => e.name), ...own.map(e => e.name), ...(here.gates ?? []).map(g => g.name)];
+            const names = [...here.exits.map(e => e.name), ...own.map(e => e.name), ...(here.gates ?? []).map(g => g.name), ...ways.map(w => w.title)];
             return names.length
                 ? `There's no exit called ${exitName.trim().slice(0, 24)}. The ways out: ${names.join(', ')}.`
                 : 'There is no way out of here but leaving.';
@@ -2180,6 +2209,45 @@ export class World {
         } else {
             through();
         }
+        return null;
+    }
+
+    //  Taken somewhere by a thing: up to it, then, TakesMs on, beside
+    //  whatever takes people back there, looking away from it, or where the
+    //  place has people come in. Who may enter holds, as for a gate; moving
+    //  off meanwhile calls it off
+    goBy(did: string, way: Way): string | null {
+        const s = this.where.get(did)!;
+        const shut = way.to !== s.place ? this.mayEnter(did, way.to) : null;
+        if (shut) {
+            return shut;
+        }
+        let walking = s;
+        if (s.near !== way.id || s.seat) {
+            //  (on the floor, however high the thing hangs)
+            walking = this.standingAt(s.place, way.id, `person:${did}`, s);
+            walking.at = point(walking.at.x, walking.at.z);
+            this.where.set(did, walking);
+            this.tell({ did, from: s, to: walking, exit: null, by: null });
+            this.resettle(`person:${did}`, s.place);
+        }
+        const from = s.place;
+        this.later(Math.max(0, this.arrivesAt(walking) - this.now()) + TakesMs, () => {
+            const still = this.waysBy(from).some(w => w.id === way.id && w.to === way.to);
+            if (this.where.get(did) !== walking || !still || !this.byId.has(way.to) || this.mayEnter(did, way.to)) {
+                return;
+            }
+            const back = this.waysBy(way.to).find(w => w.to === from && w.id !== way.id);
+            const to = this.standingAt(way.to, back?.id ?? null, `person:${did}`, null);
+            to.at = point(to.at.x, to.at.z);
+            const thing = back ? this.anchor(way.to, back.id) : null;
+            if (thing && Math.hypot(to.at.x - thing.x, to.at.z - thing.z) > 0.05) {
+                to.facing = facingOf(to.at.x - thing.x, to.at.z - thing.z);
+            }
+            this.where.set(did, to);
+            this.tell({ did, from: walking, to, exit: way.title, by: null });
+            this.resettle(`person:${did}`, from);
+        });
         return null;
     }
 

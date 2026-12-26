@@ -3,9 +3,12 @@
 //  given that alone, and using nothing else
 
 import { MapScript } from '../src/map_page.ts';
+import { TakesMs } from '../src/world.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+// @ts-expect-error: a browser script, plain JavaScript without types
+import { Covers, takenAt } from '../web/space_taken.js';
 // @ts-expect-error: a browser script, plain JavaScript without types
 import { ViewApiVersion as Version, ViewCallNames as Names, viewApi as api0 } from '../web/view_api.js';
 
@@ -116,5 +119,18 @@ describe('the view API', () => {
         assert.deepEqual([...new Set([...play.matchAll(/(?:post|sendBeacon)\('([^']+)'/g)].map(m => m[1]))].sort(), ['/space/arcade/keep', '/space/arcade/play', '/space/arcade/stop']);
         const room = readFileSync(new URL('../web/screens_room.js', import.meta.url), 'utf8');
         assert.doesNotMatch(room, /\bfetch\s*\(|localStorage|publishTrack|createElement/);
+    });
+});
+
+describe('being taken somewhere by a thing, as its taker sees it (space_taken.js)', () => {
+    it('covers the view, stays covered till one is there, then opens; and gives it up if one never is', () => {
+        assert.deepEqual(takenAt(0, null), { share: 0, hole: 0 });
+        assert.ok(Covers * 1000 < TakesMs, 'covered before the hub moves one');
+        assert.deepEqual(takenAt(2, null), { share: 1, hole: 0 });
+        assert.deepEqual(takenAt(2, 0), { share: 1, hole: 0 });
+        assert.ok(takenAt(2, 0.6)!.hole > 0.3);
+        assert.equal(takenAt(2, 2), null);
+        assert.ok(takenAt(5, null)!.hole > 0, 'opening again');
+        assert.equal(takenAt(60, null), null);
     });
 });

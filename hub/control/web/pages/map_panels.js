@@ -837,6 +837,23 @@ function sitSaid(r) {
 function mySeat() { var me = standing(); return (me && me.seat) || null; }
 //  a thing to sit on: the one stood by, or the nearest with seats here,
 //  within a few steps
+//  What's within reach to use where the hub says one stands by nothing: a
+//  thing that takes one somewhere, else a terminal
+function takerNear() {
+    var me = standing(), zone = shownZone(), best = null, far = 2.5;
+    if (!me || !zone || me.place !== zone.id) { return null; }
+    var at = posAt(me, zone);
+    state.entities.forEach(function (e) {
+        if ('built' !== e.type || e.zone !== zone.id || !e.takes || !e.at || e.draft) { return; }
+        var d = Math.hypot(e.at.x - at.x, e.at.z - at.z);
+        if (d < far) { far = d; best = e; }
+    });
+    return best;
+}
+function useNear() {
+    var by = takerNear();
+    if (by) { send('go', { exit: by.id }); } else { useTerminalNear(); }
+}
 //  A node terminal within reach, the nearest (the hub's "by" counts no
 //  built things but seats one went to), its drives opened
 function useTerminalNear(tab) {
@@ -1325,6 +1342,14 @@ function updateObject() {
                 shown.forms.appendChild(fp);
             }
         }
+        if (inWorld && 'built' === o.type && o.takes && !o.draft) {
+            var trow = html('div', undefined, 'row'), tb = html('button', 'Go to ' + o.takes.title);
+            tb.type = 'button';
+            tb.title = 'You walk up to it if you’re not there yet; your Use key by it does too';
+            tb.addEventListener('click', function () { send('go', { exit: o.id }); });
+            trow.appendChild(tb);
+            shown.forms.appendChild(trow);
+        }
         if (inWorld && 'built' === o.type && (o.seats || []).length && !o.heldBy) {
             //  a seat (H43 step c): sit on it, or up again
             var srow = html('div', undefined, 'row'), sid = o.id.replace(/^built:/, ''), sat = mySeat();
@@ -1417,8 +1442,15 @@ function showBy() {
         byLine.hidden = false;
         return;
     }
-    if (!near) { byLine.hidden = true; byLine.textContent = ''; return; }
     var key = ((controls.keys.use || [])[0] || '').replace(/^Key|^Digit/, '');
+    //  a thing that takes one somewhere: stood by, or within reach
+    var it = near && state.entities.get(near), taker = it && it.takes ? it : near ? null : takerNear();
+    if (taker) {
+        byLine.textContent = 'You’re by the ' + String(taker.title).replace(/^(the|a|an) /i, '') + '. Press ' + (key || 'your Use key') + ', or your controller’s use button, to go to ' + taker.takes.title + '.';
+        byLine.hidden = false;
+        return;
+    }
+    if (!near) { byLine.hidden = true; byLine.textContent = ''; return; }
     var how = /^(exit|gate|portal):/.test(near)
         ? '. Press ' + (key || 'your Use key') + ', or your controller’s use button, to go ' + (/^portal:/.test(near) ? 'in' : 'through') + '.'
         : '.';

@@ -38,6 +38,7 @@ import {
     isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { Cables } from './space_cables.js';
+import { Taken } from './space_taken.js';
 import { HipDecks } from './space_decks.js';
 import { Grounds } from './space_ground.js';
 import { Effects } from './space_fx.js';
@@ -389,6 +390,7 @@ class View3D {
         //  traced alone
         this.wires = new Wires();
         this.cables = new Cables(this);
+        this.taken = new Taken(this);
         this.traced = new Set();
         this.wiresOn = !!(map.wires && map.wires());
         this.wiresButton = button('Wires', "Show the room's data connections: each thing a node drives wired to the room's node interface, in its node's colour (always shown at Debug)", () => this.toggleWires());
@@ -1165,6 +1167,14 @@ class View3D {
                 this.map.useOn(d.id);
                 return;
             }
+            //  a thing that takes one somewhere: held or right-clicked, gone by
+            if ('built' === d.kind && here && !go) {
+                const m = this.movers.get(d.id);
+                if (m && m.item.takes && !m.item.draft) {
+                    this.map.send('go', { exit: d.id });
+                    return;
+                }
+            }
             //  a seat that stays where it is (H43 step c): held or
             //  right-clicked, sat on, on the seat nearest where it was
             //  pressed; one that may be carried, its panel, to choose
@@ -1804,6 +1814,7 @@ class View3D {
         this.chessPlay.chessTick();
         this.chessPlay.chessMoves(now);
         this.hipDecks.bobDecks(now / 1000);
+        this.taken.tick(performance.now() / 1000);
         this.cables.tick('debug' === this.detail ? null : zone, now / 1000);
         this.people.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
@@ -2223,6 +2234,8 @@ class View3D {
         } else {
             this.renderer.render(this.scene, this.camera);
         }
+        //  being taken somewhere: over all of it
+        this.taken.draw(this.renderer, performance.now() / 1000);
     }
 
     //  The next detail, kept in this browser

@@ -223,6 +223,17 @@ export class BuildingParse {
                 const said = found ? unquote(found.rest).trim() : '';
                 return found && said ? { op: 'facts', thing: found.thing.id, cable: said } : r('build.usage.cable');
             }
+            case 'takes': {
+                //  /takes THING to PLACE; /takes THING nowhere; /takes THING
+                //  with a swirl, or with a fade: how its taker sees it
+                const found = this.b.thingAndRest(did, place.id, rest);
+                const said = found && /^(to\s|with\s|none$|nowhere$)/i.test(found.rest.trim()) ? unquote(found.rest.trim().replace(/^to\s+/i, '')).trim() : '';
+                const by = /^with\s+an?\s+(swirl|fade)$/i.exec(said);
+                if (found && by) {
+                    return { op: 'facts', thing: found.thing.id, taken: by[1]!.toLowerCase() };
+                }
+                return found && said ? { op: 'facts', thing: found.thing.id, takes: said } : r('build.usage.takes');
+            }
             case 'react': {
                 //  /react THING when thrown colour random; when used glow
                 //  toggle; when landed say Boing!; /react THING none (10e)
