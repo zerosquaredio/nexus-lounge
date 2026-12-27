@@ -214,7 +214,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   street has 251,610 triangles, too many for a hand-made Low file (30,000):
   either paint the light into the street's own pictures, or allow such a file
   more for a street.
-  Metal no longer draws black there (built 2026-12-27, not live yet): Low
+  Metal no longer draws black there (live 2026-12-27): Low
   has nothing for it to reflect, so it's drawn as painted, its dark parts
   lightened (`plainMetal` in `web/model_load.js`).
 - **Neon signs in the hub's lighter copies**: the Lucky Cat's letters come out
