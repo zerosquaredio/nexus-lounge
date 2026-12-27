@@ -14,6 +14,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
 import { budgetForLevel, type CheckedModel, checkGlb, type ModelFigures } from './gltf.ts';
@@ -617,7 +618,7 @@ export class HubLooks {
 
     //  A library variant's file put right (its maker's fix, hubctl library
     //  import of a changed file): checked as the variant's kind and level,
-    //  its number, words, credit and icon kept, so what uses it follows; its
+    //  its number, words, credit (setVariantCredit) and icon kept, so what uses it follows; its
     //  lighter version, made of the file before, goes
     replaceVariant(name: string, n: number, body: Buffer): LibraryVariant {
         this.load(true);
@@ -633,6 +634,22 @@ export class HubLooks {
             this.save();
         }
         return v;
+    }
+
+    //  A library variant's credit put right. Returns whether it changed
+    setVariantCredit(name: string, n: number, credit: LibraryCredit): boolean {
+        this.load(true);
+        const v = this.state.library[name.trim().toLowerCase()]?.variants.find(x => x.n === n);
+        if (!v) {
+            throw new HubError('usage', `The library has no "${name}" ${n}.`);
+        }
+        const next = variantCredit(credit);
+        if (isDeepStrictEqual(next, v.credit)) {
+            return false;
+        }
+        v.credit = next;
+        this.save();
+        return true;
     }
 
     //  How tall a library model is drawn (H46), in centimetres; null for as
@@ -695,12 +712,7 @@ export class HubLooks {
         if (!words || words.length > 120 || /[\p{Cc}\p{Cf}]/u.test(words)) {
             throw new HubError('usage', 'A variant needs its words (--words), 1 to 120 characters: "smooth white plaster".');
         }
-        if (!given.credit.text.trim() || !given.credit.licence.trim()) {
-            throw new HubError('usage', 'A variant needs its credit (--credit) and its licence (--licence), even where the licence asks for none.');
-        }
-        if (given.credit.text.trim().length > MaxCreditText) {
-            throw new HubError('usage', `A credit is at most ${MaxCreditText} characters: it isn't cut short, as the licence asks for each maker's name.`);
-        }
+        const credit = variantCredit(given.credit);
         if (given.colour && !/^#[0-9a-f]{6}$/.test(given.colour)) {
             throw new HubError('usage', 'A colour is #rrggbb.');
         }
@@ -753,12 +765,7 @@ export class HubLooks {
             ...('model' === kind && given.heightCm ? { heightCm: Math.round(given.heightCm) } : {}),
             level,
             made: 'checked' === given.made ? 'checked' : 'hand',
-            credit: {
-                text: given.credit.text.trim(),
-                licence: given.credit.licence.trim().slice(0, 40),
-                ...(given.credit.url ? { url: given.credit.url } : {}),
-                ...(given.credit.licenceUrl ? { licenceUrl: given.credit.licenceUrl } : {}),
-            },
+            credit,
             status: given.reviewed ? 'reviewed' : 'proposed',
             ...(given.right ? { right: given.right } : {}),
             by: given.by,
@@ -1055,7 +1062,23 @@ export interface WorldLooksDeps {
 
 type Checked = { sha256: string; mediaType: string; path: string } | { failed: string };
 
-//  a credit as given (hubctl), checked as a library variant's is
+//  a library variant's credit as given, checked
+function variantCredit(c: LibraryCredit): LibraryCredit {
+    if (!c.text?.trim() || !c.licence?.trim()) {
+        throw new HubError('usage', 'A variant needs its credit (--credit) and its licence (--licence), even where the licence asks for none.');
+    }
+    if (c.text.trim().length > MaxCreditText) {
+        throw new HubError('usage', `A credit is at most ${MaxCreditText} characters: it isn't cut short, as the licence asks for each maker's name.`);
+    }
+    return {
+        text: c.text.trim(),
+        licence: c.licence.trim().slice(0, 40),
+        ...(c.url ? { url: c.url } : {}),
+        ...(c.licenceUrl ? { licenceUrl: c.licenceUrl } : {}),
+    };
+}
+
+//  the credit of a look offered, as given (hubctl), checked
 function creditOf(c: LibraryCredit): LibraryCredit {
     if (!c.text?.trim() || !c.licence?.trim()) {
         throw new HubError('usage', 'A look offered needs its credit (--credit) and its licence (--licence), even where the licence asks for none.');

@@ -224,9 +224,10 @@ before they're offered; places and things keep the name and number
   library import FILE    many at once, from a list (FILE's "names", each
                          with its variants' files beside FILE); those there
                          already kept, their file put right where it
-                         changed (the hub's own, never a builder's) and
-                         their picture for the map and lighter version set
-                         where they're given
+                         changed (the hub's own, never a builder's), and
+                         their credit, and their picture for the map and
+                         lighter version where they're given, set as the
+                         list says
   library icon NAME N [FILE]
                          a variant's picture for the 2D map; without FILE,
                          taken away
@@ -1319,7 +1320,7 @@ export async function run(argv: string[]): Promise<void> {
                         const l = done.library;
                         const f = done.figures;
                         console.log(`Gallery "${name}" kept: ${done.kept.items.filter(i => 'model' === i.kind).length} models.`);
-                        console.log(`Library: ${l.added} variants added${l.kept ? `, ${l.kept} there already` : ''}${l.updated ? `, ${l.updated} with their file put right` : ''}${l.icons ? `, ${l.icons} icons set` : ''}${l.heights ? `, ${l.heights} heights changed` : ''}.`);
+                        console.log(`Library: ${l.added} variants added${l.kept ? `, ${l.kept} there already` : ''}${l.updated ? `, ${l.updated} with their file put right` : ''}${l.icons ? `, ${l.icons} icons set` : ''}${l.heights ? `, ${l.heights} heights changed` : ''}${l.credits ? `, ${l.credits} credits put right` : ''}.`);
                         console.log(`Looks: ${f.offered} offered${f.icons ? `, ${f.icons} icons set` : ''}${f.credits ? `, ${f.credits} credits set` : ''}.`);
                     }
                     if (g.notes.length) {
@@ -1387,14 +1388,14 @@ export async function run(argv: string[]): Promise<void> {
                     } catch (e) {
                         throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
                     }
-                    const { added, kept, updated, icons, heights, lows } = importLibrary(
+                    const { added, kept, updated, icons, heights, lows, credits } = importLibrary(
                         looks,
                         (given.names ?? []).map(n => ({
                             ...n,
                             variants: (n.variants ?? []).map(v => ({ ...v, file: join(dirname(path), v.file), ...(v.icon ? { icon: join(dirname(path), v.icon) } : {}), ...(v.low ? { low: join(dirname(path), v.low) } : {}) })),
                         }))
                     );
-                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}${heights ? `, ${heights} heights changed` : ''}${lows ? `, ${lows} lighter versions set` : ''}.`);
+                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}${heights ? `, ${heights} heights changed` : ''}${lows ? `, ${lows} lighter versions set` : ''}${credits ? `, ${credits} credits put right` : ''}.`);
                     return;
                 }
                 //  how tall a model is drawn (H46): library height NAME N M|none

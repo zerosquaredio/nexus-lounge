@@ -241,8 +241,8 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
 - **The Long Street's Low copy** was refused, at 65 parts for 64, so Low was
   sent Medium's 9 MB: materials alike but for their names are now one, 62
   parts with the sign (live 2026-12-26).
-- **`hubctl library import` putting a file right** leaves its old credit:
-  the new list's credit should go with the new file.
+- **`hubctl library import` putting a file right** sets its credit too, as the
+  list says now (built 2026-12-27, not live yet).
 - **A place whose Low copy is refused** (over 64 parts) is sent larger files
   with only a line in the log: tell an admin on the Library page.
 

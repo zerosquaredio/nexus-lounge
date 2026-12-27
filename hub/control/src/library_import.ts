@@ -3,8 +3,8 @@
 //  figures.json) and `gallery import` (a gallery tree, gallery.ts) all come
 //  here, so each adds the same way. Every file is checked as the library
 //  checks any (HubLooks); what's there already is kept, its file put right
-//  where it changed (the hub's own, never a builder's), and its height and
-//  picture for the map set as the list says now.
+//  where it changed (the hub's own, never a builder's), and its credit,
+//  height and picture for the map set as the list says now.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -58,6 +58,7 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
     let icons = 0;
     let heights = 0;
     let lows = 0;
+    let credits = 0;
     const setLow = (name: string, n: number, file: string): void => {
         const before = looks.variant(name, n)?.variant.low?.sha256;
         if (looks.setLow(name, n, readFileSync(file))!.sha256 !== before) {
@@ -75,6 +76,11 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
                 kept++;
                 if ('hubctl' === same.by && same.sha256 !== looks.replaceVariant(n.name, same.n, body).sha256) {
                     updated++;
+                }
+                //  and its credit: a file changed may need another (CC BY asks
+                //  that changes are said)
+                if ('hubctl' === same.by && v.credit && looks.setVariantCredit(n.name, same.n, v.credit)) {
+                    credits++;
                 }
                 //  and its height (H46), as the list says now
                 if ('hubctl' === same.by && 'model' === same.kind && looks.setHeight(n.name, same.n, cm)) {
@@ -121,7 +127,7 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
             looks.reviewVariant(n.name, n.default, 'default');
         }
     }
-    return { added, kept, updated, icons, heights, lows, placed };
+    return { added, kept, updated, icons, heights, lows, credits, placed };
 }
 
 //  Looks offered to people: each offered that isn't yet (by its file, as

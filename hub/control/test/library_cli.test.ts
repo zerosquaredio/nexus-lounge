@@ -204,6 +204,18 @@ describe('hubctl library', () => {
         //  again: nothing to do
         await cli('library', 'import', join(dir, 'library.json'));
         assert.match(out.at(-1)!, /^0 variants added, 1 there already\.$/);
+        //  its credit put right alone, its file as it was; one with no licence refused
+        const text = readFileSync(join(dir, 'library.json'), 'utf8');
+        const long = `Kenney (changed: ${'a scene of its own, '.repeat(30)}all named)`;
+        writeFileSync(join(dir, 'library.json'), text.replace('"Kenney"', `"${long}"`));
+        await cli('library', 'import', join(dir, 'library.json'));
+        assert.match(out.at(-1)!, /^0 variants added, 1 there already, 1 credits put right\.$/);
+        assert.deepEqual(looks().variant('tree', 1)!.variant.credit, { ...credit, text: long });
+        assert.equal(looks().variant('tree', 1)!.variant.sha256, after.sha256);
+        writeFileSync(join(dir, 'library.json'), text.replace('CC0-1.0', ' '));
+        await assert.rejects(cli('library', 'import', join(dir, 'library.json')), /needs its credit .* and its licence/);
+        writeFileSync(join(dir, 'library.json'), text);
+        await cli('library', 'import', join(dir, 'library.json'));
         //  one at a time, and taken away
         await cli('library', 'icon', 'tree', '1');
         assert.equal(looks().variant('tree', 1)!.variant.icon, undefined);
