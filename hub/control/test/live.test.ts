@@ -840,6 +840,11 @@ describe('the live model on the site', () => {
         assert.equal(script.status, 200);
         assert.match(String(script.headers['content-type']), /javascript/);
         assert.match(script.body, /\.at'/);
+        //  what a page open across an update asks: the version it was given,
+        //  while it's still the one there is
+        const { version } = JSON.parse((await get('/space/page-version')).body);
+        assert.match(version, /^[0-9a-f]{16}$/);
+        assert.ok(script.body.includes(`"pageVersion":"${version}"`));
         const outsider = await get('/space', 'carol-session');
         assert.doesNotMatch(outsider.body, /map\.js/);
         assert.doesNotMatch(String(outsider.headers['content-security-policy']), /connect-src/);

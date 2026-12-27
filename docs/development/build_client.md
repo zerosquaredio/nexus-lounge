@@ -269,6 +269,12 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   round the blades. Thin cut-out cards are left out of the corner shadows
   (`isThin` in `web/space_fx.js`; a model marks one-sided ones with `thin` in
   its material's extras). *Live.*
+- **"The world has been updated"** (the owner's, 2026-12-27): models change as
+  one watches, but a page's scripts only when it's read again. On connecting
+  again (the hub restarts for an update) the page asks `/space/page-version`,
+  and offers Refresh or Later if it's another (`web/pages/map_update.js`); a
+  restart with nothing new says nothing. The chat's own page doesn't ask yet.
+  *On the test hub, not live.*
 - **F12 keeps a picture** in the client (the owner's, 2026-12-27): a PNG in
   `Pictures\Cyberclient`; Shift+F12 the developer tools. *Built.*
 - **Other rooms made so**: the rooms of the default world.

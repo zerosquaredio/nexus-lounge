@@ -63,6 +63,8 @@ window.addEventListener('focus', function () {
     for (var i = 0; i < list.length; i++) { if (list[i] && list[i].connected) { padStart(); return; } }
 });
 
+//  whether it has connected before, so that this is again
+var connected = false;
 function connect() {
     retryTimer = null;
     if (stopped) { return; }
@@ -73,7 +75,11 @@ function connect() {
         var message;
         try { message = JSON.parse(e.data); } catch (err) { return; }
         if (!message || 1 !== message.version) { return; }
-        if (!started) { setStatus('Live'); }
+        if (!started) {
+            setStatus('Live');
+            if (connected) { askVersion(); }
+            connected = true;
+        }
         started = true;
         retries = 0;
         apply(message);

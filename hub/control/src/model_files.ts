@@ -229,6 +229,18 @@ export function viewerFile(path: string): ViewerFile | null {
     return file;
 }
 
+//  Every script above, as one name for just these: another when any of them
+//  changes (the map's page asks whether it's still the one it was given)
+export function scriptsVersion(): string {
+    const hash = createHash('sha256');
+    for (const [path, on] of Files) {
+        if (/\.m?js$/.test(path)) {
+            hash.update(path).update('\0').update(readFileSync(on));
+        }
+    }
+    return hash.digest('hex');
+}
+
 //  What a page drawing models allows besides its scripts from the hub's
 //  address: KTX2 textures (the hub's own lighter copies, decision 10) are
 //  turned into the graphics card's formats by Basis Universal's

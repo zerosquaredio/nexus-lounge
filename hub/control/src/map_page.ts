@@ -13,8 +13,11 @@
 //  the browser appears there (H14's first source). Names only ever reach
 //  the page as text.
 
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Colours, GrabAhead, KindSizes, MaxAnchors } from './building_ops.ts';
 import { SimplifiedNote } from './levels.ts';
+import { scriptsVersion } from './model_files.ts';
 import { Protocols } from './protocols.ts';
 import { pageScript } from './page_script.ts';
 import { RoomSoundCss } from './room_sound.ts';
@@ -63,6 +66,8 @@ ${RoomSoundCss}
 .drop-body details > summary { cursor: pointer; color: var(--accent); }
 .drop-body .hint { font-size: var(--t-sm); }
 .place-sound { margin: 0 0 var(--s2); }
+.page-new { position: absolute; z-index: 20; top: 2.6rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1rem); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2); margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); }
+.page-new[hidden] { display: none; }
 .world-main { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: var(--s3); align-items: start; position: relative; }
 .world.no-text .world-main { grid-template-columns: minmax(0, 1fr); }
 .world.no-text .world-side { display: none; }
@@ -478,6 +483,7 @@ ${opts.menu ?? ''}</div></details>
 <p id="place-sound" class="place-sound warn" role="status" hidden></p>
 <div class="world-main">
 <div class="world-view">
+<div id="page-new" class="page-new" role="status" hidden></div>
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p>
 <div class="build-groups">
@@ -545,9 +551,10 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
-export const MapScript = pageScript(['room_sound.js', ...MapFiles], {
+const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
+    pageVersion,
     spaceVersion: Protocols.space.version,
     simplifiedNote: SimplifiedNote,
     kindSizes: KindSizes,
@@ -555,3 +562,14 @@ export const MapScript = pageScript(['room_sound.js', ...MapFiles], {
     colours: Colours,
     grabAhead: GrabAhead,
 });
+//  What the hub has of the map's page: its scripts, those the views run, and
+//  this file (its frame and styles). A page open across an update asks for it
+//  on connecting again, and says so if it's another (map_update.js)
+export const PageVersionPath = '/space/page-version';
+export const PageVersion = createHash('sha256')
+    .update(scriptsVersion())
+    .update(mapScript(''))
+    .update(readFileSync(new URL(import.meta.url)))
+    .digest('hex')
+    .slice(0, 16);
+export const MapScript = mapScript(PageVersion);

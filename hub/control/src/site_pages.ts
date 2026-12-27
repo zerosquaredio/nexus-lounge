@@ -15,7 +15,7 @@ import { NodeUploadScript, NodeUploadScriptPath } from './node_upload.ts';
 import { listenBody, ListenPath, ListenScript, ListenScriptPath, NearPath } from './listen_page.ts';
 import { LookPath } from './look_page.ts';
 import { PreviewFilePath, PreviewPath } from './look_preview.ts';
-import { MapScript, MapScriptPath } from './map_page.ts';
+import { MapScript, MapScriptPath, PageVersion, PageVersionPath } from './map_page.ts';
 import { modelPagePolicy } from './model_files.ts';
 import { folderHeadings, modelChoices, ModelsChooser, ModelsPath } from './models_page.ts';
 import { WhoScript, WhoScriptPath } from './moderation_page.ts';
@@ -288,6 +288,9 @@ export function makePageRoutes(site: SiteContext) {
         }
         if (site.live && MapScriptPath === path) {
             return sendScript(req, res, MapScript);
+        }
+        if (site.live && PageVersionPath === path) {
+            return json(res, 200, { version: PageVersion });
         }
 
         if (site.live && chat && SpaceScriptPath === path) {
