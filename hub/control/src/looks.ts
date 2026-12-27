@@ -18,7 +18,7 @@ import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
 import { budgetForLevel, type CheckedModel, checkGlb, type ModelFigures } from './gltf.ts';
 import { modelSize } from './model_bounds.ts';
-import { classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
+import { LevelNames, classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
@@ -297,6 +297,9 @@ export interface LibraryVariant {
     made?: Made;
     //  its picture for the 2D map (build_asset_levels step 5)
     icon?: LookIcon;
+    //  its lighter version made by hand (`3d-low`), drawn at Low instead of
+    //  the hub's own copy
+    low?: LookIcon;
     credit: LibraryCredit;
     //  reviewed: offered to everyone; proposed: its proposer's alone, until
     //  a curator reviews it; withdrawn: kept for what uses it, not offered
@@ -430,7 +433,7 @@ export class HubLooks {
     private prune(): void {
         const named = new Set([
             ...[...Object.values(this.state.slots), ...this.state.offered].flatMap(f => [f.sha256, ...(f.icon ? [f.icon.sha256] : [])]),
-            ...Object.values(this.state.library).flatMap(l => l.variants.flatMap(v => [v.sha256, ...(v.icon ? [v.icon.sha256] : [])])),
+            ...Object.values(this.state.library).flatMap(l => l.variants.flatMap(v => [v.sha256, ...(v.icon ? [v.icon.sha256] : []), ...(v.low ? [v.low.sha256] : [])])),
         ]);
         let files: string[] = [];
         try {
@@ -539,8 +542,9 @@ export class HubLooks {
     //  A file of the hub's looks, to serve; null if it isn't one
     file(sha256: string): { path: string; type: string } | null {
         this.load();
-        const all = [...Object.values(this.state.slots), ...this.state.offered, ...Object.values(this.state.library).flatMap(l => l.variants)];
-        const f = all.find(x => x.sha256 === sha256) ?? all.map(x => x.icon).find(i => i?.sha256 === sha256);
+        const variants = Object.values(this.state.library).flatMap(l => l.variants);
+        const all = [...Object.values(this.state.slots), ...this.state.offered, ...variants];
+        const f = all.find(x => x.sha256 === sha256) ?? [...all.map(x => x.icon), ...variants.map(v => v.low)].find(x => x?.sha256 === sha256);
         return f ? { path: this.path(sha256), type: f.mediaType } : null;
     }
 
@@ -588,9 +592,33 @@ export class HubLooks {
         return icon;
     }
 
+    //  A library model's lighter version made by hand, checked as `3d-low`;
+    //  null takes it away (the hub's own copy again)
+    setLow(name: string, n: number, body: Buffer | null): LookIcon | null {
+        this.load(true);
+        const v = this.state.library[name.trim().toLowerCase()]?.variants.find(x => x.n === n);
+        if (!v) {
+            throw new HubError('usage', `The library has no "${name}" ${n}.`);
+        }
+        if (!body) {
+            delete v.low;
+            this.save();
+            return null;
+        }
+        if ('model' !== v.kind || '3d-low' === v.level) {
+            throw new HubError('usage', `"${name}" ${n} isn't a model made for ${LevelNames['3d']}: only those have a lighter version.`);
+        }
+        const checked = passable(checkLook('model', body, limitFor(this.maxBytes(), 'model', '3d-low'), '3d-low'));
+        this.keep(checked);
+        v.low = { sha256: checked.sha256, mediaType: checked.mediaType };
+        this.save();
+        return v.low;
+    }
+
     //  A library variant's file put right (its maker's fix, hubctl library
     //  import of a changed file): checked as the variant's kind and level,
-    //  its number, words, credit and icon kept, so what uses it follows
+    //  its number, words, credit and icon kept, so what uses it follows; its
+    //  lighter version, made of the file before, goes
     replaceVariant(name: string, n: number, body: Buffer): LibraryVariant {
         this.load(true);
         const v = this.state.library[name]?.variants.find(x => x.n === n);
@@ -601,6 +629,7 @@ export class HubLooks {
         if (checked.sha256 !== v.sha256) {
             this.keep(checked);
             Object.assign(v, { sha256: checked.sha256, size: checked.body.length, mediaType: checked.mediaType });
+            delete v.low;
             this.save();
         }
         return v;
@@ -1098,7 +1127,8 @@ export class WorldLooks {
             {
                 url: assetUrl(v.sha256),
                 sha256: v.sha256,
-                ...(v.icon ? { icon: { url: assetUrl(v.icon.sha256), sha256: v.icon.sha256 } } : {}),
+                ...iconRef(v),
+                ...(v.low && !this.deps.blocked?.(v.low.sha256) ? { low: { url: assetUrl(v.low.sha256), sha256: v.low.sha256 } } : {}),
                 credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) },
                 ...(v.metres ? { metres: v.metres } : {}),
                 ...(v.heightCm ? { heightCm: v.heightCm } : {}),

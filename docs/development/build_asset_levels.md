@@ -489,6 +489,13 @@ after them.
   maker made none, for boards', the hub's, the library's and offered
   looks alike, so the room's total can lighten any heavy look.
 
+**The hub's own library, hand-made light versions** (2026-12-27): a
+library variant may carry one too (`low` beside its file; `hubctl library
+low`, or `"low"` in an import list), checked at `3d-low`'s ceilings. The
+first is the apartment's aquarium, whose thin plants fell to scraps when
+cut (271,961 to 8,559 triangles): its light one stands three cut-out
+pictures of the plants behind one another, 4,797 triangles.
+
 ## 10. As built: the hub filling, its own `3d-low` copies (step 6, 2026-12-12)
 
 - **What's made** (decision 10): for a model given out as a look with no

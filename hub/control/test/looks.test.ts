@@ -548,6 +548,31 @@ test('the decks people may carry, hovering ones first, and the one someone chose
     }
 });
 
+test("a library model's lighter version made by hand is what Low gets, until its file changes", () => {
+    const s = layers();
+    try {
+        const v = s.looks.addVariant('tank', figure(), { words: 'a long tank', about: 'a tank', suits: ['decoration'], credit: { text: 'Ana', licence: 'CC0-1.0' }, by: 'hubctl', reviewed: true });
+        assert.equal(s.world.libraryLook('tank', v.n)!.low, undefined);
+        const low = s.looks.setLow('tank', v.n, door())!;
+        const look = s.world.libraryLook('tank', v.n)!;
+        assert.equal(look.sha256, v.sha256);
+        assert.deepEqual(look.low, { url: `/assets/${low.sha256}`, sha256: low.sha256 }, "its maker's, not the hub's copy");
+        assert.equal(s.looks.file(low.sha256)!.type, 'model/gltf-binary');
+        //  the same file again leaves it; another, and it's of a model gone
+        s.looks.replaceVariant('tank', v.n, figure());
+        assert.ok(s.world.libraryLook('tank', v.n)!.low);
+        s.looks.replaceVariant('tank', v.n, door());
+        assert.equal(s.world.libraryLook('tank', v.n)!.low, undefined);
+        s.looks.setLow('tank', v.n, figure());
+        s.looks.setLow('tank', v.n, null);
+        assert.equal(s.looks.file(v.sha256), null, 'its file let go');
+        assert.throws(() => s.looks.setLow('tank', 9, door()), /has no "tank" 9/);
+        assert.throws(() => s.looks.setLow('tank', v.n, Buffer.from('nope')));
+    } finally {
+        s.done();
+    }
+});
+
 test("the hub's own looks carry their pictures for the map: its slots', the library's and those offered (looks step f)", () => {
     const s = layers();
     try {

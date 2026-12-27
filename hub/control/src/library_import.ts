@@ -24,6 +24,8 @@ export interface ImportVariant {
     level?: string;
     made?: string;
     icon?: string;
+    //  a model's lighter version made by hand, for Low
+    low?: string;
     credit: LibraryCredit;
 }
 
@@ -55,6 +57,13 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
     let updated = 0;
     let icons = 0;
     let heights = 0;
+    let lows = 0;
+    const setLow = (name: string, n: number, file: string): void => {
+        const before = looks.variant(name, n)?.variant.low?.sha256;
+        if (looks.setLow(name, n, readFileSync(file))!.sha256 !== before) {
+            lows++;
+        }
+    };
     const placed: { name: string; n: number }[] = [];
     for (const n of names) {
         for (const v of n.variants) {
@@ -78,6 +87,9 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
                         icons++;
                     }
                 }
+                if (v.low && 'hubctl' === same.by) {
+                    setLow(n.name, same.n, v.low);
+                }
                 placed.push({ name: n.name, n: same.n });
                 continue;
             }
@@ -99,6 +111,9 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
                 looks.setIcon({ name: n.name, n: made.n }, readFileSync(v.icon));
                 icons++;
             }
+            if (v.low) {
+                setLow(n.name, made.n, v.low);
+            }
             added++;
             placed.push({ name: n.name, n: made.n });
         }
@@ -106,7 +121,7 @@ export function importLibrary(looks: HubLooks, names: ImportName[]) {
             looks.reviewVariant(n.name, n.default, 'default');
         }
     }
-    return { added, kept, updated, icons, heights, placed };
+    return { added, kept, updated, icons, heights, lows, placed };
 }
 
 //  Looks offered to people: each offered that isn't yet (by its file, as

@@ -225,10 +225,15 @@ before they're offered; places and things keep the name and number
                          with its variants' files beside FILE); those there
                          already kept, their file put right where it
                          changed (the hub's own, never a builder's) and
-                         their picture for the map set where it's given
+                         their picture for the map and lighter version set
+                         where they're given
   library icon NAME N [FILE]
                          a variant's picture for the 2D map; without FILE,
                          taken away
+  library low NAME N [FILE]
+                         a model's lighter version made by hand, drawn at
+                         Low (in a list, "low" beside "file"); without FILE,
+                         the hub's own copy again
   library review|default|withdraw|restore NAME N
                          a variant offered, made the default, withdrawn
                          (kept for what uses it), or offered again
@@ -1376,20 +1381,20 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
-                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; height?: number; level?: string; made?: string; icon?: string; credit: LibraryCredit }[] }[] };
+                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; height?: number; level?: string; made?: string; icon?: string; low?: string; credit: LibraryCredit }[] }[] };
                     try {
                         given = JSON.parse(readFileSync(path, 'utf8'));
                     } catch (e) {
                         throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
                     }
-                    const { added, kept, updated, icons, heights } = importLibrary(
+                    const { added, kept, updated, icons, heights, lows } = importLibrary(
                         looks,
                         (given.names ?? []).map(n => ({
                             ...n,
-                            variants: (n.variants ?? []).map(v => ({ ...v, file: join(dirname(path), v.file), ...(v.icon ? { icon: join(dirname(path), v.icon) } : {}) })),
+                            variants: (n.variants ?? []).map(v => ({ ...v, file: join(dirname(path), v.file), ...(v.icon ? { icon: join(dirname(path), v.icon) } : {}), ...(v.low ? { low: join(dirname(path), v.low) } : {}) })),
                         }))
                     );
-                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}${heights ? `, ${heights} heights changed` : ''}.`);
+                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}${heights ? `, ${heights} heights changed` : ''}${lows ? `, ${lows} lighter versions set` : ''}.`);
                     return;
                 }
                 //  how tall a model is drawn (H46): library height NAME N M|none
@@ -1400,6 +1405,15 @@ export async function run(argv: string[]): Promise<void> {
                     const cm = 'none' === given ? null : metresToCm(given);
                     const changed = looks.setHeight(name, n, cm);
                     console.log(`"${name}" ${n} is drawn ${null === cm ? 'as its file is' : `${cm / 100} m tall`}${changed ? '' : ' already'}.`);
+                    return;
+                }
+                //  a model's lighter version made by hand: library low NAME N
+                //  FILE (without FILE, taken away)
+                if ('low' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const n = Number(need(positional, 3, 'N'));
+                    const low = looks.setLow(name, n, positional[4] ? readFileSync(positional[4]) : null);
+                    console.log(low ? `"${name}" ${n}'s lighter version is ${low.sha256.slice(0, 12)}.` : `"${name}" ${n} has no lighter version of its own now: the hub makes its copy.`);
                     return;
                 }
                 //  a variant's picture for the 2D map: library icon NAME N FILE
