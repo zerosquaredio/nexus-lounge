@@ -2,7 +2,7 @@
 
 For anyone using a hub's common space: on the hub's own pages (**Who's
 around** and **Chat**), or from a board, through its **hub's space** door.
-Last updated 2026-12-25.
+Last updated 2026-12-27.
 
 ## Who sees you
 
@@ -96,6 +96,12 @@ The **Menu** holds the rest:
   map beside the 3D view follows them.
 - **Room sound**, for those who may set it, and **How to move**.
 - **The chat in its own window**; closing that window brings it back.
+
+### When the world has been updated
+
+A page you've kept open through an update shows **The world has been
+updated.** near the top of the view. **Refresh** reads the page again, with
+what's new; **Later** puts the notice away until the next update.
 
 ## Labels
 
