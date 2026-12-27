@@ -233,7 +233,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   Rust, on that game's own mesh, which isn't its maker's to license. Offered:
   such a pair of our own, that open; or a neon door from tmk777's "Galactic
   9-Pack" (CC BY).
-  *Built 2026-12-27, on the test hub, not live:* our own frame, `arcade
+  *Built and live 2026-12-27:* our own frame, `arcade
   doors` (art-drafts `arcade/tools/doors.sh`; 2,100 triangles, one
   picture): two leaves, each an arcade machine's front, sliding into
   painted housings under a lit sign, all in front of the wall, so it does
@@ -241,7 +241,9 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   place (`through to the arcade`, `through to the long street`), which
   costs a phone next to nothing. The housings are solid in both places. A
   gate's fill now stands 26 mm off its wall, not 20: the street's own wall
-  was at 20, and the two flickered.
+  was at 20, and the two flickered. A copy with a 4096 picture
+  (`arcade-doors-2x.glb`) looked no different at High, even a metre away;
+  kept for Ultra, not in the library.
 - **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
   Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128
