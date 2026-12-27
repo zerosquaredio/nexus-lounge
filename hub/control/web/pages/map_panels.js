@@ -461,11 +461,14 @@ function fileList(files, say, copy, inFolder) {
         }
         if (f.description) { li.appendChild(html('div', f.description)); }
         if (f.credit) { li.appendChild(html('div', f.credit, 'dim')); }
-        if (f.source || f.licenceUrl) {
+        //  (each work by its name, where it's made from several)
+        var links = (f.sources || (f.source ? [{ title: 'Its source', url: f.source }] : [])).concat(f.licenceUrl ? [{ title: 'Its licence', url: f.licenceUrl }] : []);
+        if (links.length) {
             var from = html('div', undefined, 'dim');
-            if (f.source) { from.appendChild(linkOut(f.source, 'Its source')); }
-            if (f.source && f.licenceUrl) { from.appendChild(document.createTextNode(' \u00b7 ')); }
-            if (f.licenceUrl) { from.appendChild(linkOut(f.licenceUrl, 'Its licence')); }
+            links.forEach(function (w, i) {
+                if (i) { from.appendChild(document.createTextNode(' \u00b7 ')); }
+                from.appendChild(linkOut(w.url, w.title));
+            });
             li.appendChild(from);
         }
         if (f.changes) { li.appendChild(html('div', 'This copy: ' + f.changes, 'dim')); }

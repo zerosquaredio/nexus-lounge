@@ -304,7 +304,7 @@ ${field('title', 'Title', 120)}
 ${field('by', 'Made by', 120)}
 ${field('licence', 'Licence', 40)}${a.licenceUrl ? `
 <p class="hint">It links to ${esc(a.licenceUrl)}. For another Creative Commons licence, write its version too, such as CC BY 4.0, and it’s linked by itself.</p>` : ''}
-${adds.credits ? field('source', 'Where it’s from (a web address)', 500) : ''}
+${adds.credits ? field('source', 'Where it’s from (a web address)', 500) : ''}${adds.credits && a.sources ? `\n<p class="hint">It’s made from ${a.sources.length} works, each linked where it’s shown: ${creditLinks({ sources: a.sources })}. Another address here takes the place of them all.</p>` : ''}
 ${adds.describes ? `<p><label for="file-description">What it is</label><br><textarea id="file-description" name="description" rows="3" maxlength="${MaxDescription}">${esc(a.description ?? '')}</textarea><input type="hidden" name="was-description" value="${esc(a.description ?? '')}"></p>` : ''}
 ${adds.credits ? `<p><label for="file-changes">What was changed in it</label><br><textarea id="file-changes" name="changes" rows="3" maxlength="${MaxChanges}">${esc(a.changes ?? '')}</textarea><input type="hidden" name="was-changes" value="${esc(a.changes ?? '')}"></p>` : ''}
 <p><label for="file-tags">Tags, with commas between</label><br><textarea id="file-tags" name="tags" rows="3" maxlength="2000">${tags}</textarea><input type="hidden" name="was-tags" value="${tags}"></p>

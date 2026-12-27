@@ -22,6 +22,9 @@ export interface About {
     //  where the work is to be found, where its licence is to be read, and
     //  what was changed in it (1.13)
     source?: string;
+    //  each work it's made from, where there are several (1.14; credits.ts,
+    //  worksIn): told as sources
+    works?: string;
     licenceUrl?: string;
     changes?: string;
     triangles?: number;
@@ -59,11 +62,11 @@ const named = (v: unknown): string => text(v).replace(/\s*\(https?:[^)]*\)?$/, '
 const given = (o: Record<string, string | number | undefined>): Facts => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Facts;
 
 //  |over|'s words where it has any, else |base|'s: a licence with its own
-//  link, never another's
+//  link, never another's, and works with their own source
 function laid<T extends Facts>(base: T, over: Facts): T {
-    const { licenceUrl, ...rest } = base;
+    const { licenceUrl, works, ...rest } = base;
     const keeps = !over.licence || (over.licence === base.licence && !over.licenceUrl);
-    return { ...rest, ...(keeps && licenceUrl ? { licenceUrl } : {}), ...over } as T;
+    return { ...rest, ...(keeps && licenceUrl ? { licenceUrl } : {}), ...(!over.source && works ? { works } : {}), ...over } as T;
 }
 
 //  What a model says of itself
@@ -290,7 +293,7 @@ export class Abouts {
             kept.set(f.sha256, facts);
             //  its owner's own record of it before what the file says
             const c = credits.get(f.path);
-            const whole = c ? laid(facts, given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40), licenceUrl: c.licenceUrl, source: webLink(c.url), description: text(c.description, MostDescribed), changes: text(c.changes, MostChanged) })) : facts;
+            const whole = c ? laid(facts, given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40), licenceUrl: c.licenceUrl, source: webLink(c.url), works: c.works, description: text(c.description, MostDescribed), changes: text(c.changes, MostChanged) })) : facts;
             next.set(f.path, { sha256: f.sha256, about: { ...whole, tags: tagsFor(f.path, whole) } });
         }
         const changed = read > 0 || kept.size !== this.facts.size;

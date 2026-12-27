@@ -394,6 +394,16 @@
           "maxLength": 500,
           "description": "Where the work is to be found, an https address (1.13)."
         },
+        "sources": {
+          "type": "array",
+          "minLength": 2,
+          "maxLength": 10,
+          "items": {
+            "type": "ref",
+            "ref": "#work"
+          },
+          "description": "Each work it is made from, where there are several (1.14), source's the first of them."
+        },
         "licenceUrl": {
           "type": "string",
           "format": "uri",
@@ -428,6 +438,27 @@
         "own": {
           "type": "boolean",
           "description": "Whether its owner has said something of it themselves (1.9: describeFile)."
+        }
+      }
+    },
+    "work": {
+      "type": "object",
+      "description": "A work a file is made from (1.14).",
+      "required": [
+        "title",
+        "url"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxGraphemes": 120,
+          "maxLength": 1200
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 500,
+          "description": "Where it is to be found, an https address."
         }
       }
     },

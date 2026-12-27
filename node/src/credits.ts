@@ -66,6 +66,23 @@ const link = (cell: string): { text: string; url: string } => {
     return m ? { text: plain(m[1]!), url: m[2]! } : { text: plain(cell), url: '' };
 };
 
+//  The works a file is made from, each by name with its link, where there's
+//  more than one: written so they're kept as words with the rest, and read
+//  back (worksIn)
+export interface Work {
+    title: string;
+    url: string;
+}
+const MaxWorks = 10;
+export function worksIn(written: string): Work[] {
+    const out = [...written.matchAll(/\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)/g)].map(m => ({ title: plain(m[1]!).trim().slice(0, 120), url: webLink(m[2]) })).filter(w => w.title && w.url);
+    return out.length > 1 ? out.slice(0, MaxWorks) : [];
+}
+const worksWritten = (cell: string): string =>
+    worksIn(cell)
+        .map(w => `[${w.title.replace(/[\\[\]]/g, '\\$&')}](${w.url.replace(/\)/g, '%29')})`)
+        .join(' ');
+
 export interface Credited {
     //  the file's name, beside the CREDITS.md
     name: string;
@@ -78,6 +95,8 @@ export interface Credited {
     //  where its licence is to be read, and the work itself
     licenceUrl: string;
     url: string;
+    //  every work it's made from, as worksIn reads them; '' for one alone
+    works: string;
     //  what was changed in it
     changes: string;
 }
@@ -114,7 +133,7 @@ export function readCredits(written: string): Credited[] {
         const cell = (name: string): string => cells[heads!.indexOf(name)] ?? '';
         const work = link(cell('work'));
         for (const name of cell('file').replace(/`/g, '').split(/,\s*|<br>/).filter(Boolean)) {
-            out.push({ name, title: work.text || name, words: [plain(cell('clips')), plain(cell('changes'), true)].filter(Boolean).join('; '), description: plain(cell('description'), true), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), licenceUrl: licenceLink(cell('licence') || whole), url: work.url, changes: plain(cell('changes'), true) });
+            out.push({ name, title: work.text || name, words: [plain(cell('clips')), plain(cell('changes'), true)].filter(Boolean).join('; '), description: plain(cell('description'), true), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), licenceUrl: licenceLink(cell('licence') || whole), url: work.url, works: worksWritten(cell('work')), changes: plain(cell('changes'), true) });
         }
     }
     return out;

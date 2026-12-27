@@ -65,8 +65,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  (arrangeFiles' picture); 1.12: descriptions, of files (about,
         //  describeFile) and of folders (listFiles' folders, describes);
         //  1.13: where a file is from, its licence's page and what was changed
-        //  (about, describeFile; listFiles' credits)
-        version: '1.13',
+        //  (about, describeFile; listFiles' credits); 1.14: each work a
+        //  file is made from (about's sources)
+        version: '1.14',
         includes: { leaf: '1.0' },
         about: "A resource node: its owner's files, sites and accounts, listed for the hub",
         lexicons: 'nexus.cyberspace.node',

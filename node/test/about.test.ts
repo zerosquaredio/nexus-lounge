@@ -8,6 +8,7 @@ import { Abouts, factsIn, MaxTags, tagsFor } from '../src/about.ts';
 import { licenceLink, readCredits, readFolderWords, webLink } from '../src/credits.ts';
 import { Corrections } from '../src/corrections.ts';
 import { Files } from '../src/files.ts';
+import { listedFiles } from '../src/server.ts';
 
 function glb(json: object): Buffer {
     const text = JSON.stringify(json);
@@ -72,6 +73,39 @@ describe('what a file is', () => {
     });
 
     it('has none for a folder\'s own papers', () => assert.deepEqual(tagsFor('objects/doors/CREDITS.md', {}), []));
+
+    it('links every work a file is made from, and takes them along when it moves', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'about-'));
+        try {
+            const art = join(dir, 'art');
+            mkdirSync(join(art, 'a'), { recursive: true });
+            mkdirSync(join(art, 'b'));
+            writeFileSync(join(art, 'a', 'x.png'), 'a picture');
+            writeFileSync(join(art, 'a', 'CREDITS.md'), '| File | Work | Maker | Licence |\n|---|---|---|---|\n| x.png | [Lamp](https://x.test/1) and [Earth [new\\] \\| Grid](https://x.test/2), [bad](http://x.test/3) | Bo; Cy | CC BY 4.0 |\n');
+            const files = new Files([{ name: 'art', path: art }] as never);
+            await files.scan();
+            const own = new Corrections(join(dir, 'own.json'));
+            await own.load();
+            const abouts = new Abouts(join(dir, 'about.json'), () => {}, own);
+            await abouts.learn(files);
+            const both = [{ title: 'Lamp', url: 'https://x.test/1' }, { title: 'Earth [new] | Grid', url: 'https://x.test/2' }];
+            const told = () => (listedFiles({ owner: 'did:plc:x', rules: [] } as never, files, null, null, abouts).find(f => f.path.endsWith('x.png')) as { about: { source?: string; sources?: object[]; works?: string } }).about;
+            assert.deepEqual([told().source, told().sources, told().works], ['https://x.test/1', both, undefined]);
+            const hash = files.known().find(f => f.path.endsWith('x.png'))!.sha256;
+            await abouts.change('art/a/x.png', hash, { source: 'https://y.test/' });
+            assert.deepEqual([told().source, told().sources], ['https://y.test/', undefined], "its owner's one address for them all");
+            await abouts.change('art/a/x.png', hash, { source: '' });
+            assert.deepEqual(told().sources, both);
+            renameSync(join(art, 'a', 'x.png'), join(art, 'b', 'x.png'));
+            await abouts.moved('art/a/x.png', 'art/b/x.png');
+            rmSync(join(art, 'a', 'CREDITS.md'));
+            await files.scan();
+            await abouts.learn(files);
+            assert.deepEqual([told().source, told().sources], ['https://x.test/1', both]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
 
     it('reads as words, without the marks they were written with', () => {
         const [c] = readCredits('| File | Work | Maker | Licence | Description | Changes |\n|---|---|---|---|---|---|\n| `a_b.glb` | [Earth \\| Grid](https://x.test/a) | [Bo](https://x.test/bo) | CC0 | A **big** globe | its `idle` clip; [a picture](https://x.test/p) by Cy, screen_1 |\n');

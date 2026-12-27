@@ -12,8 +12,8 @@ import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { licenceLink, webLink } from './credits.ts';
 
-//  (licenceUrl isn't asked for: it goes with the licence)
-export const OwnFields = ['title', 'by', 'licence', 'description', 'source', 'licenceUrl', 'changes'] as const;
+//  (licenceUrl and works aren't asked for: they go with the licence and the source)
+export const OwnFields = ['title', 'by', 'licence', 'description', 'source', 'works', 'licenceUrl', 'changes'] as const;
 export type OwnWords = Partial<Record<(typeof OwnFields)[number], string>>;
 
 export interface Correction extends OwnWords {
@@ -32,7 +32,7 @@ export interface Change extends OwnWords {
     reset?: boolean;
 }
 
-const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40, description: 500, source: 500, licenceUrl: 500, changes: 1000 };
+const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40, description: 500, source: 500, works: 8000, licenceUrl: 500, changes: 1000 };
 export const MaxOwnTags = 20;
 export const MaxHidden = 200;
 export const MaxCorrections = 20_000;
@@ -193,6 +193,9 @@ export class Corrections {
         if (undefined !== change.licence) {
             change = { ...change, licenceUrl: licenceLink(change.licence) };
         }
+        if (undefined !== change.source) {
+            change = { ...change, works: '' };
+        }
         for (const k of OwnFields) {
             const v = change[k];
             if (undefined !== v) {
@@ -230,7 +233,7 @@ export class Corrections {
             if (has) {
                 const at = files.findIndex(c => c.path === to);
                 const c = files[at] ?? { ...(this.of(from, sha256, () => true) ?? { add: [], hide: [] }), path: to, sha256 };
-                files.splice(at < 0 ? files.length : at, at < 0 ? 0 : 1, { ...credit, ...(c.licence ? { licenceUrl: undefined } : {}), ...c });
+                files.splice(at < 0 ? files.length : at, at < 0 ? 0 : 1, { ...credit, ...(c.licence ? { licenceUrl: undefined } : {}), ...(c.source ? { works: undefined } : {}), ...c });
             }
             return { files };
         });

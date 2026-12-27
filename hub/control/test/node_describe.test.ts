@@ -104,6 +104,15 @@ describe('what one says of the files on one’s own node', () => {
         assert.match(nodeFilesView([now()], form({ in: 'art/doors' }), adds()), /<a href="https:\/\/x\.test\/\?a=1&amp;b=2" rel="nofollow noopener">its source<\/a>/);
         checkOutput('nexus.cyberspace.node.listFiles', JSON.parse((await nodeFiles['fetchVia']('anasnode', '/_node/files.json', 1e6)).toString()));
         assert.doesNotMatch(nodeFilesView([now()], form({ file: File }), { ...adds(), credits: false }), /file-changes|name="source"/, 'an older node isn’t asked');
+        //  made from several works: each linked by its name
+        stop();
+        writeFileSync(join(dir, 'art', 'doors', 'CREDITS.md'), '| File | Work |\n|---|---|\n| a.png | [Lamp <1>](https://x.test/1), [Earth](https://x.test/2) |\n');
+        await start();
+        await say({ reset: '1' });
+        assert.deepEqual(now().about!.sources, [{ title: 'Lamp <1>', url: 'https://x.test/1' }, { title: 'Earth', url: 'https://x.test/2' }]);
+        assert.match(nodeFilesView([now()], form({ in: 'art/doors' }), adds()), /<a href="https:\/\/x\.test\/1" rel="nofollow noopener">Lamp &lt;1&gt;<\/a>, <a href="https:\/\/x\.test\/2"[^>]*>Earth<\/a>/);
+        checkOutput('nexus.cyberspace.node.listFiles', JSON.parse((await nodeFiles['fetchVia']('anasnode', '/_node/files.json', 1e6)).toString()));
+        assert.deepEqual(fileAbout({ title: 'T', sources: [null, { title: 'A', url: 'javascript:x' }, { title: 'B', url: 'https://x.test/' }] }), { title: 'T', tags: [] });
         //  whatever a node sends, only a safe link is kept
         assert.deepEqual(fileAbout({ source: 'http://x.test/', licenceUrl: 'https://u:p@x.test/', title: 'T' }), { title: 'T', tags: [] });
     });

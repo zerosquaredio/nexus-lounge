@@ -287,7 +287,8 @@ direction, 2026-12-06):
   given with the licence that counts, or Creative Commons' page where its
   version is given; never another licence's) and `changes`, https links alone,
   checked by the node and again by the hub. Its owner may say the source and
-  changes on the page (the list's `credits`).
+  changes on the page (the list's `credits`). A file made from several works
+  has each, by name with its link, in `sources` (node 1.14).
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

@@ -6,6 +6,11 @@
 
 import { esc } from './html.ts';
 
+export interface FileWork {
+    title: string;
+    url: string;
+}
+
 export interface FileAbout {
     title?: string;
     by?: string;
@@ -15,6 +20,8 @@ export interface FileAbout {
     //  the work's own page and its licence's, https alone, and what was
     //  changed in it (1.13)
     source?: string;
+    //  each work it's made from, where there are several (1.14)
+    sources?: FileWork[];
     licenceUrl?: string;
     changes?: string;
     triangles?: number;
@@ -30,6 +37,7 @@ export interface FileSaid {
     credit?: string;
     description?: string;
     source?: string;
+    sources?: FileWork[];
     licenceUrl?: string;
     changes?: string;
 }
@@ -42,11 +50,12 @@ export function saidOfFile(a: FileAbout | null | undefined): FileSaid {
 
 //  of |f|, what's said of it alone
 export const onlySaid = (f: FileSaid): FileSaid =>
-    Object.fromEntries((['credit', 'description', 'source', 'licenceUrl', 'changes'] as const).flatMap(k => (f[k] ? [[k, f[k]]] : [])));
+    Object.fromEntries((['credit', 'description', 'source', 'sources', 'licenceUrl', 'changes'] as const).flatMap(k => (f[k] ? [[k, f[k]]] : [])));
 
-//  The links a credit has, as HTML, before |more|; '' for none
-export const creditLinks = (f: Pick<FileSaid, 'source' | 'licenceUrl'>): string =>
-    [f.source && `<a href="${esc(f.source)}" rel="nofollow noopener">its source</a>`, f.licenceUrl && `<a href="${esc(f.licenceUrl)}" rel="nofollow noopener">its licence</a>`].filter(Boolean).join(', ');
+//  The links a credit has, as HTML, each work by its name where there are
+//  several; '' for none
+export const creditLinks = (f: Pick<FileSaid, 'source' | 'sources' | 'licenceUrl'>): string =>
+    [f.sources ? f.sources.map(w => `<a href="${esc(w.url)}" rel="nofollow noopener">${esc(w.title)}</a>`).join(', ') : f.source && `<a href="${esc(f.source)}" rel="nofollow noopener">its source</a>`, f.licenceUrl && `<a href="${esc(f.licenceUrl)}" rel="nofollow noopener">its licence</a>`].filter(Boolean).join(', ');
 
 export const MaxFileTags = 20;
 export const MaxDescription = 500;
@@ -78,6 +87,11 @@ export const fileTag = (v: unknown): string =>
         .replace(/[^\p{L}\p{N}]+/gu, '-')
         .replace(/^-+|-+$/g, '');
 
+function worksOf(raw: unknown): FileWork[] | undefined {
+    const out = (Array.isArray(raw) ? raw.slice(0, 10) : []).map(w => ({ title: clean(w?.title, 120), url: fileLink(w?.url) })).filter(w => w.title && w.url);
+    return out.length > 1 ? out : undefined;
+}
+
 //  |raw| as far as it's usable; null when it says nothing
 export function fileAbout(raw: unknown): FileAbout | null {
     if (!raw || 'object' !== typeof raw) {
@@ -90,6 +104,7 @@ export function fileAbout(raw: unknown): FileAbout | null {
         licence: clean(r.licence, 40),
         description: fileWords(r.description),
         source: fileLink(r.source),
+        sources: worksOf(r.sources),
         licenceUrl: fileLink(r.licenceUrl),
         changes: clean(r.changes, MaxChanges),
         triangles: whole(r.triangles),

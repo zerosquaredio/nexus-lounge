@@ -22,6 +22,7 @@ import { createReadStream } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { forOf, type NodeConfig } from './config.ts';
 import type { Abouts } from './about.ts';
+import { worksIn } from './credits.ts';
 import { CorrectionError } from './corrections.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
@@ -40,7 +41,12 @@ export function listedFiles(config: NodeConfig, files: Files, sites: Sites | nul
     return [
         ...files.list().map(f => {
             const about = abouts?.of(f.path);
-            return { ...f, for: forOf(config, f.path), ...(about ? { about } : {}) };
+            if (!about) {
+                return { ...f, for: forOf(config, f.path) };
+            }
+            const { works, ...told } = about;
+            const sources = worksIn(works ?? '');
+            return { ...f, for: forOf(config, f.path), about: { ...told, ...(sources.length ? { sources } : {}) } };
         }),
         ...[...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
     ];
@@ -333,7 +339,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.13';
+export const NodeProtocol = 'node=1.14';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

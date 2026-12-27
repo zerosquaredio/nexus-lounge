@@ -12,7 +12,7 @@
 
 import { esc } from './html.ts';
 import { ViewerStyle } from './model_files.ts';
-import { creditLinks } from './node_about.ts';
+import { creditLinks, type FileWork } from './node_about.ts';
 import type { LookRef } from './looks.ts';
 import type { GalleryShow } from './gallery.ts';
 
@@ -30,6 +30,8 @@ export interface Choice {
     //  what it is, in a sentence or two
     description?: string;
     source?: string;
+    //  each work it's made from, where there are several
+    sources?: FileWork[];
     //  its licence's own page, and what was changed in it
     licenceUrl?: string;
     changes?: string;

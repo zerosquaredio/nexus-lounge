@@ -142,7 +142,8 @@ guesses badly.
   the version (**CC BY 4.0**), a link to where you found it, and what you
   changed. Creative Commons licences that begin with BY ask for all four.
   The licence is linked to its own page for you; for other licences, write a
-  link in `CREDITS.md`, as for the work.
+  link in `CREDITS.md`, as for the work. If it's made from several works,
+  link each of them under **Work**, and all are shown.
 - **To be rid of a tag everywhere,** click it, then **Hide the tag … everywhere**. It's
   listed under **Hidden tags**, below your folders, if you want it back.
 
