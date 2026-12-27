@@ -199,6 +199,13 @@ million triangles, stacked twice, its windows lit) and a glass one of
 off (`near_towers.py`): 4 triangles that still shift as one walks. The pink
 sign by the window reads ギブスン電算.
 
+**A pink moon, and a Low version made by hand** (built 2026-12-27, on the test
+hub only). The moon over the bed is the neon's pink at every level. For Low
+the whole room, light and all, is painted into pictures (`room_low.py`):
+29,745 triangles, 20 parts and 3.7 MB, against 102,540 and 61 parts in the
+hub's own copy. Each material is thinned to a number of its own: thinned
+together, the bedroom's wood slats went and the moon's rim was chewed.
+
 ## 4. Later
 
 - **Other rooms made so**: the rooms of the default world.
