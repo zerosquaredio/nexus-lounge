@@ -501,7 +501,7 @@ moved into the alleys, clear of the shops' doors.
   - *First:* **Watch full screen**, with the picture sent now (1280 by 720, 30 a
     second, 2.5 Mbit/s), Escape to come back. *Built* (`web/arcade_watch.js`);
     tried with two browsers and a voice server on one computer: 24 to 27 pictures
-    a second, the player's game as quick as before. *On the test hub, not live.*
+    a second, the player's game as quick as before. *Live.*
   - *Then:* a finer picture beside it (1920 by 1080, 60 a second, about 8 Mbit/s),
     sent only while someone watches full screen and the player's computer and
     connection keep up; each watcher gets what theirs can carry. Measure what it
