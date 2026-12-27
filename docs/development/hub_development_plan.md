@@ -1158,6 +1158,15 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 - **Linking a Resonite account** (§6, §16): their OAuth, once finished,
   to show a checked Resonite name on a profile; an outside service,
   opt-in and off by default.
+- **A door in Resonite to the hub** (the owner's, 2026-12-26): an object there
+  with a [Hyperlink](https://wiki.resonite.com/Component:Hyperlink), which asks
+  the person and then opens the hub in their browser. Works today for anyone
+  with an AT account. For the rest, signing in with Resonite's own OpenID
+  Connect service (needs their staff to register the hub: `resonite` in
+  [attestation.md](attestation.md) §8), coming in as a guest, `name@resonite`,
+  as a vouched board's guests do; bans by their Resonite user ID. Guests from
+  the web are new: today `/space` sends anyone not signed in to `/signin`.
+  Opt-in, off by default.
 - **A bridge from Resonite worlds** (§3, §6): a tool on the person's own
   machine reading a Resonite world through ResoniteLink and writing glTF
   and our records, under the content's licences; and, much later if at
