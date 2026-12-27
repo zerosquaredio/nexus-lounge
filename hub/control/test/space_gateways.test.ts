@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 // @ts-expect-error: three.js as the viewer has it, plain JavaScript
-import { Group, PerspectiveCamera, Vector2 } from '../vendor/three/build/three.module.js';
+import { Group, PerspectiveCamera, Vector2, Vector3 } from '../vendor/three/build/three.module.js';
 // @ts-expect-error: a viewer script, plain JavaScript
-import { Gateways } from '../web/space_gateways.js';
+import { cutTo, gateCut, Gateways } from '../web/space_gateways.js';
 
 const layout = { size: { x: 20, z: 20 } };
 const zone = { id: 'city', layout, gates: [{ name: 'arch', wall: 'south', at: 0, width: 2, height: 2.2, see: true, to: 'street', toGate: 'arch' }] };
@@ -82,5 +82,41 @@ describe('a gate one sees through', () => {
         shut.look(5, 10);
         assert.deepEqual(shut.built, []);
         assert.equal(shut.v.portals[0].waits, undefined);
+    });
+});
+
+describe("the view beyond a gate, cut at the far gate", () => {
+    const cut = gateCut({ layout: { size: { x: 20, z: 20 } } }, { wall: 'south', at: 0 });
+    //  a camera |back| metres outside the far south wall (z 10), looking in
+    const from = (back: number, x = 0) => {
+        const c = new PerspectiveCamera(60, 1, 0.1, 200);
+        c.position.set(x, 1.6, 10 + back);
+        c.lookAt(0, 1.6, 0);
+        c.updateMatrixWorld();
+        return c;
+    };
+    //  where |c| draws a point: seen only from -1 to 1
+    const depth = (c: any, x: number, y: number, z: number) => new Vector3(x, y, z).project(c).z;
+
+    it('leaves out what stands behind it, near or far away, straight on or aslant', () => {
+        for (const [back, x] of [[3, 0], [12, 0], [40, 0], [12, 8]] as [number, number][]) {
+            const c = from(back, x);
+            assert.ok(depth(c, 0, 1, 10 + back / 2) > -1, 'seen without the cut');
+            assert.equal(cutTo(c, cut), true);
+            assert.ok(depth(c, 0, 1, 10 + back / 2) < -1, `behind the gate, from ${back} m`);
+            assert.ok(depth(c, 0, 1, 10) < -1, 'its own wall');
+            for (const z of [9.9, 5, -10]) {
+                const d = depth(c, 0, 1, z);
+                assert.ok(d > -1 && d < 1, `inside, at ${z}, from ${back} m`);
+            }
+            assert.ok(depth(c, 0, 1, 5) < depth(c, 0, 1, -10), 'the nearer in front');
+        }
+    });
+
+    it('is not made once one is in the gate', () => {
+        const c = from(-0.5);
+        const was = c.projectionMatrix.clone();
+        assert.equal(cutTo(c, cut), false);
+        assert.ok(c.projectionMatrix.equals(was));
     });
 });

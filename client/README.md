@@ -8,3 +8,7 @@ works: [build_client.md](../docs/development/build_client.md).
     npm test           tests where its windows may go
 
 Then run `Cyberclient.exe`. It isn't signed and has no installer yet.
+
+Its keys, besides the world's own: **F5** reads the page again, **F11** full
+screen, **F12** keeps a picture of the window in `Pictures\Cyberclient`,
+**Shift+F12** the developer tools. **Alt** shows the menu, which has them all.

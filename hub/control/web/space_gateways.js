@@ -3,7 +3,7 @@
 
 import {
     Box3, Color, DirectionalLight, DoubleSide, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Plane,
-    Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+    Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
 } from '../vendor/three/build/three.module.js';
 import { lowOf, outlineOf } from './room_shape.js';
 import { openingShape, PaneAt } from './space_gates.js';
@@ -52,6 +52,39 @@ function gateMatrix(zone, g, far, fg) {
     const l10 = -(b.t.z * a.t.x + b.n.z * a.n.x);
     const l11 = -(b.t.z * a.t.z + b.n.z * a.n.z);
     return new Matrix4().set(l00, 0, l01, b.x - (l00 * a.x + l01 * a.z), 0, 1, 0, 0, l10, 0, l11, b.z - (l10 * a.x + l11 * a.z), 0, 0, 0, 1);
+}
+
+//  how far into the far place its gate's cut is, so its own wall there isn't
+//  seen, even one a little in from its edge
+const CutIn = 0.03;
+
+//  The far place's gate |fg|, as the plane all seen through it is beyond
+export function gateCut(far, fg) {
+    const b = outlineOf(far.layout.size).spot(fg.wall, fg.at);
+    const into = new Vector3(-b.n.x, 0, -b.n.z);
+    return new Plane().setFromNormalAndCoplanarPoint(into, new Vector3(b.x, 0, b.z).addScaledVector(into, CutIn));
+}
+
+//  |camera| made to draw only what's beyond |plane| (in the world): its near
+//  plane laid along it (Lengyel's oblique near plane, as three.js's
+//  Reflector does), so what stands behind a far gate, the back of a wall or
+//  a house outside it, isn't in the way (the owner's, 2026-12-27: grey, till
+//  one came close). A camera already past the plane is left as it is
+export function cutTo(camera, plane) {
+    const near = plane.clone().applyMatrix4(camera.matrixWorldInverse);
+    if (near.constant > -0.05) {
+        return false;
+    }
+    const e = camera.projectionMatrix.elements;
+    const c = new Vector4(near.normal.x, near.normal.y, near.normal.z, near.constant);
+    const q = new Vector4((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    c.multiplyScalar(2 / c.dot(q));
+    e[2] = c.x;
+    e[6] = c.y;
+    e[10] = c.z + 1;
+    e[14] = c.w;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    return true;
 }
 
 function portalMaterial(frost) {
@@ -139,7 +172,7 @@ export class Gateways {
         const camera = new PerspectiveCamera();
         camera.matrixAutoUpdate = false;
         camera.matrixWorldAutoUpdate = false;
-        return { gate: g, far, scene, room, camera, stars, sky, movers: new Map(), map: gateMatrix(zone, g, far, farGate), target: null };
+        return { gate: g, far, scene, room, camera, stars, sky, movers: new Map(), map: gateMatrix(zone, g, far, farGate), cut: gateCut(far, farGate), target: null };
     }
 
     //  |p|'s gate come near, and in view: what's beyond it built now
@@ -357,6 +390,7 @@ export class Gateways {
             p.camera.projectionMatrixInverse.copy(this.v.camera.projectionMatrixInverse);
             p.camera.matrixWorld.multiplyMatrices(p.map, this.v.camera.matrixWorld);
             p.camera.matrixWorldInverse.copy(p.camera.matrixWorld).invert();
+            cutTo(p.camera, p.cut);
             p.scene.background = p.sky ?? this.v.scene.background;
             p.scene.environment = this.v.scene.environment;
             p.stars?.follow(p.camera);

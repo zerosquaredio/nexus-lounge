@@ -5,8 +5,9 @@
 //  a browser: no Node, no preload, sandboxed (docs/development/build_client.md)
 
 import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Hush, keepPicture, saying } from './pictures.js';
 import { DefaultHub, follow, forBrowser, hubOrigin, isHubs, mayUse, newWindow, plainAgent, sentOn } from './rules.js';
 
 app.enableSandbox();
@@ -147,6 +148,23 @@ async function full(win) {
     }
 }
 
+//  A picture of what a window shows, kept in the user's Pictures
+const pictures = () => join(app.getPath('pictures'), 'Cyberclient');
+async function snap(win) {
+    const page = win.webContents;
+    const say = script => (isHubs(page.getURL(), hub) ? page.executeJavaScript(script).catch(() => {}) : null);
+    await say(Hush);
+    try {
+        const shown = await page.capturePage();
+        if (shown.isEmpty()) {
+            throw new Error('nothing was drawn');
+        }
+        await say(saying(`Picture kept: ${keepPicture(pictures(), shown.toPNG())}`));
+    } catch (e) {
+        dialog.showMessageBox(win, { type: 'warning', title: 'Cyberclient', message: "The picture couldn't be kept.", detail: e.message });
+    }
+}
+
 const focused = fn => () => {
     const win = BrowserWindow.getFocusedWindow();
     if (win) {
@@ -172,7 +190,15 @@ function menu() {
                 label: '&View',
                 submenu: [
                     { label: 'Full screen', accelerator: 'F11', click: focused(full) },
-                    { label: 'Developer tools', accelerator: 'F12', click: focused(w => w.webContents.toggleDevTools()) },
+                    { label: 'Take a picture', accelerator: 'F12', click: focused(snap) },
+                    {
+                        label: 'Pictures taken…',
+                        click: () => {
+                            mkdirSync(pictures(), { recursive: true });
+                            shell.openPath(pictures());
+                        },
+                    },
+                    { label: 'Developer tools', accelerator: 'Shift+F12', click: focused(w => w.webContents.toggleDevTools()) },
                     {
                         label: 'What draws it…',
                         click: async () => {
