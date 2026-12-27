@@ -19,7 +19,8 @@ import { Box3, CircleGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, Plane
 
 //  how far off the wall each is, so none flickers in another
 export const PaneAt = 0.01;
-const FillAt = 0.02;
+//  (a place's own model may have its wall 2 cm in: the fill well clear of it)
+const FillAt = 0.026;
 const FrameAt = 0.03;
 //  where a model doesn't say its opening, how much bigger than the opening
 //  it's drawn, across and up; and how far out of its wall one not set back
