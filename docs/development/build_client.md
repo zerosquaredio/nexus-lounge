@@ -193,12 +193,12 @@ a few real towers nearer. Scripts: `art-drafts/apartment/tools`.
 - **A real company's name** (CapitaLand) is on a roof in 99.Miles' tower
   pack. It's painted out of the skyline and of the Long Street's towers, where
   the tower at the street's end now carries a made-up one, Gibson Computing
-  (the owner's), written ギブスン電算 so it sits among the other signs (on
-  the test hub, 2026-12-26; its letters from M PLUS Rounded 1c, SIL Open Font
+  (the owner's), written ギブスン電算 so it sits among the other signs (live
+  2026-12-26; its letters from M PLUS Rounded 1c, SIL Open Font
   Licence). It could go in the apartment's view too.
 - **The Long Street's Low copy** was refused, at 65 parts for 64, so Low was
   sent Medium's 9 MB: materials alike but for their names are now one, 62
-  parts (with the sign, on the test hub).
+  parts with the sign (live 2026-12-26).
 - **`hubctl library import` putting a file right** leaves its old credit:
   the new list's credit should go with the new file.
 - **A place whose Low copy is refused** (over 64 parts) is sent larger files
