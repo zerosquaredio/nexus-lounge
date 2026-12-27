@@ -6,7 +6,7 @@ import { AnimationMixer, Box3, LoopOnce, Vector3, WebGLRenderTarget } from '../v
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { firstDetail, heldBytes, KeepSpare, lightFirst, seenSize, tooSlow, toLetGo, WorthSeeing } from './detail_guess.js';
 import { applyOptions, readOptions } from './look_options.js';
-import { anotherOf, avatarClips, fetchGlb, freeModel, plainGlass, restingPose, sharedArmFit } from './model_load.js';
+import { anotherOf, avatarClips, fetchGlb, freeModel, plainGlass, plainMetal, restingPose, sharedArmFit } from './model_load.js';
 import { WakeNear, Waker } from './model_wake.js';
 import { DetailNames, fit, flipFrame, isLook, LookHeights, lookUrl, triangles } from './space_common.js';
 import { fitFrame, openingOf } from './space_gates.js';
@@ -215,6 +215,7 @@ export class Wearing {
                     });
                     if (r.gltf.scene) {
                         plainGlass(r.gltf.scene, !this.v.draws().glass);
+                        plainMetal(r.gltf.scene, !this.v.draws().lit);
                     }
                     //  (an avatar's own copies are warmed as they're read)
                     return (r.gltf.userData && r.gltf.userData.vrm ? Promise.resolve() : this.warm(r.gltf.scene)).then(() => r.gltf);
@@ -443,6 +444,7 @@ export class Wearing {
             }
             vrm = gltf.userData.vrm;
             plainGlass(gltf.scene, !this.v.draws().glass);
+            plainMetal(gltf.scene, !this.v.draws().lit);
             await this.warm(gltf.scene);
             if (this.v.stopped || group.userData.gone) {
                 freeModel(gltf.scene, true);
@@ -451,6 +453,7 @@ export class Wearing {
         }
         //  (read at another Detail, perhaps)
         plainGlass(gltf.scene, !this.v.draws().glass);
+        plainMetal(gltf.scene, !this.v.draws().lit);
         //  what its maker set on the model (glTF extras): a door's
         //  "opens", "near" or "use"
         const extras = (gltf.scene && gltf.scene.userData) || {};

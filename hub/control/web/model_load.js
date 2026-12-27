@@ -108,6 +108,43 @@ export function plainGlass(root, plain) {
     });
 }
 
+//  Metal drawn as if painted where |plain|, or as made again. All metal
+//  shows is what it reflects: at Low nothing is, and it was black (the
+//  Long Street's robot cooks, 2026-12-27). Its dark parts are lightened too,
+//  for the edges and shine that reflections pick out of them, and chrome
+//  brought down from the white of its picture
+const MetalLift = 3;
+const MetalHold = 5;
+const metalLift = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb *= ${MetalLift.toFixed(1)} / (1.0 + ${MetalHold.toFixed(1)} * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));`);
+};
+export function plainMetal(root, plain) {
+    root.traverse(o => {
+        for (const m of o.material ? [o.material].flat() : []) {
+            const was = m.userData.metal;
+            if (plain && undefined === was && m.metalness > 0) {
+                m.userData.metal = m.metalness;
+                m.metalness = 0;
+                //  (glass may have a shader of its own already)
+                if (!Object.hasOwn(m, 'onBeforeCompile')) {
+                    m.onBeforeCompile = metalLift;
+                    m.customProgramCacheKey = () => 'metal';
+                    m.needsUpdate = true;
+                }
+            } else if (!plain && undefined !== was) {
+                m.metalness = was;
+                delete m.userData.metal;
+                if (metalLift === m.onBeforeCompile) {
+                    delete m.onBeforeCompile;
+                    delete m.customProgramCacheKey;
+                    m.needsUpdate = true;
+                }
+            }
+        }
+    });
+}
+
 //  hands back everything a loaded model holds on the graphics card
 export function freeModel(root, keepShared = false) {
     root.traverse(object => {

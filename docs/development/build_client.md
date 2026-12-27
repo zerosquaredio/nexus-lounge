@@ -214,6 +214,12 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   street has 251,610 triangles, too many for a hand-made Low file (30,000):
   either paint the light into the street's own pictures, or allow such a file
   more for a street.
+  Metal no longer draws black there (built 2026-12-27, not live yet): Low
+  has nothing for it to reflect, so it's drawn as painted, its dark parts
+  lightened (`plainMetal` in `web/model_load.js`).
+- **Neon signs in the hub's lighter copies**: the Lucky Cat's letters come out
+  jagged at Low, as thinning takes triangles from their outlines. Glowing
+  lettering should be left whole, or thinned less.
 - **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
   Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128
