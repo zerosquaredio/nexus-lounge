@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { cutDown, glowOf, shrink } from '../src/cutdown.ts';
 import { budgetForLevel, checkGlb, checkKtx2, hubCopyBudget } from '../src/gltf.ts';
 import { cutInWorker, HubCuts, type Cutter, type Made } from '../src/hub_cuts.ts';
@@ -123,6 +125,58 @@ test('a place of many small pieces: its smallest go, its plain walls keep their 
     assert.deepEqual(json.extensionsRequired, ['KHR_mesh_quantization']);
     const wall = (json.accessors as { min?: number[]; max?: number[] }[]).find(a => 3 === a.max?.length && a.max[0]! >= 5 && a.min![0]! <= -5);
     assert.ok(wall, 'the wall to its corners');
+});
+
+test("neon lettering keeps its outline in a copy, its needless triangles gone; what else there is makes room for it", async () => {
+    //  a flat ring, its outline 60 corners, its face in 8 rings of triangles
+    const around = 60;
+    const rings = 9;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const indices: number[] = [];
+    for (let r = 0; r < rings; r++) {
+        for (let i = 0; i < around; i++) {
+            const a = (i / around) * 2 * Math.PI;
+            const d = 1 + (r / (rings - 1)) * 0.15;
+            positions.push(d * Math.cos(a), d * Math.sin(a), 0);
+            normals.push(0, 0, 1);
+            if (r) {
+                const [p, q] = [r * around + i, r * around + ((i + 1) % around)];
+                indices.push(p - around, p, q, p - around, q, q - around);
+            }
+        }
+    }
+    const model = (glow: boolean) => {
+        const glb = buildGlb({
+            meshes: [{ primitives: [{ positions, normals, indices, material: 0 }] }, { primitives: [{ ...sphere(1, 64, 40), material: 1 }] }],
+            materials: [{ colour: [0, 0, 0, 1] }, { colour: [0.5, 0.5, 0.5, 1] }],
+            nodes: [{ mesh: 0 }, { mesh: 1, translation: [3, 0, 0] }],
+        });
+        return checkGlb(glow ? editGlb(glb, j => ((j.materials as Json[])[0]!.emissiveFactor = [1, 0.4, 0])) : glb, hubCopyBudget('3d', 32 * MB)).cleaned;
+    };
+    const areaIn = async (glow: boolean) => {
+        const made = await cutDown(model(glow), { triangles: 900, textureSide: 256, drawCalls: 32 });
+        assert.ok(!('fits' in made));
+        assert.ok(made.figures.trianglesAfter <= 900, `${made.figures.trianglesAfter} triangles`);
+        const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).readBinary(made.glb);
+        const prim = doc.getRoot().listNodes().flatMap(n => n.getMesh()?.listPrimitives() ?? []).find(p => Math.max(...(p.getMaterial()?.getEmissiveFactor() ?? [0])) > 0);
+        if (!prim) {
+            return null;
+        }
+        const at = prim.getAttribute('POSITION')!;
+        const ix = prim.getIndices()!;
+        let area = 0;
+        for (let t = 0; t < ix.getCount(); t += 3) {
+            const [a, b, c] = [0, 1, 2].map(k => at.getElement(ix.getScalar(t + k), []));
+            area += Math.abs((b![0]! - a![0]!) * (c![1]! - a![1]!) - (c![0]! - a![0]!) * (b![1]! - a![1]!)) / 2;
+        }
+        return { area, triangles: ix.getCount() / 3 };
+    };
+    const whole = Math.PI * (1.15 ** 2 - 1);
+    const neon = await areaIn(true);
+    assert.ok(neon && Math.abs(neon.area - whole) < whole * 0.04, `${neon?.area} of ${whole}`);
+    assert.ok(neon.triangles < 200, `${neon.triangles} triangles`);
+    assert.equal(await areaIn(false), null);
 });
 
 test('a model already within the target: no copy', async () => {

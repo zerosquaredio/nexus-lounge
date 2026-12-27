@@ -56,8 +56,9 @@ type Entry = { at: number; v?: number } & (
 //  bones were folded are made again, and only those; 6: a place of many small
 //  pieces gets its copy, the smallest left out, so what failed is tried
 //  again; 7: photos 4096 a side at full colour are read, and what failed is
-//  tried again)
-export const CopierVersion = 7;
+//  tried again; 8: neon lettering keeps its outline, so objects with a part
+//  that glows are made again)
+export const CopierVersion = 8;
 
 //  A file past this many bytes is heavy: a copy is made for its pictures alone
 const HeavyBytes = 1024 * 1024;
@@ -229,7 +230,7 @@ export class HubCuts {
         if (e && (e.v ?? 1) < CopierVersion) {
             const v = e.v ?? 1;
             const folded = 'sha256' in e && (e.figures.bonesAfter ?? 0) < (e.figures.bonesBefore ?? 0);
-            if ((v < 5 && folded) || 'failed' in e || (v < 4 && ('fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"')))) {
+            if ((v < 5 && folded) || 'failed' in e || (v < 4 && ('fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"'))) || ('sha256' in e && 'object' === cls && !!read()?.includes('"emissiveFactor"'))) {
                 this.index.delete(key);
                 e = undefined;
             } else {

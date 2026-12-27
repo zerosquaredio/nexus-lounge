@@ -33,6 +33,14 @@ import {
 export const ZoneSky = 0.05;
 //  lamps a model may mark, and those of them that cast shadows at most
 const MostLamps = 8;
+//  A thing's own lamps (hubLamp marks in its model, the Lucky Cat's over its
+//  grill): lit at every detail, these many at once, at Low and above it; no
+//  stronger than this, however strong they say, and no farther (metres)
+const ThingLampsLow = 2;
+const ThingLamps = 4;
+const ThingCandela = 30;
+const ThingReach = 5;
+const lampMark = x => Array.isArray(x.hubLamp) && (4 === x.hubLamp.length || 5 === x.hubLamp.length) && x.hubLamp.every(v => v >= 0 && v < 1000);
 //  after the last thing came, how long till the zones are looked at (again)
 const SettleMs = 700;
 
@@ -205,6 +213,8 @@ export class RoomLight {
         this.v = v;
         this.zones = [];
         this.lamps = [];
+        //  the lamps things carry (lampsOn)
+        this.thingLamps = [];
         this.floors = [];
         //  how high the wet road is, where the floors are one
         this.level = null;
@@ -252,6 +262,27 @@ export class RoomLight {
         this.pmrem = null;
     }
 
+    //  |model|, a thing's, put on: the lamps it marks lit where they are, a
+    //  part of it, so they move and go as it does
+    lampsOn(model) {
+        const inView = o => {
+            while (o.parent) {
+                o = o.parent;
+            }
+            return o === this.v.scene;
+        };
+        this.thingLamps = this.thingLamps.filter(inView);
+        const places = [];
+        model.traverse(o => lampMark(marks(o)) && places.push(o));
+        for (const at of places.slice(0, Math.max(0, (this.v.shadows() ? ThingLamps : ThingLampsLow) - this.thingLamps.length))) {
+            const [r, g, b, candela] = marks(at).hubLamp;
+            const light = new PointLight(0xffffff, Math.min(candela, ThingCandela), ThingReach, 2);
+            light.color.setRGB(r, g, b);
+            at.add(light);
+            this.thingLamps.push(light);
+        }
+    }
+
     //  |model|, the room's own, come into |room|: its marks read
     room(model, room) {
         this.wet(model);
@@ -266,7 +297,7 @@ export class RoomLight {
             const x = marks(o);
             if (typeof x.hubZone === 'string' && threeOf(x.hubZoneFrom) && threeOf(x.hubZoneTo)) {
                 zones.push({ name: x.hubZone, from: new Vector3(...x.hubZoneFrom), to: new Vector3(...x.hubZoneTo), eye: o.getWorldPosition(new Vector3()), target: null });
-            } else if (Array.isArray(x.hubLamp) && (4 === x.hubLamp.length || 5 === x.hubLamp.length) && x.hubLamp.every(v => v >= 0 && v < 1000)) {
+            } else if (lampMark(x)) {
                 lamps.push({ colour: x.hubLamp, at: room.worldToLocal(o.getWorldPosition(new Vector3())) });
             }
         });

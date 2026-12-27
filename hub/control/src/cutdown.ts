@@ -266,6 +266,16 @@ const PlaceArea = 0.85;
 //  lean may so stay over its share (the room as a whole sees to that: §7)
 const MaxShapeError = 0.02;
 
+//  Parts that glow all over in one colour (neon lettering), whose outline is
+//  all there is to see: cut to a share like the rest, the letters come out
+//  jagged (the Lucky Cat's, 2026-12-27). So they're let move less, a finer
+//  step tried while one costs them their surface, and what they keep beyond
+//  their share comes from the other parts; but where all of them together
+//  would take more than this much of the whole, they're cut like the rest
+const GlowSteps = [0.003, 0.001, 0.0003];
+const GlowArea = 0.97;
+const GlowMost = 1 / 3;
+
 //  An avatar's head, which is what people look at: how many times its size
 //  it counts for as triangles are given up, so they go from its clothes
 //  before its face, and how much more of its own than of the rest a part
@@ -484,6 +494,30 @@ function areaOf(positions: Float32Array, indices: Uint32Array): number {
         sum += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
     }
     return sum;
+}
+
+//  whether |prim| glows all over in its one colour
+function glowsPlain(prim: Primitive): boolean {
+    const m = prim.getMaterial();
+    return !!m && !m.getEmissiveTexture() && Math.max(...m.getEmissiveFactor()) > 0;
+}
+
+//  |prim|'s corners at the fewest triangles that keep its outline; all of
+//  them, where none fewer do
+function outlined(prim: Primitive): Uint32Array | null {
+    const w = weigh(prim);
+    if (!w) {
+        return null;
+    }
+    const area = areaOf(w.positions, w.indices);
+    //  (its normals and place in a picture don't show: it's all one colour)
+    for (const step of GlowSteps) {
+        const [out] = MeshoptSimplifier.simplify(w.indices, w.positions, 3, 3, step);
+        if (out.length >= 3 && areaOf(w.positions, out) >= area * GlowArea) {
+            return out;
+        }
+    }
+    return w.indices;
 }
 
 //  A whole place made at most |most| triangles. Not a share of each part: a
@@ -949,8 +983,6 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         await thinPlace(doc, target.triangles);
     } else if (trianglesBefore > target.triangles) {
         await MeshoptSimplifier.ready;
-        //  a little under, as each primitive lands near its own share
-        const ratio = (target.triangles * 0.95) / trianglesBefore;
         const head = new Set((vrm?.plan.head ?? []).map(i => nodes[i]!));
         const parts = doc.getRoot().listMeshes().flatMap(mesh => {
             const shown = doc.getRoot().listNodes().filter(n => n.getMesh() === mesh).length;
@@ -960,9 +992,25 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
                 return { prim, hold, triangles: shown * trianglesOf(prim), keen: 1 + (HeadShare - 1) * held };
             });
         });
+        //  neon first, by its outline (an avatar's glowing parts are its
+        //  own, and cut like the rest of it)
+        const neon = new Map(vrm ? [] : parts.filter(p => glowsPlain(p.prim)).map(p => [p, outlined(p.prim)] as const));
+        const kept = [...neon].reduce((n, [p, out]) => n + (out ? (p.triangles / (trianglesOf(p.prim) || 1)) * (out.length / 3) : 0), 0);
+        if (kept > target.triangles * GlowMost) {
+            neon.clear();
+        }
+        const rest = parts.filter(p => !neon.get(p));
+        for (const [p, out] of neon) {
+            if (out) {
+                keepOnly(doc, p.prim, out);
+            }
+        }
+        //  a little under, as each primitive lands near its own share
+        const triangles = rest.reduce((n, p) => n + p.triangles, 0);
+        const ratio = (target.triangles * 0.95 - (neon.size ? kept : 0)) / (triangles || 1);
         //  the keener parts' extra taken from all alike, the whole as before
-        const even = parts.reduce((n, p) => n + p.triangles, 0) / (parts.reduce((n, p) => n + p.triangles * p.keen, 0) || 1);
-        for (const p of parts) {
+        const even = triangles / (rest.reduce((n, p) => n + p.triangles * p.keen, 0) || 1);
+        for (const p of rest) {
             simplify(doc, p.prim, ratio * p.keen * even, MaxShapeError, false, p.hold);
         }
     }

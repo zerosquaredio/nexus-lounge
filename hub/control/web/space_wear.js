@@ -551,6 +551,9 @@ export class Wearing {
         for (const book of flipbooksOf(model)) {
             this.v.flipbooks.add(book);
         }
+        if (clickAs && 'built' === clickAs.kind) {
+            this.v.light.lampsOn(model);
+        }
         if (lampsInto) {
             //  a place's own model that says it's out of doors (its ground
             //  and sky, not a room): lit by the sun and the sky

@@ -135,6 +135,30 @@ describe('a wet road', () => {
     });
 });
 
+describe('a thing that marks its lamps', () => {
+    it('is lit by them at Low too, a few at once, and they go when it does', () => {
+        const v: any = { ...view(0), shadows: () => false };
+        const light = new RoomLight(v);
+        const lamp = (candela: unknown) => {
+            const thing = new Group();
+            const at = new Group();
+            at.userData = { hubLamp: [1, 0.8, 0.5, candela] };
+            thing.add(at);
+            v.scene.add(thing);
+            light.lampsOn(thing);
+            return { thing, lit: at.children as any[] };
+        };
+        const first = lamp(9);
+        assert.equal(first.lit[0].intensity, 9);
+        assert.ok(lamp(900).lit[0].intensity <= 30, 'no stronger than a lamp');
+        assert.equal(lamp(9).lit.length, 0, 'two at once');
+        first.thing.removeFromParent();
+        assert.equal(lamp('bright').lit.length, 0, 'not a lamp');
+        assert.equal(lamp(9).lit.length, 1);
+        assert.equal(light.on, false);
+    });
+});
+
 describe('a room that marks its lamps and zones', () => {
     it('is lit by them, the sun put out, and by the sun again once left', () => {
         const model = of(surface({ hubSoftLight: 9, hubZone: 'lounge' }));
