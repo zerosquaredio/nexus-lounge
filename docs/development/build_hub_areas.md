@@ -279,8 +279,10 @@ models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
   the airlock between this street and the Old Street, both sides: one side arch
   of the big gate, its outer post and half its roof on both sides
   (`art-drafts/city/tools/small_gate.py`), seen through.
-- To do with it: a see-through gate builds the far place as soon as one comes
-  in, here 32 MB more. Build it when one comes near the gate instead.
+- What's beyond a see-through gate is built only once one's view is within 14 m
+  of it with its opening in sight (`space_gateways.js`), a soft haze till then:
+  here it's 32 MB that most who arrive never need. Never at Low, which draws
+  a haze anyway.
 - Lucky Cat, a wok stall, two drinks carts and six machines stand in it as
   things. A door leads to the Old Street and back.
 - Its credit names all 17 makers, with links. The library cut credits to 200

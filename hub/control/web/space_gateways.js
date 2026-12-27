@@ -64,10 +64,18 @@ function portalMaterial(frost) {
     });
 }
 
+//  how near a gate one's view comes, in metres, before what's beyond it is
+//  built: a far place can be tens of megabytes, and most who arrive never
+//  look through
+const NearGate = 14;
+
 export class Gateways {
     //  |v|: the view it is a part of (space_3d.js)
     constructor(v) {
         this.v = v;
+        //  the gates looked through since coming to this place, by name
+        this.looked = new Set();
+        this.lookedIn = null;
     }
 
     //  ── See-through gates (the owner's, 2026-12-22) ──────────────────
@@ -96,32 +104,49 @@ export class Gateways {
         }
         this.v.portalKey = key;
         this.dropPortals();
-        for (const g of gates) {
-            const far = state.entities.get(g.to);
-            const farGate = far && far.layout ? (far.gates || []).find(x => x.name === g.toGate) : null;
-            if (!farGate) {
-                this.v.portals.push({ gate: g, far: null, movers: new Map() });
-                continue;
-            }
-            const scene = new Scene();
-            scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
-            const sun = new DirectionalLight(0xffffff, 1.4);
-            sun.position.set(6, 12, 4);
-            scene.add(sun);
-            const room = this.v.roomMaker.buildRoom(far, g.toGate);
-            scene.add(room);
-            //  its own sky: the real stars, or its builders' colour (else
-            //  the view's own background, as here)
-            const stars = 'stars' === far.sky ? new StarSky(300) : null;
-            if (stars) {
-                scene.add(stars.group);
-            }
-            const sky = stars ? new Color(0x000004) : far.sky ? new Color(far.sky) : null;
-            const camera = new PerspectiveCamera();
-            camera.matrixAutoUpdate = false;
-            camera.matrixWorldAutoUpdate = false;
-            this.v.portals.push({ gate: g, far, scene, room, camera, stars, sky, movers: new Map(), map: gateMatrix(zone, g, far, farGate), target: null });
+        if (this.lookedIn !== zone.id) {
+            this.lookedIn = zone.id;
+            this.looked.clear();
         }
+        this.v.portals = gates.map(g => this.beyond(zone, g));
+    }
+
+    //  What's seen through |zone|'s gate |g|: the far place, built; or, where
+    //  one hasn't come near it yet, word that it |waits| (come)
+    beyond(zone, g) {
+        const far = this.v.map.state().entities.get(g.to);
+        const farGate = far && far.layout ? (far.gates || []).find(x => x.name === g.toGate) : null;
+        if (!farGate) {
+            return { gate: g, far: null, movers: new Map() };
+        }
+        if ('low' === this.v.detail || !this.looked.has(g.name)) {
+            return { gate: g, far: null, movers: new Map(), waits: zone };
+        }
+        const scene = new Scene();
+        scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
+        const sun = new DirectionalLight(0xffffff, 1.4);
+        sun.position.set(6, 12, 4);
+        scene.add(sun);
+        const room = this.v.roomMaker.buildRoom(far, g.toGate);
+        scene.add(room);
+        //  its own sky: the real stars, or its builders' colour (else
+        //  the view's own background, as here)
+        const stars = 'stars' === far.sky ? new StarSky(300) : null;
+        if (stars) {
+            scene.add(stars.group);
+        }
+        const sky = stars ? new Color(0x000004) : far.sky ? new Color(far.sky) : null;
+        const camera = new PerspectiveCamera();
+        camera.matrixAutoUpdate = false;
+        camera.matrixWorldAutoUpdate = false;
+        return { gate: g, far, scene, room, camera, stars, sky, movers: new Map(), map: gateMatrix(zone, g, far, farGate), target: null };
+    }
+
+    //  |p|'s gate come near, and in view: what's beyond it built now
+    come(p) {
+        this.looked.add(p.gate.name);
+        this.v.portals[this.v.portals.indexOf(p)] = this.beyond(p.waits, p.gate);
+        this.v.people.syncMovers();
     }
 
     dropPortals() {
@@ -290,7 +315,11 @@ export class Gateways {
         this.v.camera.updateMatrixWorld();
         const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(this.v.camera.projectionMatrix, this.v.camera.matrixWorldInverse));
         for (const [name, pane] of this.v.portalPanes) {
-            const p = this.v.portals.find(x => x.gate.name === name) || null;
+            let p = this.v.portals.find(x => x.gate.name === name) || null;
+            if (p && p.waits && 'low' !== this.v.detail && frustum.intersectsObject(pane) && pane.getWorldPosition(new Vector3()).distanceTo(new Vector3().setFromMatrixPosition(this.v.camera.matrixWorld)) < NearGate) {
+                this.come(p);
+                p = this.v.portals.find(x => x.gate.name === name);
+            }
             const pocket = (!p || p.far) && this.v.pockets.get(name);
             if (!p && !pocket) {
                 continue;
@@ -300,8 +329,8 @@ export class Gateways {
             //  drawn (a hole in the wall, dark)
             if ((p && !p.far) || 'low' === this.v.detail) {
                 u.shown.value = 0;
-                u.frost.value = p ? new Color(p.far ? this.v.colours.accent : this.v.colours.dim) : BehindWall;
-                u.frostAlpha.value = !p ? 0.9 : p.far ? 0.25 : 0.6;
+                u.frost.value = p ? new Color(p.waits ? this.v.colours.accent : this.v.colours.dim) : BehindWall;
+                u.frostAlpha.value = !p ? 0.9 : p.waits ? 0.25 : 0.6;
                 continue;
             }
             if (!frustum.intersectsObject(pane)) {
