@@ -450,13 +450,15 @@ export function makePageRoutes(site: SiteContext) {
                         //  a top gallery that can't be read at all: as if none
                     }
                 }
+                const nodeFiles = deps.nodeFiles;
+                const said = new Map([...new Set(models.map(m => m.node))].map(n => [n, nodeFiles.folderWords(n, models.filter(m => m.node === n).map(m => m.path))] as const));
                 choices = arrangeByGalleries(
                     kept,
                     null,
                     choices,
                     look => ('ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : null),
                     0,
-                    rest => folderHeadings(rest, models, who.did)
+                    rest => folderHeadings(rest, models, who.did, said)
                 );
             }
             const body = models.length ? ModelsChooser.page(intro, choices) : `${intro}\n<p><a href="/me">Back to your profile</a></p>`;

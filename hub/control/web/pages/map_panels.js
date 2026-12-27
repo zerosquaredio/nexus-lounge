@@ -438,7 +438,8 @@ function openDeck(personId) {
 }
 //  A list of node files to open, each in a new tab; with |copy|, a button
 //  copying each to one's own node's inbox, what the hub says passed to
-//  |say|; with |inFolder|, not saying the folder each is in
+//  |say|; with |inFolder|, not saying the folder each is in. What each is
+//  and whose, where that's known, under its name
 function fileList(files, say, copy, inFolder) {
     var ul = html('ul');
     files.forEach(function (f) {
@@ -458,15 +459,19 @@ function fileList(files, say, copy, inFolder) {
             });
             li.appendChild(cp);
         }
+        if (f.description) { li.appendChild(html('div', f.description)); }
+        if (f.credit) { li.appendChild(html('div', f.credit, 'dim')); }
         ul.appendChild(li);
     });
     return ul;
 }
 function sizeWords(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : Math.round(n / 104857.6) / 10 + ' MB'; }
 //  |files| under |at| as folders to open, each with how many files it
-//  holds, the files at |at| itself listed after them
-function folderTree(files, at, say, copy) {
-    var box = html('div'), here = [], folders = new Map();
+//  holds, the files at |at| itself listed after them. |said|: what's said
+//  of the folders, by path
+function folderTree(files, at, say, copy, said) {
+    var box = html('div'), here = [], folders = new Map(), words = said && said[at.slice(0, -1)];
+    if ('string' === typeof words) { box.appendChild(html('p', words)); }
     files.forEach(function (f) {
         var rest = f.path.slice(at.length), cut = rest.indexOf('/');
         if (cut < 0) { here.push(f); return; }
@@ -478,7 +483,7 @@ function folderTree(files, at, say, copy) {
         var d = html('details'), sum = html('summary', name + '/ (' + list.length + ' ' + (1 === list.length ? 'file' : 'files') + ')');
         d.appendChild(sum);
         //  drawn when first opened
-        d.addEventListener('toggle', function () { if (d.open && 1 === d.children.length) { d.appendChild(folderTree(list, at + name + '/', say, copy)); } });
+        d.addEventListener('toggle', function () { if (d.open && 1 === d.children.length) { d.appendChild(folderTree(list, at + name + '/', say, copy, said)); } });
         box.appendChild(d);
     });
     if (here.length) { box.appendChild(fileList(here, say, copy, true)); }
@@ -618,7 +623,7 @@ function openTerminal(id, tab) {
                         if (d.note) { into.appendChild(html('p', d.note, 'dim')); }
                         else if (!d.files.length) { into.appendChild(html('p', d.library ? 'Nothing in it yet.' : d.own ? 'Nothing on it the hub can open.' : 'Nothing on it is shared with you.', 'dim')); }
                         //  (the library's: nothing copied from it to a node yet)
-                        else { into.appendChild(folderTree(d.files, '', win.say, !d.own && !d.library)); }
+                        else { into.appendChild(folderTree(d.files, '', win.say, !d.own && !d.library, d.folders)); }
                     });
                 });
             } },

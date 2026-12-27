@@ -366,6 +366,8 @@ export function makeFileRoutes(site: SiteContext) {
                     sha256: f.sha256,
                     size: f.size,
                     form: f.form,
+                    ...(f.credit ? { credit: f.credit } : {}),
+                    ...(f.description ? { description: f.description } : {}),
                     url: 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`,
                 })),
             });
@@ -476,11 +478,14 @@ export function makeFileRoutes(site: SiteContext) {
             }
             const name = row.path.split('/').pop() ?? row.path;
             const own = registry.getLeaf(row.node)?.sysopDid === who!.did;
+            //  what it is and whose, as its node says
+            const said = `${row.description ? `<p>${esc(row.description)}</p>` : ''}${row.credit ? `<p>${esc(row.credit)}</p>` : ''}`;
             return viewerPage(
                 name,
-                own
+                said +
+                (own
                     ? `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. ${sharedOnNodes(registry.db, { node: row.node, sha256: nodeModel[1]! }).some(f => 'shown' === f.state) ? 'Those you share it with see it too.' : 'Only you see it.'}</p>`
-                    : `<p class="dim">Shared from the node ${esc(row.node)}: ${esc(row.path)}. <a href="/report?kind=copied&amp;asset=${nodeModel[1]!}">Report it</a></p>`,
+                    : `<p class="dim">Shared from the node ${esc(row.node)}: ${esc(row.path)}. <a href="/report?kind=copied&amp;asset=${nodeModel[1]!}">Report it</a></p>`),
                 `/node/files/${nodeModel[1]!}`,
                 row.size,
                 `<a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a>`,

@@ -1,7 +1,8 @@
 //  What a node says each of its files is (node 1.8; the node's about.ts):
 //  a title, maker, licence and description, a model's triangles and movements, and tags.
-//  A node's words, so checked and cleaned before they're kept, and shown to
-//  its owner as words alone.
+//  A node's words, so checked and cleaned before they're kept, and shown as
+//  words alone: all of it to its owner; to others who may see the file, its
+//  credit and description (saidOfFile), never its tags.
 
 export interface FileAbout {
     title?: string;
@@ -14,6 +15,19 @@ export interface FileAbout {
     //  its owner has said something of it (1.9)
     own?: boolean;
     tags: string[];
+}
+
+//  What's said of a file to whoever may see it: whose it is, in a line, as
+//  a maker's licence mostly asks, and what it is
+export interface FileSaid {
+    credit?: string;
+    description?: string;
+}
+
+export function saidOfFile(a: FileAbout | null | undefined): FileSaid {
+    const work = [a?.title, a?.by && `by ${a.by}`].filter(Boolean).join(' ');
+    const credit = [work, a?.licence].filter(Boolean).join(', ');
+    return { ...(credit ? { credit } : {}), ...(a?.description ? { description: a.description } : {}) };
 }
 
 export const MaxFileTags = 20;

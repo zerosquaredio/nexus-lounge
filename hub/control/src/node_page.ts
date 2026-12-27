@@ -305,7 +305,7 @@ ${field('by', 'Made by', 120)}
 ${field('licence', 'Licence', 40)}
 ${adds.describes ? `<p><label for="file-description">What it is</label><br><textarea id="file-description" name="description" rows="3" maxlength="${MaxDescription}">${esc(a.description ?? '')}</textarea><input type="hidden" name="was-description" value="${esc(a.description ?? '')}"></p>` : ''}
 <p><label for="file-tags">Tags, with commas between</label><br><textarea id="file-tags" name="tags" rows="3" maxlength="2000">${tags}</textarea><input type="hidden" name="was-tags" value="${tags}"></p>
-<p class="hint">Empty any of these but the tags to go back to what the file or its CREDITS.md says. This is kept on your node; the file itself isn’t changed.</p>
+<p class="hint">Empty any of these but the tags to go back to what the file or its CREDITS.md says. This is kept on your node; the file itself isn’t changed. Whoever may see the file sees ${adds.describes ? 'these' : 'its title, maker and licence'} too, but not its tags.</p>
 <p><button class="primary">Save</button></p></form>
 ${a.own ? `<form method="post" action="${DescribePath}">${who}<input type="hidden" name="reset" value="1"><p><button>Undo all my changes to this file</button></p></form>` : ''}`
 }`;

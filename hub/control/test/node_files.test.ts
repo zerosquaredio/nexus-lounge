@@ -396,6 +396,28 @@ describe("resource nodes' files on the hub", () => {
         assert.ok(files.models(Ana).some(m => m.sha256 === still));
     });
 
+    it("tells whoever may see a file what it is and whose, not its tags, and of no folder but theirs", async () => {
+        const model = readFileSync(join(import.meta.dirname, 'fixtures', 'models', 'still.glb'));
+        const gift = add('shared/gifts/gift.glb', model, 'model/gltf-binary', [Ana, Ben]);
+        add('private/diary.txt', Buffer.from('mine'), 'text/plain', [Ana]);
+        for (const f of fake.listed as { about?: object }[]) {
+            f.about = { title: 'Gift', by: 'Dee', licence: 'CC-BY', description: 'A small gift', tags: ['for-ben-s-birthday'] };
+        }
+        const files = hub(1024 * 1024, 100, { share: 'open' });
+        await files.refresh();
+        const words = new Map([['shared', 'For friends'], ['shared/gifts', 'Presents'], ['private', 'My diary']]);
+        files.keeping = () => ({ manages: [], shared: [], empty: [], bin: [], folderWords: words });
+        const said = { credit: 'Gift by Dee, CC-BY', description: 'A small gift' };
+        const seen = [files.sharedWith(Ben), files.models(Ben), [files.mayOpen(Ben, gift)!]];
+        for (const [f, ...more] of seen) {
+            assert.equal(more.length, 0);
+            assert.deepEqual({ credit: f!.credit, description: f!.description }, said);
+            assert.doesNotMatch(JSON.stringify(f), /birthday|"about"/, 'its tags are its owner\'s alone');
+        }
+        assert.deepEqual(files.folderWords('anasnode', files.sharedWith(Ben).map(f => f.path)), { shared: 'For friends', 'shared/gifts': 'Presents' });
+        assert.equal(files.mayOpen('did:plc:cccccccccccccccccccccccc', gift), null, 'nothing of it to anyone else');
+    });
+
     it("lists the voice files someone may speak in on nodes, named from their files, and opens one checked (build_voice.md §2e)", async () => {
         const voice = Buffer.alloc(VoiceFileBytes);
         for (let i = 0; i < voice.length; i += 4) {

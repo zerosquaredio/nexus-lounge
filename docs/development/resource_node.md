@@ -261,7 +261,8 @@ direction, 2026-12-06):
 - **A node says what each file is** (2026-12-25, node 1.8; hub plan H55):
   `about` on a listed file, its title, maker, licence, triangles, movements
   and tags, worked out on the node (`about.ts`). The hub cleans it
-  (`node_about.ts`) and shows it to the node's owner alone.
+  (`node_about.ts`). Its owner sees all of it; whoever else may see the
+  file sees its credit and description, never its tags (2026-12-26).
 - **Its owner corrects that from the hub's page** (2026-12-25, node 1.9):
   `describeFile` and `hideTag`, from the hub alone and in its owner's name,
   kept on the node (`corrections.ts`) over what it works out.
@@ -276,6 +277,11 @@ direction, 2026-12-06):
   `Description:` for the folder. What its owner writes on the page
   (`describeFile`'s `description`) wins over it. The list says `describes`
   and names `folders`; a hub offers the box only to a node that does.
+- **Whoever may see a file sees whose it is** (2026-12-26, the hub alone,
+  `saidOfFile`): its credit in a line and its description, on its own page,
+  in Models on nodes, a node terminal's drives and a deck's shared files;
+  the credit in the text views. A folder's words go with the files in it
+  someone may see, never by themselves.
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

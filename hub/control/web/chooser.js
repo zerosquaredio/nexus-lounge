@@ -117,6 +117,9 @@ function pick(button) {
     const title = document.createElement('strong');
     title.textContent = name;
     about.append(title, ': ' + button.querySelector('.chooser-words').textContent);
+    if (button.dataset.description) {
+        about.append(document.createElement('br'), button.dataset.description);
+    }
     if (button.dataset.credit) {
         about.append(document.createElement('br'), button.dataset.credit);
     }

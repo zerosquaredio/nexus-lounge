@@ -38,6 +38,8 @@ export function modelChoices(models: NodeModel[], did: string): Choice[] {
             title: file.replace(/\.(glb|vrm)$/i, ''),
             words: `${m.path}, ${sizeOf(m.size)}, ${where}`,
             ...(m.picture ? { picture: `/node/files/${m.picture}` } : {}),
+            ...(m.credit ? { credit: m.credit } : {}),
+            ...(m.description ? { description: m.description } : {}),
             model: `/node/files/${m.sha256}`,
             open: `/node/model/${m.sha256}`,
             current: false,
@@ -49,8 +51,9 @@ export function modelChoices(models: NodeModel[], did: string): Choice[] {
 //  the first of each node's folder: the folder's name, where it is, and its
 //  place in the tree of folders (the node, then each folder down), which
 //  the page's folder tree is made from. What a node's own gallery doesn't
-//  list is laid out so, and all of it where there's no gallery
-export function folderHeadings(choices: Choice[], models: NodeModel[], did: string): Choice[] {
+//  list is laid out so, and all of it where there's no gallery. |said|:
+//  what each node says of its folders, by path
+export function folderHeadings(choices: Choice[], models: NodeModel[], did: string, said: ReadonlyMap<string, Record<string, string>> = new Map()): Choice[] {
     const bySha = new Map(models.map(m => [m.sha256, m] as [string, NodeModel]));
     let last: string | null = null;
     return choices.map(c => {
@@ -65,11 +68,12 @@ export function folderHeadings(choices: Choice[], models: NodeModel[], did: stri
         }
         last = key;
         const where = m.owner === did ? `on your node ${m.node}` : `shared with you from ${m.node}`;
+        const words = said.get(m.node)?.[folder];
         return {
             ...c,
             heading: {
                 title: folder.split('/').pop() || m.node,
-                about: `${folder || 'its top folder'}, ${where}`,
+                about: `${folder || 'its top folder'}, ${where}${'string' === typeof words ? `. ${words}` : ''}`,
                 path: [m.node, ...(folder ? folder.split('/') : [])],
             },
         };

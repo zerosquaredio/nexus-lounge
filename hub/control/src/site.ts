@@ -904,7 +904,7 @@ export function createSite(deps: SiteDeps): Site {
             files.forEach(f => byNode.set(f.node, [...(byNode.get(f.node) ?? []), f]));
             for (const [node, list] of byNode) {
                 const who = node === config.nodes.hubNode ? "the hub's own node" : `${profiles?.get(owner)?.handle ? '@' + profiles.get(owner)!.handle : owner}'s node ${node}`;
-                lines.push(`From ${who}: ${list.slice(0, 30).map(f => `${f.path} (${f.form}, ${size(f.size)})`).join('; ')}${list.length > 30 ? `; and ${list.length - 30} more` : ''}.`);
+                lines.push(`From ${who}: ${list.slice(0, 30).map(f => `${f.path} (${f.form}, ${size(f.size)}${f.credit ? `; ${f.credit}` : ''})`).join('; ')}${list.length > 30 ? `; and ${list.length - 30} more` : ''}.`);
             }
         }
         return lines.join('\n');

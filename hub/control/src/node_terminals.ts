@@ -9,10 +9,12 @@
 import type { Bbs } from './registry.ts';
 import { linksOf, type Entity } from './live.ts';
 import type { NodeFiles } from './node_files.ts';
+import { saidOfFile, type FileSaid } from './node_about.ts';
+import { creditOf } from './chooser_page.ts';
 import type { KeptGallery } from './library_import.ts';
 import { assetUrl, type LibraryName, type OfferedLook } from './looks.ts';
 
-export interface TerminalFile {
+export interface TerminalFile extends FileSaid {
     path: string;
     sha256: string;
     size: number;
@@ -32,6 +34,8 @@ export interface TerminalDrive {
     //  connected since, while it is (ISO time)
     since?: string;
     files: TerminalFile[];
+    //  what its node says of the folders they're in, by path
+    folders?: Record<string, string>;
     //  why it lists nothing, where that isn't its rules
     note?: string;
     //  the hub's library: open to all, nothing in it copied to a node yet
@@ -45,7 +49,7 @@ export interface TerminalView {
 }
 
 export interface NodeTerminalsDeps {
-    nodeFiles: Pick<NodeFiles, 'files' | 'sharedWith'>;
+    nodeFiles: Pick<NodeFiles, 'files' | 'sharedWith' | 'folderWords'>;
     leaves: () => Pick<Bbs, 'name' | 'kind' | 'sysopDid' | 'connected' | 'lastConnectedAt'>[];
     //  the hub's own node's name, if it has one
     hubNode: string | null;
@@ -112,12 +116,13 @@ export class NodeTerminals {
             ? this.deps.nodeFiles
                   .files(leaf.name)
                   .filter(f => !f.path.startsWith('@') && f.form && !f.problem)
-                  .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form!, url: urlOf(f.form!, f.sha256) }))
+                  .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form!, url: urlOf(f.form!, f.sha256), ...saidOfFile(f.about) }))
             : this.deps.nodeFiles
                   .sharedWith(did, leaf.sysopDid)
                   .filter(f => f.node === leaf.name && !f.path.startsWith('@'))
-                  .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form, url: urlOf(f.form, f.sha256) }));
-        return { node, ids, title, own, online: leaf.connected, ...since, files };
+                  .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form, url: urlOf(f.form, f.sha256), ...(f.credit ? { credit: f.credit } : {}), ...(f.description ? { description: f.description } : {}) }));
+        const folders = this.deps.nodeFiles.folderWords(leaf.name, files.map(f => f.path));
+        return { node, ids, title, own, online: leaf.connected, ...since, files, ...(Object.keys(folders).length ? { folders } : {}) };
     }
 
     //  The same in words, for the text views (the door's `use TERMINAL`)
@@ -139,7 +144,7 @@ export class NodeTerminals {
                 }
                 return `${head}: ${d.files
                     .slice(0, 30)
-                    .map(f => `${f.path} (${f.form}, ${size(f.size)})`)
+                    .map(f => `${f.path} (${f.form}, ${size(f.size)}${f.credit ? `; ${f.credit}` : ''})`)
                     .join('; ')}${d.files.length > 30 ? `; and ${d.files.length - 30} more` : ''}.`;
             }),
         ].join('\n');
@@ -157,12 +162,12 @@ export function libraryFiles(galleries: KeptGallery[], library: LibraryName[], o
     const seen = new Set<string>();
     const named = new Map(library.map(l => [l.name, l]));
     const clean = (s: string) => s.replace(/[/\\]+/g, '-').trim() || 'untitled';
-    const add = (folders: string[], title: string, sha256: string, size: number, form: string) => {
+    const add = (folders: string[], title: string, sha256: string, size: number, form: string, look: Parameters<typeof creditOf>[0]) => {
         if (seen.has(sha256) || blocked?.(sha256)) {
             return;
         }
         seen.add(sha256);
-        out.push({ path: [...folders.map(clean), clean(title)].join('/'), sha256, size, form, url: 'model' === form ? libraryModelUrl(sha256) : assetUrl(sha256) });
+        out.push({ path: [...folders.map(clean), clean(title)].join('/'), sha256, size, form, url: 'model' === form ? libraryModelUrl(sha256) : assetUrl(sha256), ...(look.credit ? { credit: creditOf(look).credit! } : {}) });
     };
     for (const g of galleries) {
         const stack: string[] = [];
@@ -184,11 +189,11 @@ export function libraryFiles(galleries: KeptGallery[], library: LibraryName[], o
             const n = 'library' in look ? look.n : ref ? (ref[2] ? Number(ref[2]) : (l?.default ?? 1)) : 0;
             const v = l?.variants.find(x => x.n === n) ?? (hash ? library.flatMap(x => x.variants).find(x => x.sha256 === hash) : undefined);
             if (v && 'model' === v.kind && 'reviewed' === v.status) {
-                add(folders, item.title, v.sha256, v.size, 'model');
+                add(folders, item.title, v.sha256, v.size, 'model', v);
             } else if (hash) {
                 const o = offered.find(x => x.sha256 === hash);
                 if (o) {
-                    add(folders, item.title, o.sha256, o.size, 'model');
+                    add(folders, item.title, o.sha256, o.size, 'model', o);
                 }
             }
         }
@@ -200,14 +205,14 @@ export function libraryFiles(galleries: KeptGallery[], library: LibraryName[], o
             }
             const title = l.variants.length > 1 ? `${l.name} ${v.n}` : l.name;
             if ('model' === v.kind) {
-                add(['Unsorted'], title, v.sha256, v.size, 'model');
+                add(['Unsorted'], title, v.sha256, v.size, 'model', v);
             } else {
-                add(['Surfaces', l.suits.includes('floor') ? 'Floors' : 'Walls'], `${title} (${v.words})`, v.sha256, v.size, 'image');
+                add(['Surfaces', l.suits.includes('floor') ? 'Floors' : 'Walls'], `${title} (${v.words})`, v.sha256, v.size, 'image', v);
             }
         }
     }
     for (const o of offered) {
-        add(['Avatars'], o.title, o.sha256, o.size, 'model');
+        add(['Avatars'], o.title, o.sha256, o.size, 'model', o);
     }
     return out;
 }

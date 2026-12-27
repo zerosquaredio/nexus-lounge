@@ -26,6 +26,8 @@ export interface Choice {
     blank?: string;
     model?: string;
     credit?: string;
+    //  what it is, in a sentence or two
+    description?: string;
     source?: string;
     //  its own page, where only shown (no path)
     open?: string;
@@ -54,7 +56,7 @@ export interface ChooserWords {
 
 //  A look's credit in a line ("Sci-fi Tablet by hirairmak, CC-BY-4.0"),
 //  its source, and a note added (a simplified copy, say)
-export function creditOf(look: LookRef, note = ''): { credit?: string; source?: string } {
+export function creditOf(look: Pick<LookRef, 'credit'>, note = ''): { credit?: string; source?: string } {
     const c = look.credit;
     const text = c ? `${c.text}${c.licence ? `, ${c.licence}` : ''}${note ? `; ${note}` : ''}` : note;
     return { ...(text ? { credit: text } : {}), ...(c?.url ? { source: c.url } : {}) };
@@ -98,6 +100,7 @@ ${back}
             ` data-title="${esc(c.title)}"`,
             c.model ? ` data-model="${esc(c.model)}"` : '',
             c.credit ? ` data-credit="${esc(c.credit)}"` : '',
+            c.description ? ` data-description="${esc(c.description)}"` : '',
             c.current ? ' data-current="true"' : '',
             c.show && Object.keys(c.show).length ? ` data-show="${esc(JSON.stringify(c.show))}"` : '',
             c.preset && Object.keys(c.preset).length ? ` data-preset="${esc(JSON.stringify(c.preset))}"` : '',

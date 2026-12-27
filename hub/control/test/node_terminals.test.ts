@@ -19,6 +19,7 @@ function made(terminal: unknown = 'all') {
         { id: 'object:x', type: 'object', zone: 'zone:garden', owner: 'leaf:coolbbs', title: 'Chess' } as unknown as Entity,
     ];
     const files = {
+        folderWords: (node: string, paths: string[]): Record<string, string> => ('hubnode' === node && paths.some(p => p.startsWith('models/')) ? { models: 'Statues and lamps' } : {}),
         files: (node: string) =>
             'hubnode' === node
                 ? [
@@ -30,7 +31,7 @@ function made(terminal: unknown = 'all') {
         sharedWith: (did: string, owner?: string) =>
             Ben === did && Ana === owner
                 ? [
-                      { node: 'hubnode', owner: Ana, path: 'models/still.glb', sha256: 'd'.repeat(64), size: 3 * 1048576, form: 'model' as const },
+                      { node: 'hubnode', owner: Ana, path: 'models/still.glb', sha256: 'd'.repeat(64), size: 3 * 1048576, form: 'model' as const, credit: 'Still by Dee, CC-BY', description: 'A stone still' },
                       { node: 'othernode', owner: Ana, path: 'x.txt', sha256: 'e'.repeat(64), size: 5, form: 'text' as const },
                   ]
                 : [],
@@ -72,7 +73,10 @@ describe('node terminals', () => {
         assert.ok('string' !== typeof bens);
         assert.equal(bens.drives[0]!.own, false);
         assert.deepEqual(bens.drives[0]!.files.map(f => [f.path, f.url]), [['models/still.glb', `/node/model/${'d'.repeat(64)}`]], "that node's alone, a model in the viewer");
-        assert.equal(t.text(Ben, 'built:t1'), "Street terminal opens 1 drive.\nThe hub's own node: models/still.glb (model, 3 MB).");
+        assert.equal(t.text(Ben, 'built:t1'), "Street terminal opens 1 drive.\nThe hub's own node: models/still.glb (model, 3 MB; Still by Dee, CC-BY).", 'and whose it is');
+        //  what it is and whose, and what's said of the folder it's in
+        assert.deepEqual([bens.drives[0]!.files[0]!.credit, bens.drives[0]!.files[0]!.description, bens.drives[0]!.folders], ['Still by Dee, CC-BY', 'A stone still', { models: 'Statues and lamps' }]);
+        assert.equal(anas.drives[0]!.folders, undefined, 'none said');
     });
 
     it('is used from its room alone, and only a node terminal', () => {
@@ -87,7 +91,7 @@ describe('node terminals', () => {
         const t = made(['hub']);
         assert.match(t.text(Cy, 'built:t1'), /no node terminal/);
         const none = new NodeTerminals({
-            nodeFiles: { files: () => [], sharedWith: () => [] } as never,
+            nodeFiles: { files: () => [], sharedWith: () => [], folderWords: () => ({}) } as never,
             leaves: () => [],
             hubNode: null,
             placeOf: () => 'garden',
@@ -133,6 +137,7 @@ describe('node terminals', () => {
             //  in no gallery: by kind; once each; nothing blocked or unreviewed
             ['Surfaces/Floors/tiles (words 1)', 'image'],
         ]);
+        assert.equal(files[0]!.credit, 'x', 'whose each is');
         assert.equal(files[0]!.url, `/space/library/model/${sha('b')}`);
         assert.equal(files[4]!.url, `/assets/${sha('e')}`);
         assert.equal(files[1]!.url, `/space/library/model/${sha('a')}`, 'a reference by name and number');
@@ -144,7 +149,7 @@ describe('node terminals', () => {
     it("shows the hub's library as a drive beside the hub's node, and only there", () => {
         const lib = () => [{ path: 'Objects/x', sha256: 'f'.repeat(64), size: 1, form: 'model', url: '/space/library/model/x' }];
         const base = {
-            nodeFiles: { files: () => [], sharedWith: () => [] } as never,
+            nodeFiles: { files: () => [], sharedWith: () => [], folderWords: () => ({}) } as never,
             leaves: () => [],
             hubNode: 'hubnode',
             placeOf: () => 'garden',

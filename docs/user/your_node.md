@@ -151,6 +151,11 @@ Only you, until you share a folder. On the node's settings page, open
 anyone signed in. Others see it only if the hub's admin also lets your node
 share.
 
+They also see each file's title, maker, licence and description, and what's
+said of the folders those files are in, so that the maker is credited wherever
+the file is shown. Tags are for you alone. Don't write anything in a
+description that you wouldn't tell the people you share the file with.
+
 The hub sees the names, sizes and contents of what's in the folders you
 show, and nothing else on your computer. It keeps copies of files that have
 been opened, and of small ones, so they still open while your computer is

@@ -5,7 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
-import { fileAbout, fileTag, fileWords, type FileAbout } from './node_about.ts';
+import { fileAbout, fileTag, fileWords, saidOfFile, type FileAbout, type FileSaid } from './node_about.ts';
 import type { NodeLines } from './node_lines.ts';
 import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash, randomBytes } from 'node:crypto';
@@ -84,7 +84,7 @@ export interface NodeFile {
 
 //  A model on a node, for a gallery: where it is, whose, and its picture's
 //  hash where it has one
-export interface NodeModel {
+export interface NodeModel extends FileSaid {
     node: string;
     owner: string;
     path: string;
@@ -92,6 +92,19 @@ export interface NodeModel {
     size: number;
     picture: string | null;
 }
+
+//  A file someone else's node shares, for whom it's shared with
+export interface SharedFile extends FileSaid {
+    node: string;
+    owner: string;
+    path: string;
+    sha256: string;
+    size: number;
+    form: NodeForm;
+}
+
+//  what's said of a file, from its row
+const rowSaid = (about: string | null): FileSaid => saidOfFile(about ? (JSON.parse(about) as FileAbout) : null);
 
 //  What a node lets its owner do with its files from the hub's page (1.10)
 export interface NodeKeeping {
@@ -503,16 +516,16 @@ export class NodeFiles {
 
     //  What nodes not |did|'s own share with them (resource_node.md §4):
     //  each file they may open, of |owner|'s nodes where given
-    sharedWith(did: string, owner?: string): { node: string; owner: string; path: string; sha256: string; size: number; form: NodeForm }[] {
+    sharedWith(did: string, owner?: string): SharedFile[] {
         const rows = this.db
             .prepare(
-                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
+                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type, f.about FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE b.kind = 'node' AND b.state = 'active' AND b.sysop_did != ? AND (? IS NULL OR b.sysop_did = ?)
                    AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY f.node, f.path LIMIT 500`
             )
-            .all(did, owner ?? null, owner ?? null, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
-        return rows.flatMap(r => (Forms[r.type] ? [{ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, form: Forms[r.type]!.form }] : []));
+            .all(did, owner ?? null, owner ?? null, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string; about: string | null }[];
+        return rows.flatMap(r => (Forms[r.type] ? [{ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, form: Forms[r.type]!.form, ...rowSaid(r.about) }] : []));
     }
 
     //  The models |did| may open on nodes, their own nodes' first and then
@@ -522,17 +535,17 @@ export class NodeFiles {
     models(did: string): NodeModel[] {
         const rows = this.db
             .prepare(
-                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
+                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type, f.about FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE b.kind = 'node' AND b.state = 'active'
                    AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 5000`
             )
-            .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
+            .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string; about: string | null }[];
         const pictureOf = picturesBeside(rows.filter(r => 'image' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= this.limits().image));
         const max = this.limits().model;
         return rows
             .filter(r => 'model' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= max)
-            .map(r => ({ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, picture: pictureOf(r)?.sha256 ?? null }));
+            .map(r => ({ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, picture: pictureOf(r)?.sha256 ?? null, ...rowSaid(r.about) }));
     }
 
     //  The galleries on nodes |did| may see (H47, build_galleries.md §6):
@@ -719,6 +732,26 @@ export class NodeFiles {
         return this.hidden.get(node) ?? null;
     }
 
+    //  What |node| says of the folders |paths| are in, at any depth: for
+    //  someone who may see those files, and of no folder but theirs
+    folderWords(node: string, paths: Iterable<string>): Record<string, string> {
+        const words = this.keeping(node).folderWords;
+        const out: Record<string, string> = {};
+        if (!words?.size) {
+            return out;
+        }
+        for (const path of paths) {
+            for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) {
+                const folder = path.slice(0, at);
+                const said = words.get(folder);
+                if (said) {
+                    out[folder] = said;
+                }
+            }
+        }
+        return out;
+    }
+
     keeping(node: string): NodeKeeping {
         return this.kept.get(node) ?? NoKeeping;
     }
@@ -876,20 +909,24 @@ export class NodeFiles {
 
     //  Whether |did| may open |sha256|: which node lists it for them, as
     //  what, without fetching it
-    mayOpen(did: string, sha256: string): { node: string; type: string; size: number; path: string } | null {
+    mayOpen(did: string, sha256: string): ({ node: string; type: string; size: number; path: string } & FileSaid) | null {
         if (!Sha256Re.test(sha256)) {
             return null;
         }
         const row = this.db
             .prepare(
-                `SELECT f.node, f.type, f.size, f.path FROM node_file f JOIN bbs b ON b.name = f.node
+                `SELECT f.node, f.type, f.size, f.path, f.about FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE f.sha256 = ? AND b.kind = 'node' AND b.state = 'active'
                    AND ${NotBlocked} AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE (value = ? OR value = 'anyone') AND (value = b.sysop_did OR ${NotHeld}))
                  ORDER BY EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) DESC
                  LIMIT 1`
             )
-            .get(sha256, did) as { node: string; type: string; size: number; path: string } | undefined;
-        return row && Forms[row.type] ? row : null;
+            .get(sha256, did) as { node: string; type: string; size: number; path: string; about: string | null } | undefined;
+        if (!row || !Forms[row.type]) {
+            return null;
+        }
+        const { about, ...file } = row;
+        return { ...file, ...rowSaid(about) };
     }
 
     //  |node|'s file |sha256|, from the cache or fetched, checked and kept
