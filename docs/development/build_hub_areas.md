@@ -440,6 +440,16 @@ moved into the alleys, clear of the shops' doors.
   the light, place.py the place and its things); the fan, the rain and the traffic
   move, 24 s round.
   The bedroom, 294,000 triangles alone, was thinned to 73,000; the whole is 117,000.
+  - **A real aquarium** (the owner's choice, 2026-12-27; on a test hub) in place of
+    the flat picture of one: NeoT1's "Room aquarium" laid out along our 2.5 m tank,
+    let 0.3 m back into the wall, 1.25 million triangles down to 248,000, with
+    BlueMesh's betta and a school of Ra_in_coat's striped cichlids (all CC BY). Lit
+    beforehand; twelve fish, bubbles and swaying plants on one skeleton, 24 s round
+    (`art-drafts/apartment/tools/aquarium.py`, `aquarium_finish.py`).
+  - Lesson: a thing is sized by its resting pose, so a skeleton's parts must rest
+    inside the thing, or it's drawn small.
+  - Later: a terrarium with a lizard or turtle (the owner's), from Nullified's
+    "Complete aquarium with BackToNature bg" (CC BY): bark, root, stones, plants.
   APARTMENTS on the street has a lobby now, the lift at its end. For it the hub
   learned to read photos 4096 a side at full colour, and leaves large dark
   pictures as photos in its Low and Medium copies (compressed, they blotch);
