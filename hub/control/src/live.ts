@@ -328,6 +328,9 @@ export interface Link {
     rate?: number;
     //  a seat's link to its game (kind seat): the side it's a player's place for
     side?: string;
+    //  a terminal's to the screen it casts to (kind cast; streaming while
+    //  someone plays): its cable's colour, where it has one of its own
+    colour?: string;
 }
 
 //  A room's node interface, by its zone's id
@@ -444,6 +447,23 @@ export function linksOf(entities: Entity[]): Link[] {
         const to = holder?.id ?? object?.id;
         if (to) {
             links.push({ id: `link:${x.id}:plays`, from: x.id, to, kind: 'seat', zone: x.zone, side: x.plays.side });
+        }
+    }
+    //  a terminal to the screen what's played at it is cast to (the owner's,
+    //  2026-12-27): no node's either
+    for (const e of entities) {
+        const x = e as { id: string; type: string; zone?: string | null; cable?: string; arcade?: { casts?: string; busy?: true } };
+        const to = 'built' === x.type && x.zone ? x.arcade?.casts : undefined;
+        if (to && entities.some(s => s.id === to && (s as { zone?: string | null }).zone === x.zone)) {
+            links.push({
+                id: `link:${x.id}:casts`,
+                from: x.id,
+                to,
+                kind: 'cast',
+                zone: x.zone!,
+                ...(x.cable?.startsWith('#') ? { colour: x.cable } : {}),
+                ...(x.arcade!.busy ? { streaming: true } : {}),
+            });
         }
     }
     for (const t of terminals) {
@@ -1468,7 +1488,7 @@ export class Live {
             kept.set(l.from, times);
         }
         this.changed = kept;
-        return { ...next, links: next.links.map(l => ({ ...l, busy: l.streaming ? 4 : busyOf(kept.get(l.from)?.length ?? 0) })) };
+        return { ...next, links: next.links.map(l => ({ ...l, busy: l.streaming ? 4 : 'cast' === l.kind ? 0 : busyOf(kept.get(l.from)?.length ?? 0) })) };
     }
 
     //  What a viewer tells the hub: { "$type": "<nsid>.at", "place": "leaf:<name>" | null }

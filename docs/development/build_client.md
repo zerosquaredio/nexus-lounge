@@ -284,6 +284,10 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   no model (boards' doors, the chess table) keeps its plain shape. *Live.*
   Without the boxes round things, so the wires stand out (the owner's,
   2026-12-27). *Live.*
+- **Arcade terminals wired to their screens** (the owner's, 2026-12-27): a
+  link of its own kind (`cast`, `linksOf` in `src/live.ts`) from each terminal
+  to the screen it casts to, in its cable's colour, in 3D, on the map and in
+  `/wires`; pulses along it while someone plays. *On the test hub, not live.*
 - **F12 keeps a picture** in the client (the owner's, 2026-12-27): a PNG in
   `Pictures\Cyberclient`; Shift+F12 the developer tools. *Built.*
 - **Other rooms made so**: the rooms of the default world.

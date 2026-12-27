@@ -89,7 +89,8 @@ The **Menu** holds the rest:
   its own, beside **Views** (in text, `/debug`). Wires draws the room's
   connections on the map, as the 3D view does: a line from each thing a
   node drives to the room's node interface (a pale dot on a wall), in its
-  node's colour, and a gold line from each player's chair to its game.
+  node's colour, a gold line from each player's chair to its game, and a
+  line from each arcade terminal to its wall screen, in its cable's colour.
   Debug names each line, and adds who made each model to the list beside
   the map. Both are the 3D view's own settings too (Debug is its Detail:
   Debug), so turning one on in either view turns it on in both, and the
@@ -797,6 +798,8 @@ played there.
   says who; watch them on the wall, or take another terminal. Your turn
   ends when you leave the game, leave the room or close the page. The
   room's owners and moderators can end a turn with **End their turn**.
+- **Wires** (or Debug) shows which screen each terminal plays on: a line
+  from one to the other, with pulses running along it while someone plays.
 - **To watch,** you need the 3D view, signed in and in the room. How many
   screens move at once depends on **Detail**: two on Low, four on Medium,
   eight on High. The others show the game's still picture.

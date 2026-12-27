@@ -55,7 +55,8 @@ export function meshBox(group) {
 
 //  A wire's thickness: thin with packets on it (Medium, High); at Debug
 //  and Low, thicker as it's busier
-const radiusOf = (link, packets) => (packets ? 0.008 : 0.006 + (link.busy || 0) * 0.006);
+//  (a cast's crosses a hall, over people's heads: thicker)
+const radiusOf = (link, packets) => ('cast' === link.kind ? (link.streaming ? 0.022 : 0.014) : packets ? 0.008 : 0.006 + (link.busy || 0) * 0.006);
 
 //  A cable along |points|: straight runs, each corner rounded by a curve
 //  that stays within it (never below the floor it runs on)
@@ -167,7 +168,7 @@ export class Wires {
             //  its other end: the node interface, or a person whose deck
             //  carries its node (where they're drawn)
             const to = link.to && !link.to.startsWith('iface:') ? find(link.to) : null;
-            const key = JSON.stringify([linkNodes(link), link.of, link.busy || 0, link.kind, link.to]);
+            const key = JSON.stringify([linkNodes(link), link.of, link.busy || 0, link.kind, link.to, link.colour]);
             if (was && was.key === key && was.obj === obj && was.toObj === to) {
                 //  how hard its program works changes without laying it again
                 was.link = link;
@@ -208,8 +209,9 @@ export class Wires {
         for (const w of this.list.values()) {
             this.pulse(w, seconds, packets);
             //  a deck's wire ends at its owner's hip, where a deck would hang
-            const end = w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
-            const start = this.plug(w, end, seconds);
+            const cast = 'cast' === w.link.kind && w.toObj;
+            const end = cast ? this.foot(w, seconds) : w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
+            const start = cast ? this.top(w, seconds) : this.plug(w, end, seconds);
             if (!w.ends || w.ends[0].distanceToSquared(start) > 0.0004 || w.ends[1].distanceToSquared(end) > 0.0004) {
                 w.ends = [start.clone(), end.clone()];
                 this.lay(w, start, end, packets);
@@ -219,8 +221,9 @@ export class Wires {
                 w.packets.forEach((p, i) => {
                     let t = (seconds * PacketSpeed) / length + p.userData.offset;
                     t -= Math.floor(t);
-                    //  half going in to the node interface, half coming out
-                    p.position.copy(w.curve.getPointAt(i % 2 ? 1 - t : t));
+                    //  half going in to the node interface, half coming out;
+                    //  a cast's all to its screen
+                    p.position.copy(w.curve.getPointAt(i % 2 && !cast ? 1 - t : t));
                 });
             }
         }
@@ -267,17 +270,44 @@ export class Wires {
         return at;
     }
 
+    //  Where a cast's wire leaves its terminal: the middle of its top
+    top(w, seconds) {
+        const at = w.obj.getWorldPosition(new Vector3());
+        this.outline(w, at, seconds);
+        at.y += w.box.empty ? 1 : w.box.max.y - 0.03;
+        return at;
+    }
+
+    //  and where it ends: the foot of its screen, clear of the picture
+    foot(w, seconds) {
+        const at = w.toObj.getWorldPosition(new Vector3());
+        if (!w.toBox || (w.toBox.isEmpty() && seconds - w.toBoxAt > 1)) {
+            w.toBox = meshBox(w.toObj);
+            w.toBoxAt = seconds;
+        }
+        if (!w.toBox.isEmpty()) {
+            at.y = w.toBox.min.y;
+        }
+        return at;
+    }
+
+    //  |w|'s thing's outline about where it is (|at|), measured again until
+    //  its model has come
+    outline(w, at, seconds) {
+        if (!w.box || (w.box.empty && seconds - w.boxAt > 1)) {
+            const box = meshBox(w.obj);
+            w.box = box.isEmpty() ? { empty: true } : { min: box.min.clone().sub(at), max: box.max.clone().sub(at) };
+            w.boxAt = seconds;
+        }
+    }
+
     //  Where a wire goes into its thing: on the side facing |toward|, just
     //  inside its outline, a little above its bottom (15% of its height, 5
     //  to 25 cm), as a cable plugged in low; its outline measured again
     //  until its model has come
     plug(w, toward, seconds) {
         const at = w.obj.getWorldPosition(new Vector3());
-        if (!w.box || (w.box.empty && seconds - w.boxAt > 1)) {
-            const box = meshBox(w.obj);
-            w.box = box.isEmpty() ? { empty: true } : { min: box.min.clone().sub(at), max: box.max.clone().sub(at) };
-            w.boxAt = seconds;
-        }
+        this.outline(w, at, seconds);
         if (w.box.empty) {
             at.y += 0.1;
             return at;
@@ -366,8 +396,13 @@ export class Wires {
             w.tube.geometry.dispose();
         }
         //  at Debug, straight across, hanging a little: what joins to what,
-        //  plainly; else routed as a cable
-        if ('debug' === this.detail || w.traced) {
+        //  plainly; else routed as a cable. A cast's hangs from its terminal's
+        //  top to its screen's foot, over what stands between
+        if ('cast' === w.link.kind) {
+            const mid = start.clone().lerp(end, 0.5);
+            mid.y -= 0.05 * start.distanceTo(end);
+            w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
+        } else if ('debug' === this.detail || w.traced) {
             const mid = start.clone().lerp(end, 0.5);
             mid.y = Math.max(0.05, Math.min(start.y, end.y) - 0.15 * start.distanceTo(end));
             w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
@@ -390,7 +425,7 @@ export class Wires {
         }
         w.tube.raycast = () => {};
         this.group.add(w.tube);
-        if (packets && busy && !w.packets.length) {
+        if ((packets || 'cast' === w.link.kind) && busy && !w.packets.length) {
             const n = busy * (drawsAt(this.detail).effects ? 3 : 2);
             const geometry = new SphereGeometry(drawsAt(this.detail).effects ? 0.045 : 0.035, 8, 6);
             const material = new MeshBasicMaterial({ color: w.colour.clone().lerp(new Color(White), 0.5), blending: AdditiveBlending, transparent: true, depthWrite: false });

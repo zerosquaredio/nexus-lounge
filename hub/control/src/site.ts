@@ -834,7 +834,7 @@ export function createSite(deps: SiteDeps): Site {
         const stations = stationsNow().get(zone) ?? [];
         const screens = screensNow().get(zone) ?? [];
         const things = [...(building?.entities() ?? []), ...((liveObjects?.entities() ?? []) as unknown as Entity[])].filter(e => (e as { zone?: string }).zone === zone);
-        const links = linksOf([{ id: zone, type: 'zone', stations, screens } as unknown as Entity, ...(things as unknown as Entity[])]);
+        const links = linksOf([{ id: zone, type: 'zone', stations, screens } as unknown as Entity, ...(things as unknown as Entity[])]).filter(l => 'cast' !== l.kind);
         if (!links.length && !stations.length && !screens.length) {
             return '';
         }

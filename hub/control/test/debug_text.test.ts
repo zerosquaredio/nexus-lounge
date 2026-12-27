@@ -64,6 +64,7 @@ test("the text view's Debug and Wires", async t => {
     await t.test('word a wire, busy or streaming, and its program', () => {
         assert.equal(wireWords({ id: 'l', from: 'a', to: 'b', kind: 'data', node: 'hub', streaming: true }), 'data from hub, streaming');
         assert.equal(wireWords({ id: 'l', from: 'a', to: 'b', kind: 'data', node: 'n', busy: 3, compute: 2, rate: 60 }), 'data from n, very busy; a program working 2 of 4, 60 steps a minute');
+        assert.equal(wireWords({ id: 'l', from: 'a', to: 'b', kind: 'cast', streaming: true }), "what's played, cast to it, streaming");
         assert.equal(wireWords({ id: 'l', from: 'a', to: 'b', kind: 'terminal', nodes: ['hub', 'n'] }), 'a node terminal opening hub, n');
     });
 });

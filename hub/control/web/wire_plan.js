@@ -17,6 +17,9 @@ export const HubColour = 0x00ff9f;
 export const White = 0xffffff;
 //  a seat's link to its game (no node's): a soft gold
 export const SeatColour = 0xe8c547;
+//  a terminal's to its screen, when its cable has no colour of its own (the
+//  cable's, space_cables.js)
+export const CastColour = 0x35d6ff;
 
 //  sRGB and linear (three.js's own sums, so these match its colours)
 const toLinear = c => (c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4));
@@ -70,10 +73,13 @@ export function nodeHex(id, of) {
 export const linkNodes = link => link.nodes || (link.node ? [link.node] : []);
 
 //  A wire's colour (0xrrggbb): its node's; a node terminal's opening
-//  several, white; a seat's, gold
+//  several, white; a seat's, gold; a cast's, its terminal's cable's
 export function wireHex(link) {
     if ('seat' === link.kind) {
         return SeatColour;
+    }
+    if ('cast' === link.kind) {
+        return /^#[0-9a-f]{6}$/i.test(link.colour || '') ? parseInt(link.colour.slice(1), 16) : CastColour;
     }
     const nodes = linkNodes(link);
     return 1 === nodes.length ? nodeHex(nodes[0], link.of) : White;
@@ -84,6 +90,9 @@ export const cssColour = hex => '#' + hex.toString(16).padStart(6, '0');
 export function wireWords(link) {
     if ('seat' === link.kind) {
         return 'seat' + (link.side ? ': ' + link.side : '');
+    }
+    if ('cast' === link.kind) {
+        return 'cast' + (link.streaming ? ', streaming' : '');
     }
     if ('terminal' === link.kind) {
         return 'terminal: ' + linkNodes(link).join(', ');

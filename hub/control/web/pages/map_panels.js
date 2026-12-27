@@ -802,7 +802,7 @@ function updateIface() {
     while (into.firstChild) { into.removeChild(into.firstChild); }
     state.links.forEach(function (l) {
         //  (a seat's link to its game is no node's)
-        if (l.zone !== shown.iface || 'seat' === l.kind) { return; }
+        if (l.zone !== shown.iface || 'seat' === l.kind || 'cast' === l.kind) { return; }
         var thing = state.entities.get(l.from);
         var name = thing ? (thing.title || nameOf(thing)) : l.from;
         var line = 'terminal' === l.kind ? name + ' (a node terminal)' : name + ': ' + Busy[l.busy || 0];

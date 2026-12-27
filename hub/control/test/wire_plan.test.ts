@@ -18,9 +18,12 @@ test("the map's wires and the 3D view's", async t => {
     await t.test("colour a seat's link gold, a terminal opening several white, and name each", () => {
         assert.equal(wireHex({ kind: 'seat', side: 'white' }), SeatColour);
         assert.equal(wireHex({ kind: 'terminal', nodes: ['hub', 'leaf:x'] }), White);
+        assert.equal(wireHex({ kind: 'cast', colour: '#ff2f86' }), 0xff2f86);
+        assert.equal(wireHex({ kind: 'cast' }), 0x35d6ff);
         assert.equal(wireHex({ kind: 'data', node: 'hub', of: 'hub' }), HubColour);
         assert.equal(cssColour(SeatColour), '#e8c547');
         assert.equal(wireWords({ kind: 'seat', side: 'black' }), 'seat: black');
+        assert.equal(wireWords({ kind: 'cast', streaming: true }), 'cast, streaming');
         assert.equal(wireWords({ kind: 'terminal', nodes: ['hub', 'leaf:x'] }), 'terminal: hub, leaf:x');
         assert.equal(wireWords({ kind: 'data', node: 'leaf:x', busy: 2 }), 'data: leaf:x, busy 2');
     });

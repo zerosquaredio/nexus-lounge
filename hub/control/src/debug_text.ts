@@ -174,6 +174,9 @@ export function wireWords(l: Link): string {
     if ('seat' === l.kind) {
         return `a player's seat${l.side ? ', ' + l.side : ''}`;
     }
+    if ('cast' === l.kind) {
+        return `what's played, cast to it, ${l.streaming ? 'streaming' : 'nobody playing'}`;
+    }
     if ('terminal' === l.kind) {
         return `a node terminal opening ${(l.nodes ?? []).join(', ') || 'no node'}`;
     }

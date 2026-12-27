@@ -70,6 +70,16 @@ describe('links to node interfaces (resource_node.md §1.2)', () => {
         ]);
     });
 
+    it('wires a terminal to the screen it casts to, streaming while someone plays (2026-12-27)', () => {
+        const screen = { id: 'built:s', type: 'built', zone: 'zone:hall' };
+        const terminal = (id: string, zone: string, more: object) => ({ id, type: 'built', zone, cable: 'on', arcade: { casts: 'built:s' }, ...more });
+        const all = [screen, terminal('built:t1', 'zone:hall', { cable: '#ff2f86' }), terminal('built:t2', 'zone:hall', { arcade: { casts: 'built:s', busy: true } }), terminal('built:t3', 'zone:yard', {})] as unknown as Entity[];
+        assert.deepEqual(linksOf(all), [
+            { id: 'link:built:t1:casts', from: 'built:t1', to: 'built:s', kind: 'cast', zone: 'zone:hall', colour: '#ff2f86' },
+            { id: 'link:built:t2:casts', from: 'built:t2', to: 'built:s', kind: 'cast', zone: 'zone:hall', streaming: true },
+        ]);
+    });
+
     it("wires a player's seat at a game to what holds the game in its room, else the game itself (2026-12-21)", () => {
         const game = 'object:did:plc:x/chess';
         const seat = (id: string, zone: string) => ({ id, type: 'built', zone, plays: { game, side: 'white' } });
