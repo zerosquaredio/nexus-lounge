@@ -2,8 +2,8 @@
 //  and spoken over (their faces, bubbles and mouths).
 
 import {
-    Box3, BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Group,
-    LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite,
+    Box3, BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group,
+    Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite,
     SpriteMaterial, Vector3,
 } from '../vendor/three/build/three.module.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
@@ -449,11 +449,9 @@ export class People {
                         mark.position.y = 0.03;
                         group.add(mark);
                     }
-                    //  debug: its size box as a wire frame, its id and kind, its path
+                    //  debug: its id and kind, its path (no box round it: the wires
+                    //  between things show better so, the owner's)
                     if ('debug' === this.v.detail) {
-                        const wire = new LineSegments(new EdgesGeometry(new BoxGeometry(box.x, box.y, box.z)), new LineBasicMaterial({ color: c.build, transparent: true, opacity: 0.6 }));
-                        wire.position.y = box.y / 2;
-                        lean.add(wire);
                         if (t.flight && t.flight.length) {
                             this.v.flightPath(t, group);
                         }

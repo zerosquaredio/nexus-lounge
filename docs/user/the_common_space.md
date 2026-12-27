@@ -565,7 +565,7 @@ draws: **Low** (quick), **Medium** (soft light and shadows), **High**
 (sharper shadows), **Ultra** (on a computer with a strong graphics card:
 smooth edges, the finest shadows, and lamps that cast them; the most work
 by far), or **Debug**: every model as the lines it is made of, with
-each thing's box, its id and a thrown thing's path shown. Things built in
+each thing's id and a thrown thing's path shown. Things built in
 a place don't wear their names in 3D: point at one to see its name, or
 click (tap) it for its panel, with its name and what it is; in build
 mode every thing shows its name, and at Debug those within 6 m do.
