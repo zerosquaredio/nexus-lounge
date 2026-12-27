@@ -229,6 +229,7 @@ It is used by AT OAuth (§3.1) and by any verifier needing a browser
 | `stripe-card` | Payment method on file via Stripe Checkout | Later |
 | `id-check` | Identity verification via a provider (e.g. Stripe Identity) | Later |
 | `age` | The user is an adult (`verified-adult`), checked by a provider, by `id-check`, or by the sysop's own judgement as the board's policy allows. Gates adult areas, and adult spaces on a hub ([hub.md](hub.md) §5.4). AT gives apps no age signal: Bluesky's own age checks, required in some places, aren't readable through the protocol, as far as known (2026-11-08) | Later |
+| `resonite` | The member also controls a Resonite account, linked to their DID (an addition to signing in with AT, not another way in). Resonite runs an ordinary OpenID Connect service at account.resonite.com (code flow with PKCE, a client secret), but an app must be registered by its staff until self-service comes ([issue 6814](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/6814)). Ask for `openid` and `profile`, not `email`. Never take a Resonite password, nor trust a user ID sent from a world: nothing proves it. Opt-in, off by default (looked at 2026-12-26) | Later, if they register us |
 
 Age attestations can travel: a hub decides whether to accept a leaf's
 `verified-adult` (as `peer-attested` does between peer BBSes), and from
