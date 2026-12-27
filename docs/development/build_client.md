@@ -281,8 +281,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   shapes for their kinds: each model's light copy filled in the background's
   colour, then its triangles' edges over it, so what's behind is hidden
   (`web/space_lines.js`). The more triangles, the fainter the lines. What has
-  no model (boards' doors, the chess table) keeps its plain shape. *On the
-  test hub, not live.*
+  no model (boards' doors, the chess table) keeps its plain shape. *Live.*
 - **F12 keeps a picture** in the client (the owner's, 2026-12-27): a PNG in
   `Pictures\Cyberclient`; Shift+F12 the developer tools. *Built.*
 - **Other rooms made so**: the rooms of the default world.
