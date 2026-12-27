@@ -16,6 +16,7 @@ import {
 } from './space_common.js';
 import { GateFill } from './space_gates.js';
 import { label, screenTexture } from './space_labels.js';
+import { ZoneSky } from './space_light.js';
 import { gateFrame } from './wire_plan.js';
 
 //  the light out of doors, and in a room with its own shell, dimmer, its
@@ -149,6 +150,7 @@ export class RoomMaker {
     buildRoom(zone, far = false) {
         const c = this.v.colours;
         if (!far) {
+            this.v.light.drop();
             this.v.portalPanes = new Map();
             this.v.gateFrames = new Map();
             this.v.gateways.dropPockets();
@@ -221,6 +223,7 @@ export class RoomMaker {
             catcher.receiveShadow = true;
             catcher.raycast = () => {};
             room.add(catcher);
+            room.userData.catcher = catcher;
         }
         if (!far) {
             this.placeSun(sx, sz, tall);
@@ -697,7 +700,8 @@ export class RoomMaker {
     //  light where it is, coloured as its glow's lit pixels are; the room's
     //  MaxLamps biggest kept, placed again as each model comes
     lampsIn(model, room) {
-        if (!this.v.shadows() || room.userData.gone) {
+        //  (nor where the room's own model marks its lamps: space_light.js)
+        if (!this.v.shadows() || room.userData.gone || this.v.light.on) {
             return;
         }
         model.updateWorldMatrix(true, true);
@@ -787,8 +791,16 @@ export class RoomMaker {
         return c;
     }
 
+    //  How strongly what's all round is reflected
+    reflections() {
+        return this.v.indoors && !this.v.light.around() ? IndoorReflections : 1;
+    }
+
     //  How strong the light from above is, at this detail and in this place
     skyLight() {
+        if (this.v.light.on) {
+            return ZoneSky;
+        }
         if (this.v.shadows()) {
             return this.v.indoors ? IndoorSky : OutdoorSky;
         }
@@ -806,7 +818,7 @@ export class RoomMaker {
         if (this.v.hemi) {
             this.v.hemi.intensity = this.skyLight();
         }
-        this.v.scene.environmentIntensity = indoors ? IndoorReflections : 1;
+        this.v.scene.environmentIntensity = this.reflections();
         if (this.v.shadows()) {
             this.v.scene.environment = this.environmentHere();
         }
@@ -817,6 +829,10 @@ export class RoomMaker {
     //  the sky picture once read (read the first time it's wanted), the
     //  studio light till then
     environmentHere() {
+        const own = this.v.light.around();
+        if (own) {
+            return own;
+        }
         if (this.v.indoors) {
             return this.v.environment;
         }

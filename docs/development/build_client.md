@@ -149,7 +149,52 @@ same room with real materials (roughness, bumps), its lamps lit as it's
 drawn, and real reflections: work for the Ultra detail, with web-sized files.
 The finer room and its script are in `art-drafts/apartment`.
 
+**The same room of real materials** (2026-12-26, on the test hub only):
+
+| | Light painted on | Real materials |
+|---|---|---|
+| File | 12.5 MB | 18.4 MB |
+| Triangles | 118,000 | 103,000 |
+| Frames a second, Ultra | 121 to 134 | 106 to 121 |
+| High and Medium | not measured again | 240, the screen's most |
+| Low | the hub's copy | the hub's copy, 61 parts |
+
+It's plainly better, and runs at High and Medium too, with softer
+reflections. So such a room needs no `3d-ultra` file: the web's `3d` is the
+one file for every detail but Low, and Ultra only draws it better.
+
+How it works (`web/space_light.js`): the model says in its `extras` what it
+is, and a model that says nothing is drawn as before.
+
+- A material's `hubSoftLight`: its occlusion picture holds the soft light
+  (bounced, from the sky and from strips), as a square root, times this. The
+  lamps themselves are drawn live, with shadows, so what's polished shines.
+- `hubMirror`: a polished floor, reflecting the room itself at Ultra.
+  `hubPane`: a window's glass, which adds only what it reflects.
+- Nodes: `hubLamp` (red, green, blue, candela, how near it starts), and
+  `hubZone` with `hubZoneFrom` and `hubZoneTo`: a room within the room, whose
+  surroundings are drawn once from its middle for metal and gloss to reflect.
+- What it changes in three.js's shaders is held by `test/space_light.test.ts`,
+  so another release of three.js can't break it unseen.
+
+Lessons: glass must be clear in the file itself, as Low and other viewers
+don't light it; parts using the same pictures should share one material, or
+the hub's Low copy is over its 64 parts and Low is sent a far larger file.
+The city outside is a picture made from 99.Miles' night towers (CC BY), with
+a few real towers nearer. Scripts: `art-drafts/apartment/tools`.
+
 ## 4. Later
+
+- **Other rooms made so**: the bedroom's strong purple toned down; the
+  mirror for the Long Street's wet ground; the rooms of the default world.
+- **More of a city past the window**: a few large detailed towers near by.
+  Found, CC BY, not downloaded: Alexis' "Procedurally made Cyberpunk
+  building" and 99.Miles' "Low Poly Night City Building Skyline".
+- **A real company's name** (CapitaLand) is on a roof in 99.Miles' tower
+  pack. It's painted out of the skyline; whether it shows on the Long
+  Street, which uses the same pack, is to be looked at.
+- **A place whose Low copy is refused** (over 64 parts) is sent larger files
+  with only a line in the log: tell an admin on the Library page.
 
 - **Signing in** through the computer's own browser instead of the window,
   so passwords are typed where the address shows (and saved ones work).

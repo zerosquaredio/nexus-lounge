@@ -111,15 +111,19 @@ export const DetailNames = { debug: 'Debug', low: 'Low', medium: 'Medium', high:
 //    screen's own: finer costs a third of the frames, and shows nothing)
 //  - glass: real glass, seen through bent; gates: the far side's share of
 //    the view's own dots
+//  - mirror: a polished floor's reflection, as a share of the view's dots;
+//    zones: the side of the pictures a room's surfaces reflect
+//    (space_light.js); roomShadows: how many of the lamps such a room
+//    marks cast shadows
 //  - lampShadows: how many of a room's lamps cast shadows; all: things
 //    take shadows too, not the place alone
-const Plain = { lit: false, sun: 0, soft: 0, effects: false, smooth: 0, corners: 16, cornerDots: 1, glass: false, gates: 0.5, lampShadows: 0, all: false };
+const Plain = { lit: false, sun: 0, soft: 0, effects: false, smooth: 0, corners: 16, cornerDots: 1, glass: false, gates: 0.5, mirror: 0, zones: 256, roomShadows: 2, lampShadows: 0, all: false };
 const Draws = {
     debug: Plain,
     low: Plain,
     medium: { ...Plain, lit: true, sun: 1024, soft: 4 },
     high: { ...Plain, lit: true, sun: 2048, soft: 2, effects: true, glass: true, gates: 1 },
-    ultra: { ...Plain, lit: true, sun: 8192, soft: 3, effects: true, smooth: 4, corners: 32, cornerDots: 0.5, glass: true, gates: 1, lampShadows: 3, all: true },
+    ultra: { ...Plain, lit: true, sun: 8192, soft: 3, effects: true, smooth: 4, corners: 32, cornerDots: 0.5, glass: true, gates: 1, mirror: 0.5, zones: 512, roomShadows: 4, lampShadows: 3, all: true },
 };
 export const drawsAt = detail => Draws[detail] || Plain;
 

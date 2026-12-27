@@ -34,7 +34,7 @@ import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
 import { ChessPlay } from './space_chess_play.js';
 import {
-    BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, drawsAt, flipFrame, IndoorReflections, IndoorSun,
+    BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, drawsAt, flipFrame, IndoorSun,
     isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { Cables } from './space_cables.js';
@@ -48,6 +48,7 @@ import {
     faces, label, LabelLayer, LabelSizes, NearLabelMetres, PersonLabelScale, tagAt, tagEye, Tags, tagScale,
 } from './space_labels.js';
 import { People } from './space_people.js';
+import { RoomLight } from './space_light.js';
 import { RoomMaker } from './space_room.js';
 import { CastScreen, Casts } from './space_casts.js';
 import { RainScreen, screenParts, showOn } from './space_screens.js';
@@ -201,6 +202,7 @@ class View3D {
         this.wearing = new Wearing(this);
         this.grounds = new Grounds(this);
         this.gateways = new Gateways(this);
+        this.light = new RoomLight(this);
         this.roomMaker = new RoomMaker(this);
         this.people = new People(this);
         this.hipDecks = new HipDecks(this);
@@ -2149,7 +2151,7 @@ class View3D {
         }
         this.scene.environment = lit ? this.roomMaker.environmentHere() : null;
         this.hemi.intensity = this.roomMaker.skyLight();
-        this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
+        this.scene.environmentIntensity = this.roomMaker.reflections();
         if (lit && !this.sun) {
             this.sun = new DirectionalLight(0xffffff, OutdoorSun);
             this.sun.castShadow = true;
@@ -2164,7 +2166,7 @@ class View3D {
         }
         this.effects(draws.effects);
         if (this.sun) {
-            this.sun.visible = lit;
+            this.sun.visible = lit && !this.light.on;
             this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
             const size = draws.sun || 1024;
             if (this.sun.shadow.mapSize.x !== size) {
@@ -2235,6 +2237,7 @@ class View3D {
     //  A frame, at High with its effects (space_fx.js), else drawn plainly
     drawFrame() {
         this.capTags();
+        this.light.tick(performance.now());
         if (this.fxWanted && !this.fx && !this.fxFailed) {
             try {
                 this.fxFor = this.draws();
@@ -2392,6 +2395,7 @@ class View3D {
         this.gateways.dropPockets();
         clearTimeout(this.toldTimer);
         this.effects(false);
+        this.light.stop();
         if (this.audio) {
             this.audio.pause();
             this.audio.removeAttribute('src');

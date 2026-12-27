@@ -566,6 +566,12 @@ export class Wearing {
                 }
             });
         }
+        //  a room of real materials, and what stands in it
+        if (shell && lampsInto) {
+            this.v.light.room(model, lampsInto);
+        } else if ('person' !== group.userData.kind) {
+            this.v.light.took(model);
+        }
         let clips = gltf.animations || [];
         //  an avatar: its own clips made to play through its normalized
         //  bones, and the hub's shared ones (H43 step e) for each it

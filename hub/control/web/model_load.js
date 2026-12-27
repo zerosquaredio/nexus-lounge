@@ -22,6 +22,7 @@ import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
 import { VRMLoaderPlugin, VRMUtils } from '../vendor/three/examples/jsm/libs/three-vrm.module.min.js';
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from '../vendor/three/examples/jsm/libs/three-vrm-animation.module.min.js';
 import { addressesNamed, modelJson } from './model_file.js';
+import { softLit } from './space_light.js';
 
 //  KTX2 textures need to know what the graphics card takes, so the loader
 //  is made once a page has its renderer; without one, a model with them
@@ -161,6 +162,10 @@ export async function parseGlb(data, share = null) {
             freeModel(gltf.scene);
         }
         throw outside;
+    }
+    //  a room of real materials: its soft light
+    if (gltf.scene) {
+        softLit(gltf.scene);
     }
     //  a VRM 0.x faces the other way from 1.0 and from glTF's front
     if (gltf.userData && gltf.userData.vrm) {
