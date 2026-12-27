@@ -204,8 +204,8 @@ clicks; watched from a second browser. All as it should be.
   PlayCanvas's maintained tools (never our own decoders), drawn by a
   three.js splat renderer chosen then; glTF's splat extension, once
   settled, as the one form we keep.
-- **Full screen on a phone: a pull-tab** (the owner's; built 2026-12-27, on the
-  test hub only; `web/pages/map_drawer.js`). On a touch screen at most 60rem
+- **Full screen on a phone: a pull-tab** (the owner's; live 2026-12-27;
+  `web/pages/map_drawer.js`). On a touch screen at most 60rem
   wide, full screen gives the view all of the screen (it had 47% upright and
   44% sideways at 430 by 932), and the page's own bar and text panel are moved
   into a drawer pulled out by a tab: at the bottom upright, on the right
