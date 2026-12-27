@@ -415,7 +415,8 @@ ${WorldCss}
 .space-3d .stage .build-bar { margin: 0; }
 .space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .space-3d canvas:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-.space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
+.space-3d .fps { position: absolute; top: .3rem; right: .5rem; padding: .1rem .4rem; border-radius: .3rem; font-size: 1rem; font-variant-numeric: tabular-nums; color: #e6edf3; background: rgba(0, 0, 0, .6); pointer-events: none; }
+.space-3d .fps:empty { display: none; }
 .space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
 .space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
