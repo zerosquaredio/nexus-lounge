@@ -53,9 +53,17 @@ export function licenceLink(written: string): string {
     return /^CC-BY(-NC)?(-SA|-ND)?$/.test(name) && 1 === versions.length ? `https://creativecommons.org/licenses/${name.slice(3).toLowerCase()}/${versions[0]}/` : '';
 }
 
+//  |cell| as it reads, without Markdown's marks: a link as its words, and
+//  with |links| its address after them
+const plain = (cell: string, links = false): string =>
+    cell
+        .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, words: string, url: string) => (links && words !== url ? `${words} (${url})` : words))
+        .replace(/\*\*|`/g, '')
+        .replace(/\\([\\|*_`[\]])/g, '$1');
+
 const link = (cell: string): { text: string; url: string } => {
     const m = /\[([^\]]*)\]\(([^)]*)\)/.exec(cell);
-    return m ? { text: m[1]!, url: m[2]! } : { text: cell, url: '' };
+    return m ? { text: plain(m[1]!), url: m[2]! } : { text: plain(cell), url: '' };
 };
 
 export interface Credited {
@@ -79,7 +87,7 @@ export interface Credited {
 //  with how to credit what's in them
 export function readFolderWords(written: string): string {
     const m = /^(?:\*\*)?Description:(?:\*\*)?[ \t]*(.*(?:\r?\n(?!\s*$|\||#).+)*)/im.exec(written.split(/^\|/m)[0]!);
-    return m ? m[1]!.replace(/\s+/g, ' ').trim() : '';
+    return m ? plain(m[1]!, true).replace(/\s+/g, ' ').trim() : '';
 }
 
 //  The files of a CREDITS.md's table, of any kind, by its headings
@@ -106,7 +114,7 @@ export function readCredits(written: string): Credited[] {
         const cell = (name: string): string => cells[heads!.indexOf(name)] ?? '';
         const work = link(cell('work'));
         for (const name of cell('file').replace(/`/g, '').split(/,\s*|<br>/).filter(Boolean)) {
-            out.push({ name, title: work.text || name, words: [cell('clips'), cell('changes')].filter(Boolean).join('; '), description: cell('description'), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), licenceUrl: licenceLink(cell('licence') || whole), url: work.url, changes: cell('changes') });
+            out.push({ name, title: work.text || name, words: [plain(cell('clips')), plain(cell('changes'), true)].filter(Boolean).join('; '), description: plain(cell('description'), true), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), licenceUrl: licenceLink(cell('licence') || whole), url: work.url, changes: plain(cell('changes'), true) });
         }
     }
     return out;

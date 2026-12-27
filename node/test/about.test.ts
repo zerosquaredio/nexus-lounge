@@ -73,6 +73,12 @@ describe('what a file is', () => {
 
     it('has none for a folder\'s own papers', () => assert.deepEqual(tagsFor('objects/doors/CREDITS.md', {}), []));
 
+    it('reads as words, without the marks they were written with', () => {
+        const [c] = readCredits('| File | Work | Maker | Licence | Description | Changes |\n|---|---|---|---|---|---|\n| `a_b.glb` | [Earth \\| Grid](https://x.test/a) | [Bo](https://x.test/bo) | CC0 | A **big** globe | its `idle` clip; [a picture](https://x.test/p) by Cy, screen_1 |\n');
+        assert.deepEqual([c!.name, c!.title, c!.url, c!.by, c!.description, c!.changes], ['a_b.glb', 'Earth | Grid', 'https://x.test/a', 'Bo', 'A big globe', 'its idle clip; a picture (https://x.test/p) by Cy, screen_1']);
+        assert.equal(readFolderWords('Description: **Doors**, from [here](https://x.test/).\n'), 'Doors, from here (https://x.test/).');
+    });
+
     it("links a licence to its own page, never another's", () => {
         const by = 'https://creativecommons.org/licenses/by/4.0/';
         assert.equal(licenceLink('[CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) (both)'), by, 'words after it');
