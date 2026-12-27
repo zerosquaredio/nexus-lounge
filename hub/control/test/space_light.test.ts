@@ -136,25 +136,44 @@ describe('a wet road', () => {
 });
 
 describe('a thing that marks its lamps', () => {
-    it('is lit by them at Low too, a few at once, and they go when it does', () => {
-        const v: any = { ...view(0), shadows: () => false };
+    it('is lit by them at Low too, the nearest few, and they go when it does', () => {
+        const v: any = { ...view(0), shadows: () => false, camera: { position: new Vector3() } };
         const light = new RoomLight(v);
-        const lamp = (candela: unknown) => {
+        const lamp = (x: number, candela: unknown) => {
             const thing = new Group();
             const at = new Group();
+            at.position.x = x;
             at.userData = { hubLamp: [1, 0.8, 0.5, candela] };
             thing.add(at);
             v.scene.add(thing);
             light.lampsOn(thing);
-            return { thing, lit: at.children as any[] };
+            return thing;
         };
-        const first = lamp(9);
-        assert.equal(first.lit[0].intensity, 9);
-        assert.ok(lamp(900).lit[0].intensity <= 30, 'no stronger than a lamp');
-        assert.equal(lamp(9).lit.length, 0, 'two at once');
-        first.thing.removeFromParent();
-        assert.equal(lamp('bright').lit.length, 0, 'not a lamp');
-        assert.equal(lamp(9).lit.length, 1);
+        let now = 1000;
+        const settle = () => {
+            for (let i = 0; i < 12; i++) {
+                light.shine((now += 100));
+            }
+            return light.thingLamps.map((l: any) => [Math.round(l.light.position.x), l.light.intensity]).sort((a: number[], b: number[]) => a[0]! - b[0]!);
+        };
+        const first = lamp(1, 9);
+        assert.deepEqual(settle(), [[1, 9]]);
+        lamp(5, 900);
+        lamp(20, 7);
+        lamp(2, 'bright');
+        assert.deepEqual(settle(), [[1, 9], [5, 30]], 'two at once, no stronger than a lamp');
+        //  walking on: the nearest now, by the same lights
+        const lights = light.thingLamps.map((l: any) => l.light);
+        v.camera.position.x = 19;
+        light.shine((now += 300));
+        const dimming = light.thingLamps.find((l: any) => 1 === l.light.position.x)!.light.intensity;
+        assert.ok(dimming > 0 && dimming < 9, 'fading, not gone at once');
+        assert.deepEqual(settle(), [[5, 30], [20, 7]]);
+        assert.deepEqual(light.thingLamps.map((l: any) => l.light), lights);
+        first.removeFromParent();
+        assert.deepEqual(settle(), [[5, 30], [20, 7]]);
+        v.scene.clear();
+        assert.deepEqual(settle(), []);
         assert.equal(light.on, false);
     });
 });

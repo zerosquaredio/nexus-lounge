@@ -220,12 +220,13 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
 - **Neon signs in the hub's lighter copies** keep their letters' outlines
   (live 2026-12-27): the Lucky Cat's had lost 40% of their
   area at Low. Objects with a part that glows are copied again.
-- **A thing's own lamp**: a `hubLamp` mark in a thing's model now lights it
-  at every detail, Low too (two at once there, four above it), and moves and
-  goes with the thing. The first is a lamp hung over the Lucky Cat's grill
-  (live 2026-12-27). To try on the owner's phone, for its cost;
-  then lamps for the street's other stalls. Not yet: such lamps casting
-  shadows at Ultra.
+- **A thing's own lamp**: a `hubLamp` mark in a thing's model lights it at
+  every detail, Low too, and moves and goes with the thing. The first is a
+  lamp hung over the Lucky Cat's grill (live 2026-12-27). Then the wok stall
+  and the two drinks carts, and with them the nearest lamps lit, two at once
+  at Low and four above it, fading from one to the next as one walks (built
+  2026-12-27, not live yet; `art-drafts/city/tools/lamp.py`). Not yet: such
+  lamps casting shadows at Ultra.
 - **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
   Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128

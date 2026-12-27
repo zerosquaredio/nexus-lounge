@@ -34,12 +34,17 @@ export const ZoneSky = 0.05;
 //  lamps a model may mark, and those of them that cast shadows at most
 const MostLamps = 8;
 //  A thing's own lamps (hubLamp marks in its model, the Lucky Cat's over its
-//  grill): lit at every detail, these many at once, at Low and above it; no
+//  grill): lit at every detail, the nearest these many, at Low and above it; no
 //  stronger than this, however strong they say, and no farther (metres)
 const ThingLampsLow = 2;
 const ThingLamps = 4;
 const ThingCandela = 30;
 const ThingReach = 5;
+//  how often the nearest are looked for, how long one takes to fade in or
+//  out, and how much nearer one lit already counts
+const PickMs = 250;
+const FadeMs = 400;
+const LitNearer = 0.85;
 const lampMark = x => Array.isArray(x.hubLamp) && (4 === x.hubLamp.length || 5 === x.hubLamp.length) && x.hubLamp.every(v => v >= 0 && v < 1000);
 //  after the last thing came, how long till the zones are looked at (again)
 const SettleMs = 700;
@@ -213,8 +218,14 @@ export class RoomLight {
         this.v = v;
         this.zones = [];
         this.lamps = [];
-        //  the lamps things carry (lampsOn)
+        //  the lamps things mark (lampsOn), those nearest, and the lights
+        //  that go to them (shine)
+        this.marked = [];
+        this.near = [];
         this.thingLamps = [];
+        this.pickAt = 0;
+        this.shoneAt = 0;
+        this.spot = new Vector3();
         this.floors = [];
         //  how high the wet road is, where the floors are one
         this.level = null;
@@ -262,24 +273,60 @@ export class RoomLight {
         this.pmrem = null;
     }
 
-    //  |model|, a thing's, put on: the lamps it marks lit where they are, a
-    //  part of it, so they move and go as it does
+    //  |model|, a thing's, put on: the lamps it marks known, for shine() to
+    //  light where they are, so they move and go as it does
     lampsOn(model) {
-        const inView = o => {
-            while (o.parent) {
-                o = o.parent;
+        model.traverse(o => lampMark(marks(o)) && this.marked.push(o));
+        this.pickAt = 0;
+    }
+
+    //  The marked lamps nearest the eye lit, by the same few lights, each let
+    //  fade where it was and brighten where it goes next: how many lights
+    //  there are is in every material's shader, so that changes only as
+    //  things come and go
+    shine(now) {
+        if (!this.marked.length && !this.thingLamps.length) {
+            return;
+        }
+        const eye = this.v.camera.position;
+        if (now >= this.pickAt) {
+            this.pickAt = now + PickMs;
+            this.marked = this.marked.filter(o => {
+                let top = o;
+                while (top.parent) {
+                    top = top.parent;
+                }
+                return top === this.v.scene;
+            });
+            const many = Math.min(this.marked.length, this.v.shadows() ? ThingLamps : ThingLampsLow);
+            while (this.thingLamps.length > many) {
+                this.thingLamps.pop().light.removeFromParent();
             }
-            return o === this.v.scene;
-        };
-        this.thingLamps = this.thingLamps.filter(inView);
-        const places = [];
-        model.traverse(o => lampMark(marks(o)) && places.push(o));
-        for (const at of places.slice(0, Math.max(0, (this.v.shadows() ? ThingLamps : ThingLampsLow) - this.thingLamps.length))) {
-            const [r, g, b, candela] = marks(at).hubLamp;
-            const light = new PointLight(0xffffff, Math.min(candela, ThingCandela), ThingReach, 2);
-            light.color.setRGB(r, g, b);
-            at.add(light);
-            this.thingLamps.push(light);
+            while (this.thingLamps.length < many) {
+                const light = new PointLight(0xffffff, 0, ThingReach, 2);
+                this.v.scene.add(light);
+                this.thingLamps.push({ light, at: null, on: 0 });
+            }
+            //  (one lit already counts as nearer, so two alike don't take turns)
+            const far = o => o.getWorldPosition(this.spot).distanceTo(eye) * (this.thingLamps.some(l => l.at === o) ? LitNearer : 1);
+            this.near = this.marked.map(o => ({ o, far: far(o) })).sort((a, b) => a.far - b.far).slice(0, many).map(x => x.o);
+        }
+        const step = Math.min(1, Math.max(0, now - this.shoneAt) / FadeMs);
+        this.shoneAt = now;
+        for (const l of this.thingLamps) {
+            const stays = l.at && this.near.includes(l.at);
+            l.on = Math.min(1, Math.max(0, l.on + (stays ? step : -step)));
+            if (!stays && 0 === l.on) {
+                l.at = this.near.find(o => !this.thingLamps.some(k => k.at === o)) || null;
+            }
+            if (l.at) {
+                const [r, g, b, candela] = marks(l.at).hubLamp;
+                l.light.color.setRGB(r, g, b);
+                l.at.getWorldPosition(l.light.position);
+                l.light.intensity = l.on * Math.min(candela, ThingCandela);
+            } else {
+                l.light.intensity = 0;
+            }
         }
     }
 
@@ -463,6 +510,7 @@ export class RoomLight {
         if (!this.v.renderer) {
             return;
         }
+        this.shine(now);
         if (!this.on) {
             return this.reflect();
         }
