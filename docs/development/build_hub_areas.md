@@ -486,6 +486,25 @@ moved into the alleys, clear of the shops' doors.
   is (it has no sign-in of its own), leave out its optional picture maker (that
   model's licence forbids commercial use) and find out what made the pictures
   that come with it.
+- **Zork I, II and III on the arcade's cabinets** (the owner's, 2026-12-27).
+  Microsoft, Xbox and Activision put their source under MIT on 2025-11-20
+  (github.com/historicalsource/zork1, zork2, zork3; LICENSE and `COMPILED/*.z3`,
+  about 90 KB each, seen in all three). The licence is for the code: no box art,
+  no logo, no trademark rights, so the names only say which game it is. Played by
+  an interpreter in the player's own browser (Parchment or ifvms.js, both MIT), as
+  the other games are, cut off from the internet. Three of the retro machines
+  along the walls hold no game yet. Text drawn large, to be read on a wall; a
+  saved game kept in the player's browser. To find out: that the interpreter
+  runs in the sandboxed frame, and typing on a phone.
+- **Watching a game full screen** (the owner's, 2026-12-27): from a wall
+  screen's or a busy terminal's panel, in a browser or the client.
+  - *First:* **Watch full screen**, with the picture sent now (1280 by 720, 30 a
+    second, 2.5 Mbit/s), Escape to come back.
+  - *Then:* a finer picture beside it (1920 by 1080, 60 a second, about 8 Mbit/s),
+    sent only while someone watches full screen and the player's computer and
+    connection keep up; each watcher gets what theirs can carry. Measure what it
+    costs the player's game, and the server, by the number watching.
+  - Sound stays the player's alone unless they choose to share it.
 - Later: the next street; moving signs; people and sounds; rain.
 
 ## 10. Things that take you somewhere (live 2026-12-26)
