@@ -224,8 +224,8 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   every detail, Low too, and moves and goes with the thing. The first is a
   lamp hung over the Lucky Cat's grill (live 2026-12-27). Then the wok stall
   and the two drinks carts, and with them the nearest lamps lit, two at once
-  at Low and four above it, fading from one to the next as one walks (built
-  2026-12-27, not live yet; `art-drafts/city/tools/lamp.py`). Not yet: such
+  at Low and four above it, fading from one to the next as one walks (live
+  2026-12-27; `art-drafts/city/tools/lamp.py`). Not yet: such
   lamps casting shadows at Ultra.
 - **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
