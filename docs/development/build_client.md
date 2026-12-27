@@ -189,23 +189,30 @@ the hub's Low copy is over its 64 parts and Low is sent a far larger file.
 The city outside is a picture made from 99.Miles' night towers (CC BY), with
 a few real towers nearer. Scripts: `art-drafts/apartment/tools`.
 
+**The bedroom quieter, the view nearer** (2026-12-27, on the test hub). The
+bedroom's purple was in its maker's pictures as well as its light: the magenta
+is taken out of the pictures before the light is worked out, the great pink
+lamp is moonlight now, and only the neon lines are pink. Past the window stand
+two detailed towers, Alexis' "Procedurally made Cyberpunk building" (1.19
+million triangles, stacked twice, its windows lit) and a glass one of
+99.Miles', each a cut-out picture on a panel where it would stand, about 125 m
+off (`near_towers.py`): 4 triangles that still shift as one walks. The pink
+sign by the window reads ギブスン電算.
+
 ## 4. Later
 
-- **Other rooms made so**: the bedroom's strong purple toned down; the
-  rooms of the default world.
+- **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
   Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128
   frames a second without the mirror, 75, 120 and 120 with it; High 240 or near
   it with a mirror of 0.35. To be tried on a lesser card before it's on.
-- **More of a city past the window**: a few large detailed towers near by.
-  Found, CC BY, not downloaded: Alexis' "Procedurally made Cyberpunk
-  building" and 99.Miles' "Low Poly Night City Building Skyline".
 - **A real company's name** (CapitaLand) is on a roof in 99.Miles' tower
   pack. It's painted out of the skyline and of the Long Street's towers, where
   the tower at the street's end now carries a made-up one, Gibson Computing
   (the owner's), written ギブスン電算 so it sits among the other signs (live
   2026-12-26; its letters from M PLUS Rounded 1c, SIL Open Font
-  Licence). It could go in the apartment's view too.
+  Licence). It's in the
+  apartment's view too, on the test hub.
 - **The Long Street's Low copy** was refused, at 65 parts for 64, so Low was
   sent Medium's 9 MB: materials alike but for their names are now one, 62
   parts with the sign (live 2026-12-26).
