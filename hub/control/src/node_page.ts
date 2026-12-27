@@ -8,7 +8,7 @@
 
 import { sizeText } from './board_files.ts';
 import { esc } from './html.ts';
-import { fileTag } from './node_about.ts';
+import { fileTag, MaxDescription } from './node_about.ts';
 import { ViewerStyle } from './model_files.ts';
 import { picturesBeside, type NodeFile, type NodeKeeping } from './node_files.ts';
 import { pageScript } from './page_script.ts';
@@ -56,6 +56,8 @@ export const NodePageStyle = `
 #node-add-list { overflow-wrap: anywhere; }
 section.panel { margin: var(--s4) 0; } section.panel h2 { margin-top: 0; } section.panel > :last-child { margin-bottom: 0; }
 .node-files td { overflow-wrap: anywhere; }
+.node-files th { white-space: nowrap; min-width: 4.5rem; }
+.node-files th.c { min-width: 0; }
 .node-files td:nth-last-child(2) { overflow-wrap: normal; }
 .node-files .n { white-space: nowrap; text-align: right; }
 .node-files small, .node-tags { font-size: var(--t-sm); } .node-tags > * { display: inline-block; margin-right: var(--s2); }
@@ -238,14 +240,14 @@ type Looking = { find?: string; tag?: string };
 const TagsShown = 24;
 
 //  Those of |files| with every word of |find| in their name, folders, title,
-//  maker or tags, and the tag |tag|
+//  maker, description or tags, and the tag |tag|
 export function findFiles(files: readonly NodeFile[], { find = '', tag = '' }: Looking): NodeFile[] {
     const words = find.toLowerCase().split(/\s+/).filter(Boolean);
     return files.filter(f => {
         if (f.path.startsWith('@sites/') || (tag && !f.about?.tags.includes(tag))) {
             return false;
         }
-        const said = [f.path, f.about?.title, f.about?.by, f.about?.licence, ...(f.about?.tags ?? [])].join('\n').toLowerCase();
+        const said = [f.path, f.about?.title, f.about?.by, f.about?.licence, f.about?.description, ...(f.about?.tags ?? [])].join('\n').toLowerCase();
         return words.every(w => said.includes(w));
     });
 }
@@ -301,8 +303,9 @@ ${
 ${field('title', 'Title', 120)}
 ${field('by', 'Made by', 120)}
 ${field('licence', 'Licence', 40)}
+${adds.describes ? `<p><label for="file-description">What it is</label><br><textarea id="file-description" name="description" rows="3" maxlength="${MaxDescription}">${esc(a.description ?? '')}</textarea><input type="hidden" name="was-description" value="${esc(a.description ?? '')}"></p>` : ''}
 <p><label for="file-tags">Tags, with commas between</label><br><textarea id="file-tags" name="tags" rows="3" maxlength="2000">${tags}</textarea><input type="hidden" name="was-tags" value="${tags}"></p>
-<p class="hint">Empty a title, maker or licence to go back to what the file or its CREDITS.md says. This is kept on your node; the file itself isn’t changed.</p>
+<p class="hint">Empty any of these but the tags to go back to what the file or its CREDITS.md says. This is kept on your node; the file itself isn’t changed.</p>
 <p><button class="primary">Save</button></p></form>
 ${a.own ? `<form method="post" action="${DescribePath}">${who}<input type="hidden" name="reset" value="1"><p><button>Undo all my changes to this file</button></p></form>` : ''}`
 }`;
@@ -378,7 +381,7 @@ function described(f: NodeFile): string {
         a.triangles && `${a.triangles.toLocaleString('en')} triangles`,
         a.clips && `${a.clips} movement${1 === a.clips ? '' : 's'}`,
     ].filter(Boolean);
-    return `${facts.length ? `<br><small class="dim">${facts.join(' · ')}</small>` : ''}${a.tags.length ? `<br><span class="node-tags">${tagLinks(a.tags)}</span>` : ''}`;
+    return `${a.description ? `<br>${esc(a.description)}` : ''}${facts.length ? `<br><small class="dim">${facts.join(' · ')}</small>` : ''}${a.tags.length ? `<br><span class="node-tags">${tagLinks(a.tags)}</span>` : ''}`;
 }
 
 //  The files on a node, a folder at a time, or those looked for
@@ -425,13 +428,15 @@ export function nodeFilesView(files: readonly NodeFile[], query: URLSearchParams
     const listed = here.slice((page - 1) * PerPage, page * PerPage);
     const under = (name: string) => (folder ? `${folder}/${name}` : name);
     const each = [...listed.map(f => f.path), ...(1 === page ? folders.map(f => under(f.name)) : [])];
+    //  what its CREDITS.md says of a folder, as |put| puts it
+    const folderSaid = (path: string, put: (words: string) => string) => (adds.folderWords?.has(path) ? put(esc(adds.folderWords.get(path)!)) : '');
     const moves = each.some(p => mayArrange(p, adds));
     const some = moves || each.some(p => mayTag(p, adds));
     const box = (path: string, name: string) => (some ? `<td class="c">${mayArrange(path, adds) || mayTag(path, adds) ? `<input type="checkbox" name="item" value="${esc(path)}" aria-label="Choose ${esc(name)}">` : ''}</td>` : '');
     const rows = [
         ...(1 === page ? folders : []).map(
             f =>
-                `<tr>${box(under(f.name), f.name)}<td><span class="kind" aria-hidden="true">📁</span><a href="${esc(link(under(f.name)))}">${esc(folderTitle(f.name))}</a></td><td>${count(f.files)}</td><td class="n">${sizeText(f.size)}</td></tr>`
+                `<tr>${box(under(f.name), f.name)}<td><span class="kind" aria-hidden="true">📁</span><a href="${esc(link(under(f.name)))}">${esc(folderTitle(f.name))}</a>${folderSaid(under(f.name), (w: string) => `<br><small class="dim">${w}</small>`)}</td><td>${count(f.files)}</td><td class="n">${sizeText(f.size)}</td></tr>`
         ),
         ...listed.map(f => {
             const at = f.path.lastIndexOf('/');
@@ -456,7 +461,7 @@ ${finder(files, looking)}
 ${
     found
         ? `<p role="status">${count(here.length)}${tag ? ` tagged <strong>${esc(tag)}</strong>` : ''}${find ? ` with “${esc(find)}”` : ''}. <a href="${link('')}">All folders</a></p>`
-        : `<nav aria-label="Folder">${way}</nav>`
+        : `<nav aria-label="Folder">${way}</nav>${folderSaid(folder, w => `<p>${w}</p>`)}`
 }
 ${some ? `<form method="post" action="${ArrangePath}"><input type="hidden" name="back" value="${esc(back)}">` : ''}<table class="node-files"><thead><tr>${some ? '<th class="c"></th>' : ''}<th scope="col">Name</th><th scope="col">Kind</th><th scope="col" class="n">Size</th></tr></thead>
 <tbody>${rows || `<tr><td colspan="3" class="dim">${found ? 'Nothing found.' : 'Nothing in it yet.'}</td></tr>`}</tbody></table>${some ? `

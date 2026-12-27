@@ -5,7 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
-import { fileAbout, fileTag, type FileAbout } from './node_about.ts';
+import { fileAbout, fileTag, fileWords, type FileAbout } from './node_about.ts';
 import type { NodeLines } from './node_lines.ts';
 import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash, randomBytes } from 'node:crypto';
@@ -103,6 +103,10 @@ export interface NodeKeeping {
     empty: string[];
     //  whether it takes tags for many files at once (1.11)
     tagsMany?: boolean;
+    //  whether it keeps descriptions of files, and what it says of its
+    //  folders, by path (1.12)
+    describes?: boolean;
+    folderWords?: ReadonlyMap<string, string>;
     bin: { id: string; path: string; at: string; files: number; size: number; folder: boolean }[];
 }
 
@@ -137,6 +141,14 @@ function keepingOf(raw: Record<string, unknown>): NodeKeeping {
         shared: strings(raw.shared, 20, s => FolderRe.test(s)),
         empty: strings(raw.empty, 500, okPath),
         tagsMany: true === raw.tagsMany,
+        describes: true === raw.describes,
+        folderWords: new Map(
+            (Array.isArray(raw.folders) ? raw.folders.slice(0, 500) : []).flatMap(f => {
+                const { path, description } = (f ?? {}) as Record<string, unknown>;
+                const words = fileWords(description);
+                return 'string' === typeof path && okPath(path) && words ? [[path, words] as const] : [];
+            })
+        ),
         bin: (Array.isArray(raw.bin) ? raw.bin.slice(0, 100) : []).flatMap(b => {
             const { id, path, at, files, size, folder } = (b ?? {}) as Record<string, unknown>;
             return 'string' === typeof id && /^[0-9a-f-]{1,40}$/.test(id) && 'string' === typeof path && okPath(path) && 'string' === typeof at && !Number.isNaN(Date.parse(at))

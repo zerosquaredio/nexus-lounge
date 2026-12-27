@@ -47,6 +47,12 @@
             "maxLength": 400,
             "description": "Its licence; empty likewise."
           },
+          "description": {
+            "type": "string",
+            "maxGraphemes": 500,
+            "maxLength": 5000,
+            "description": "What it is, in a sentence or two (1.12); empty likewise."
+          },
           "add": {
             "type": "array",
             "maxLength": 100,

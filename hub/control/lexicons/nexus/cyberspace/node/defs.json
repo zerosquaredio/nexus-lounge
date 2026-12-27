@@ -382,6 +382,12 @@
           "maxLength": 400,
           "description": "Its licence's short name: \"CC-BY\", \"CC0\"."
         },
+        "description": {
+          "type": "string",
+          "maxGraphemes": 500,
+          "maxLength": 5000,
+          "description": "What it is, in a sentence or two (1.12)."
+        },
         "triangles": {
           "type": "integer",
           "minimum": 1,
@@ -404,6 +410,26 @@
         "own": {
           "type": "boolean",
           "description": "Whether its owner has said something of it themselves (1.9: describeFile)."
+        }
+      }
+    },
+    "describedFolder": {
+      "type": "object",
+      "description": "A folder its CREDITS.md says something of (1.12).",
+      "required": [
+        "path",
+        "description"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The folder's path, as listed."
+        },
+        "description": {
+          "type": "string",
+          "maxGraphemes": 500,
+          "maxLength": 5000
         }
       }
     },

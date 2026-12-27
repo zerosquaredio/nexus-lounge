@@ -270,6 +270,12 @@ direction, 2026-12-06):
   puts back, in folders marked `manage` on the node (`manage.ts`); never
   replacing, and never emptying the bin. A model's picture goes with it, and
   `tagFiles` tags many files or whole folders at once (node 1.11).
+- **A node describes its files and folders** (2026-12-26, node 1.12; hub
+  plan H55): each folder's `CREDITS.md` is read for what's in it, of any
+  kind: a `Description` column for a file, a paragraph beginning
+  `Description:` for the folder. What its owner writes on the page
+  (`describeFile`'s `description`) wins over it. The list says `describes`
+  and names `folders`; a hub offers the box only to a node that does.
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

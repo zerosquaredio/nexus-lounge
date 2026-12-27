@@ -134,6 +134,7 @@ export function nodeHandler(
                           ...said('title'),
                           ...said('by'),
                           ...said('licence'),
+                          ...said('description'),
                           add: q.getAll('add'),
                           remove: q.getAll('remove'),
                           reset: 'true' === q.get('reset'),
@@ -281,7 +282,8 @@ export function nodeHandler(
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
                 uploads: config.folders.filter(f => f.uploads).map(f => f.name),
-                ...(abouts?.own ? { hidden: abouts.own.hidden, tagsMany: true } : {}),
+                ...(abouts?.own ? { hidden: abouts.own.hidden, tagsMany: true, describes: true } : {}),
+                ...(abouts?.folders.length ? { folders: abouts.folders } : {}),
                 ...(manager ? { manages: manager.manages, shared: [...new Set(config.rules.map(r => r.folder))], empty: files.empty, bin: manager.bin } : {}),
                 files: listedFiles(config, files, sites, dropbox, abouts),
             });
@@ -329,7 +331,7 @@ export function nodeHandler(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.11';
+export const NodeProtocol = 'node=1.12';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

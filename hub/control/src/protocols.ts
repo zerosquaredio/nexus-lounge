@@ -62,8 +62,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  and deleted by its owner (arrangeFiles; listFiles' manages, shared,
         //  empty and bin); 1.11: tags for many files at once (tagFiles;
         //  listFiles' tagsMany), and a model's picture going with it
-        //  (arrangeFiles' picture)
-        version: '1.11',
+        //  (arrangeFiles' picture); 1.12: descriptions, of files (about,
+        //  describeFile) and of folders (listFiles' folders, describes)
+        version: '1.12',
         includes: { leaf: '1.0' },
         about: "A resource node: its owner's files, sites and accounts, listed for the hub",
         lexicons: 'nexus.cyberspace.node',

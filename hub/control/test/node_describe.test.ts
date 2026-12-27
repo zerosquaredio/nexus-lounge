@@ -90,6 +90,27 @@ describe('what one says of the files on one’s own node', () => {
         assert.deepEqual(now().about, { tags: ['door', 'art'] });
     });
 
+    it('is a description too: the folder’s CREDITS.md’s, or their own over it', async () => {
+        writeFileSync(join(dir, 'art', 'doors', 'CREDITS.md'), 'Description: Doors & <i>.\n\n| File | Description |\n|---|---|\n| a.png | A green door |\n');
+        stop();
+        await start();
+        assert.equal(now().about?.description, 'A green door');
+        const adds = () => ({ folders: [], maxMB: 0, connected: true, hidden: nodeFiles.hiddenTags('anasnode'), ...nodeFiles.keeping('anasnode') });
+        const all = () => nodeFiles.files('anasnode');
+        assert.match(nodeFilesView(all(), form({ in: 'art/doors' }), adds()), /<p>Doors &amp; &lt;i&gt;\.<\/p>[^]*A green door/);
+        assert.match(nodeFilesView(all(), form({ in: 'art' }), adds()), /Doors &amp; &lt;i&gt;/, 'beside it in the folder above');
+        assert.match(nodeFilesView(all(), form({ find: 'green' }), adds()), /1 file with/);
+        const long = 'Blue. ' + '界'.repeat(494);
+        assert.ok('to' in (await say({ description: long, 'was-description': 'A green door' })));
+        assert.equal(now().about?.description, long, 'as long as may be');
+        assert.match(nodeFilesView(all(), form({ file: File }), adds()), /<textarea id="file-description"[^>]*>Blue\. 界/);
+        await say({ description: '', 'was-description': long });
+        assert.equal(now().about?.description, 'A green door', 'emptied, as the folder says');
+        checkOutput('nexus.cyberspace.node.listFiles', JSON.parse((await nodeFiles['fetchVia']('anasnode', '/_node/files.json', 1e6)).toString()));
+        //  a node from before descriptions isn't asked for one
+        assert.doesNotMatch(nodeFilesView(all(), form({ file: File }), { ...adds(), describes: false }), /file-description/);
+    });
+
     it('hides a tag everywhere, and shows it again', async () => {
         assert.deepEqual(await describes.take(HideTagPath, Ana, form({ tag: 'art', do: 'hide' })), { to: '/node#files' });
         assert.deepEqual(now().about?.tags, ['door']);

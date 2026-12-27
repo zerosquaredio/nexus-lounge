@@ -29,14 +29,22 @@ export interface Credited {
     name: string;
     title: string;
     words: string;
+    //  what it is, in a sentence or two
+    description: string;
     by: string;
     licence: string;
     url: string;
 }
 
-const isModel = (f: string): boolean => /\.(glb|vrm)$/i.test(f);
+//  What a CREDITS.md says of its whole folder: a paragraph that begins
+//  "Description:", before its table. Named so, as these files mostly begin
+//  with how to credit what's in them
+export function readFolderWords(written: string): string {
+    const m = /^(?:\*\*)?Description:(?:\*\*)?[ \t]*(.*(?:\r?\n(?!\s*$|\||#).+)*)/im.exec(written.split(/^\|/m)[0]!);
+    return m ? m[1]!.replace(/\s+/g, ' ').trim() : '';
+}
 
-//  The models of a CREDITS.md's table, by its headings
+//  The files of a CREDITS.md's table, of any kind, by its headings
 export function readCredits(written: string): Credited[] {
     const out: Credited[] = [];
     let heads: string[] | null = null;
@@ -59,8 +67,8 @@ export function readCredits(written: string): Credited[] {
         }
         const cell = (name: string): string => cells[heads!.indexOf(name)] ?? '';
         const work = link(cell('work'));
-        for (const name of cell('file').replace(/`/g, '').split(/,\s*|<br>/).filter(isModel)) {
-            out.push({ name, title: work.text || name, words: [cell('clips'), cell('changes')].filter(Boolean).join('; '), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), url: work.url });
+        for (const name of cell('file').replace(/`/g, '').split(/,\s*|<br>/).filter(Boolean)) {
+            out.push({ name, title: work.text || name, words: [cell('clips'), cell('changes')].filter(Boolean).join('; '), description: cell('description'), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), url: work.url });
         }
     }
     return out;

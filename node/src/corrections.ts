@@ -1,5 +1,5 @@
 //  What the node's owner says of their files, over what the node worked out
-//  (about.ts; hub plan H55): a title, maker or licence of their own, tags
+//  (about.ts; hub plan H55): a title, maker, licence or description of their own, tags
 //  added and taken off, and tags hidden everywhere. Said on the hub's page,
 //  from any device (node 1.9), and kept here in a file of its own, which
 //  nothing the node works out ever writes over. The files themselves aren't
@@ -11,7 +11,7 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-export const OwnFields = ['title', 'by', 'licence'] as const;
+export const OwnFields = ['title', 'by', 'licence', 'description'] as const;
 export type OwnWords = Partial<Record<(typeof OwnFields)[number], string>>;
 
 export interface Correction extends OwnWords {
@@ -22,7 +22,7 @@ export interface Correction extends OwnWords {
 }
 
 //  A change to one file: only what's named in it changes. An empty title,
-//  maker or licence goes back to what the node worked out
+//  maker, licence or description goes back to what the node worked out
 export interface Change extends OwnWords {
     add?: string[];
     remove?: string[];
@@ -30,7 +30,7 @@ export interface Change extends OwnWords {
     reset?: boolean;
 }
 
-const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40 };
+const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40, description: 500 };
 export const MaxOwnTags = 20;
 export const MaxHidden = 200;
 export const MaxCorrections = 20_000;

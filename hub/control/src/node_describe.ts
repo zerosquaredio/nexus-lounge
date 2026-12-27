@@ -1,5 +1,5 @@
 //  What someone says of the files on their own node, on its page (/node, hub
-//  plan H55): a title, maker or licence, tags of their own, and tags hidden
+//  plan H55): a title, maker, licence or description, tags of their own, and tags hidden
 //  everywhere. The node keeps it (its corrections.ts; node 1.9), so it
 //  outlives this hub's copy of the list; the hub passes on only what they
 //  changed, and reads the list again.
@@ -33,7 +33,7 @@ export function changesIn(form: URLSearchParams): [string, string][] {
         return [['reset', 'true']];
     }
     const out: [string, string][] = [];
-    for (const k of ['title', 'by', 'licence']) {
+    for (const k of ['title', 'by', 'licence', 'description']) {
         const v = (form.get(k) ?? '').trim();
         if (form.has(k) && v !== (form.get(`was-${k}`) ?? '').trim()) {
             out.push([k, v]);

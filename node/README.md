@@ -416,7 +416,7 @@ adding files, and off to begin with.
 - A file keeps its ending (`.png`), so nothing can be turned into a program.
 - What your node's settings use (a screen's program, a station's tracks)
   stays where it is, and so do the shared folders themselves.
-- A model's title, maker and licence from a `CREDITS.md` go with it when it
+- A file's title, maker, licence and description from a `CREDITS.md` go with it when it
   leaves that folder. Its picture doesn't: choose both.
 
 ## Tags and credits
@@ -424,16 +424,20 @@ adding files, and off to begin with.
 Your node works out what each file is, however it got into your folders, and
 tells the hub with the list, so **Your node** can show it and find it:
 
+- **Any file's** title, maker, licence and description, from a `CREDITS.md`
+  beside it: a table with the headings `File`, `Work`, `Maker`, `Licence` and
+  `Description`. Leave out those you don't need.
+- **A folder's** description, from a paragraph in its `CREDITS.md` that begins
+  `Description:`, before the table.
 - **A model's** title, maker, licence, triangles and movements, read from the
-  file. A `CREDITS.md` beside it comes first: a table with the headings
-  `File`, `Work`, `Maker` and `Licence`.
+  file, where the `CREDITS.md` doesn't say.
 - **Tags** suggested from the names of its folders, its own name and title,
   and its kind.
 
 What it read is kept in `node-data/about.json`, so each file is read once.
 
 **To change any of it**, press **Edit** beside a file on **Your node**: its
-title, maker, licence and tags. To be rid of a tag altogether, click it, then
+title, maker, licence, description and tags. To be rid of a tag altogether, click it, then
 **Hide the tag everywhere**; the hidden ones are listed under the files, to
 show again. What you say comes before what the node works out, and is never
 written over. It's kept on your node, in `node-data/corrections.json` (the

@@ -112,11 +112,12 @@ that's for good.
 - A file your node's settings use, such as a station's tracks, can't be
   moved until you change those settings.
 
-## Titles, makers and tags
+## Titles, makers, descriptions and tags
 
-Your node works out what each file is: a model's title, maker and licence
-from the file itself or a `CREDITS.md` beside it, and tags from the names of
-the file and its folders. It sometimes guesses badly.
+Your node works out what each file is: its title, maker, licence and
+description from a `CREDITS.md` beside it, or for a model from the file
+itself, and tags from the names of the file and its folders. It sometimes
+guesses badly.
 
 - **To correct a file,** press **Edit** beside it, change what's wrong, and
   **Save**. Put commas between tags. **Undo all my changes to this file**
@@ -124,6 +125,19 @@ the file and its folders. It sometimes guesses badly.
 - **To tag many at once,** tick files or whole folders, write the tags in the
   box under the list, and press **Add** or **Take off**. A folder means
   everything in it.
+- **To describe many files, or a folder,** put a text file called `CREDITS.md`
+  in the folder. Anything you leave out is simply not shown:
+
+  ```
+  Description: Fonts for signs and shop fronts.
+
+  | File | Work | Maker | Licence | Description |
+  |---|---|---|---|---|
+  | rounded.ttf | M PLUS Rounded | The M+ Project | SIL OFL 1.1 | A bold Japanese font |
+  ```
+
+  The `Description:` line, before the table, is about the whole folder. What
+  you write with **Edit** counts before what's in this file.
 - **To be rid of a tag everywhere,** click it, then **Hide the tag … everywhere**. It's
   listed under **Hidden tags**, below your folders, if you want it back.
 

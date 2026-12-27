@@ -54,6 +54,16 @@
               "type": "boolean",
               "description": "Whether the node takes tagFiles (1.11)."
             },
+            "describes": {
+              "type": "boolean",
+              "description": "Whether the node keeps its owner's descriptions of files (describeFile's description, 1.12)."
+            },
+            "folders": {
+              "type": "array",
+              "maxLength": 500,
+              "items": { "type": "ref", "ref": "nexus.cyberspace.node.defs#describedFolder" },
+              "description": "The folders said something of, in their CREDITS.md (1.12)."
+            },
             "manages": {
               "type": "array",
               "maxLength": 20,

@@ -1,5 +1,5 @@
 //  What a node says each of its files is (node 1.8; the node's about.ts):
-//  a title, maker and licence, a model's triangles and movements, and tags.
+//  a title, maker, licence and description, a model's triangles and movements, and tags.
 //  A node's words, so checked and cleaned before they're kept, and shown to
 //  its owner as words alone.
 
@@ -7,6 +7,8 @@ export interface FileAbout {
     title?: string;
     by?: string;
     licence?: string;
+    //  what it is, in a sentence or two (1.12)
+    description?: string;
     triangles?: number;
     clips?: number;
     //  its owner has said something of it (1.9)
@@ -15,9 +17,12 @@ export interface FileAbout {
 }
 
 export const MaxFileTags = 20;
+export const MaxDescription = 500;
 
 const clean = (v: unknown, max: number): string =>
     'string' === typeof v ? Array.from(v.slice(0, max * 8).replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()).slice(0, max).join('') : '';
+//  A description, of a file or a folder
+export const fileWords = (v: unknown): string => clean(v, MaxDescription);
 const whole = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
 
 //  A tag as it's kept and asked for: lowercase, with hyphens
@@ -37,6 +42,7 @@ export function fileAbout(raw: unknown): FileAbout | null {
         title: clean(r.title, 120),
         by: clean(r.by, 120),
         licence: clean(r.licence, 40),
+        description: fileWords(r.description),
         triangles: whole(r.triangles),
         clips: whole(r.clips),
         own: true === r.own,

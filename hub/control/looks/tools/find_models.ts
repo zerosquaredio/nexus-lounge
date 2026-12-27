@@ -96,7 +96,7 @@ export function findModels(roots: string[], loose = false, note: (s: string) => 
                 }
             }
         }],
-        [/^CREDITS\.md$/, file => readCredits(readFileSync(file, 'utf8')).map(({ name, ...c }) => ({ ...c, path: join(dirname(file), name), ours: [], makers: [], triangles: null, from: file })).filter(f => existsSync(f.path)).forEach(add)],
+        [/^CREDITS\.md$/, file => readCredits(readFileSync(file, 'utf8')).map(({ name, description, ...c }) => ({ ...c, words: [description, c.words].filter(Boolean).join('; '), path: join(dirname(file), name), ours: [], makers: [], triangles: null, from: file })).filter(f => /\.(glb|vrm)$/i.test(f.path) && existsSync(f.path)).forEach(add)],
         [/^library\.json$/, file => {
             //  a plain list of entries, or names each with its variants
             const list = json(file);

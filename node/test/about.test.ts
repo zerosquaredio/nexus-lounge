@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Abouts, factsIn, MaxTags, tagsFor } from '../src/about.ts';
+import { readCredits, readFolderWords } from '../src/credits.ts';
 import { Files } from '../src/files.ts';
 
 function glb(json: object): Buffer {
@@ -40,6 +41,33 @@ describe('what a file is', () => {
         assert.deepEqual(tagsFor('Quaternius/Kit[Standard]/walk.vrma', {}), ['animation', 'kit-standard', 'quaternius']);
         assert.equal(tagsFor(`${Array.from({ length: 30 }, (_, i) => `f${i}`).join('/')}/x.png`, {}).length, MaxTags);
         assert.deepEqual(tagsFor('constructor/toString.png', {}), ['constructor']);
+    });
+
+    it('says a plural folder in the singular', () => {
+        assert.deepEqual(tagsFor('hobbies/boxes/x.png', {}), ['box', 'hobby']);
+        assert.deepEqual(tagsFor('utilities/x.png', {}), [], 'a word that says nothing, in the plural too');
+    });
+
+    it("takes a CREDITS.md's word on any kind of file, and on its folder", async () => {
+        const written = '# Fonts: credits\n\nEach was made by someone else.\n\nDescription: Fonts for signs,\nin Japanese.\n\nMore.\n\n| File | Work | Maker | Licence | Description |\n|---|---|---|---|---|\n| `a.ttf` | [Rounded](https://x.test) | Eve | SIL OFL 1.1 | A bold font |\n';
+        assert.equal(readFolderWords(written), 'Fonts for signs, in Japanese.');
+        assert.equal(readFolderWords('# Doors: credits\n\nEach was made by someone else.\n\n| Description: | x |\n'), '', 'only where it says so, before the table');
+        assert.equal(readFolderWords('**Description:** Doors.\r\n| File |\r\n'), 'Doors.');
+        assert.equal(readCredits(written)[0]!.description, 'A bold font');
+        const dir = mkdtempSync(join(tmpdir(), 'about-'));
+        try {
+            mkdirSync(join(dir, 'art', 'fonts'), { recursive: true });
+            writeFileSync(join(dir, 'art', 'fonts', 'a.ttf'), 'a font');
+            writeFileSync(join(dir, 'art', 'fonts', 'CREDITS.md'), written);
+            const files = new Files([{ name: 'art', path: join(dir, 'art') }] as never);
+            await files.scan();
+            const abouts = new Abouts(join(dir, 'about.json'));
+            await abouts.learn(files);
+            assert.deepEqual(abouts.of('art/fonts/a.ttf'), { title: 'Rounded', by: 'Eve', licence: 'SIL OFL 1.1', description: 'A bold font', tags: ['font', 'art'] });
+            assert.deepEqual(abouts.folders, [{ path: 'art/fonts', description: 'Fonts for signs, in Japanese.' }]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it('has none for a folder\'s own papers', () => assert.deepEqual(tagsFor('objects/doors/CREDITS.md', {}), []));

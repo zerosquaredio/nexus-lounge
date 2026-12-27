@@ -6,7 +6,7 @@
 
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
-import { licenceName, readCredits, type Credited } from './credits.ts';
+import { licenceName, readCredits, readFolderWords, type Credited } from './credits.ts';
 import { cleanTag, CorrectionError, OwnFields, oneLine, type Change, type Corrections } from './corrections.ts';
 import type { Files, Known } from './files.ts';
 import { readGlb, trianglesIn, type Gltf } from './glb.ts';
@@ -17,6 +17,8 @@ export interface About {
     by?: string;
     //  its short name: "CC-BY", "CC0"
     licence?: string;
+    //  what it is, in a sentence or two (1.12)
+    description?: string;
     triangles?: number;
     //  how many movements are in it
     clips?: number;
@@ -31,6 +33,9 @@ export const MaxTags = 12;
 //  and with its owner's own
 const MaxTold = 20;
 const MaxCredits = 1024 * 1024;
+//  characters in a description, and folders described
+const MostDescribed = 500;
+const MaxFolders = 500;
 //  files tagged in one go
 export const MaxTagged = 2000;
 //  a folder's own papers, which aren't what's in it
@@ -131,7 +136,7 @@ export function tagsFor(path: string, facts: Facts): string[] {
     const folders = parts.reverse().flatMap(p => {
         const tag = cleanTag(tagOf(p));
         //  (a name such as "Quaternius" isn't the plural of anything)
-        const t = known(tag) ?? (/(us|is|ss)$/.test(tag) ? tag : one(tag).at(-1)!);
+        const t = known(tag) ?? (/(us|is|ss)$/.test(tag) ? tag : (one(tag).find(v => v !== tag) ?? tag));
         return t && !Plain.has(t) ? [t] : [];
     });
     return [
@@ -154,6 +159,7 @@ export class Abouts {
     private made = new Map<string, { sha256: string; about: About }>();
     private now = new Map<string, About>();
     private hashes = new Set<string>();
+    private described: { path: string; description: string }[] = [];
     private loaded = false;
     readonly own: Corrections | null;
 
@@ -161,6 +167,11 @@ export class Abouts {
         this.file = file;
         this.own = own;
         this.log = log;
+    }
+
+    //  the folders said something of, in their CREDITS.md (1.12)
+    get folders(): readonly { path: string; description: string }[] {
+        return this.described;
     }
 
     of(path: string): About | undefined {
@@ -176,7 +187,7 @@ export class Abouts {
                 const c = this.own?.of(path, sha256, listed);
                 const said = !!c && (c.add.length > 0 || c.hide.length > 0 || OwnFields.some(k => c[k]));
                 const tags = [...new Set([...(c?.add ?? []), ...about.tags.filter(t => !c?.hide.includes(t))])].filter(t => !hidden.has(t)).slice(0, MaxTold);
-                return [path, { ...about, ...(c ? given({ title: c.title, by: c.by, licence: c.licence }) : {}), ...(said ? { own: true } : {}), tags }];
+                return [path, { ...about, ...(c ? given(Object.fromEntries(OwnFields.map(k => [k, c[k]]))) : {}), ...(said ? { own: true } : {}), tags }];
             })
         );
     }
@@ -257,7 +268,7 @@ export class Abouts {
             kept.set(f.sha256, facts);
             //  its owner's own record of it before what the file says
             const c = credits.get(f.path);
-            const whole = c ? { ...facts, ...given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40) }) } : facts;
+            const whole = c ? { ...facts, ...given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40), description: text(c.description, MostDescribed) }) } : facts;
             next.set(f.path, { sha256: f.sha256, about: { ...whole, tags: tagsFor(f.path, whole) } });
         }
         const changed = read > 0 || kept.size !== this.facts.size;
@@ -271,15 +282,21 @@ export class Abouts {
     }
 
     //  The credits written in each folder's CREDITS.md, by the path of the
-    //  file each is for
+    //  file each is for; and what's said there of the folder
     private async credits(all: Known[]): Promise<Map<string, Credited>> {
         const out = new Map<string, Credited>();
+        const folders: { path: string; description: string }[] = [];
         for (const f of all.filter(f => 'CREDITS.md' === basename(f.path) && f.size <= MaxCredits)) {
             const written = await readFile(f.file, 'utf8').catch(() => '');
             for (const c of readCredits(written)) {
                 out.set(`${dirname(f.path)}/${c.name}`, c);
             }
+            const description = text(readFolderWords(written), MostDescribed);
+            if (description && folders.length < MaxFolders) {
+                folders.push({ path: dirname(f.path), description });
+            }
         }
+        this.described = folders;
         return out;
     }
 
