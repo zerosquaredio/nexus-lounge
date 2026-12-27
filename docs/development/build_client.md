@@ -149,7 +149,7 @@ same room with real materials (roughness, bumps), its lamps lit as it's
 drawn, and real reflections: work for the Ultra detail, with web-sized files.
 The finer room and its script are in `art-drafts/apartment`.
 
-**The same room of real materials** (2026-12-26, on the test hub only):
+**The same room of real materials** (2026-12-26; live since that night):
 
 | | Light painted on | Real materials |
 |---|---|---|
@@ -191,8 +191,12 @@ a few real towers nearer. Scripts: `art-drafts/apartment/tools`.
   Found, CC BY, not downloaded: Alexis' "Procedurally made Cyberpunk
   building" and 99.Miles' "Low Poly Night City Building Skyline".
 - **A real company's name** (CapitaLand) is on a roof in 99.Miles' tower
-  pack. It's painted out of the skyline; whether it shows on the Long
-  Street, which uses the same pack, is to be looked at.
+  pack. It's painted out of the skyline, but still in the Long Street's
+  picture of its towers: to be painted out there too.
+- **The Long Street's Low copy** is refused, at 65 parts for 64, so Low is
+  sent Medium's 9 MB: two of its parts to share a material.
+- **`hubctl library import` putting a file right** leaves its old credit:
+  the new list's credit should go with the new file.
 - **A place whose Low copy is refused** (over 64 parts) is sent larger files
   with only a line in the log: tell an admin on the Library page.
 
