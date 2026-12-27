@@ -12,6 +12,7 @@
 
 import { esc } from './html.ts';
 import { ViewerStyle } from './model_files.ts';
+import { creditLinks } from './node_about.ts';
 import type { LookRef } from './looks.ts';
 import type { GalleryShow } from './gallery.ts';
 
@@ -29,6 +30,9 @@ export interface Choice {
     //  what it is, in a sentence or two
     description?: string;
     source?: string;
+    //  its licence's own page, and what was changed in it
+    licenceUrl?: string;
+    changes?: string;
     //  its own page, where only shown (no path)
     open?: string;
     current: boolean;
@@ -83,7 +87,7 @@ ${choices.map(c => (c.heading ? `<li class="chooser-heading"><h3>${esc(c.heading
 </ul>
 <div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}"${options ? ` data-options="${options.join(',')}"` : ''} hidden>
 <div id="model-viewer"></div>
-<p><span id="chooser-about"></span>${choices.map(c => (c.source ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden> (<a href="${esc(c.source)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
+<p><span id="chooser-about"></span>${choices.map(c => (c.source || c.licenceUrl || c.changes ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden>${c.source || c.licenceUrl ? ` (${creditLinks(c)})` : ''}${c.changes ? `<br><span class="dim">This copy: ${esc(c.changes)}</span>` : ''}</span>` : '')).join('')}</p>
 <fieldset id="chooser-options" class="chooser-options" hidden><legend>Options</legend><div id="chooser-option-list"></div></fieldset>
 ${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><input type="hidden" name="options" id="chooser-picks"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
 </div>

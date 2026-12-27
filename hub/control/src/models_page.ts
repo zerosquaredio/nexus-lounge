@@ -6,6 +6,7 @@
 //  Nothing is fetched from a node until a model is picked.
 
 import { Chooser, type Choice } from './chooser_page.ts';
+import { onlySaid } from './node_about.ts';
 import type { NodeModel } from './node_files.ts';
 
 export const ModelsPath = '/me/models';
@@ -38,8 +39,7 @@ export function modelChoices(models: NodeModel[], did: string): Choice[] {
             title: file.replace(/\.(glb|vrm)$/i, ''),
             words: `${m.path}, ${sizeOf(m.size)}, ${where}`,
             ...(m.picture ? { picture: `/node/files/${m.picture}` } : {}),
-            ...(m.credit ? { credit: m.credit } : {}),
-            ...(m.description ? { description: m.description } : {}),
+            ...onlySaid(m),
             model: `/node/files/${m.sha256}`,
             open: `/node/model/${m.sha256}`,
             current: false,

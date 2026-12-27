@@ -119,6 +119,8 @@ export interface NodeKeeping {
     //  whether it keeps descriptions of files, and what it says of its
     //  folders, by path (1.12)
     describes?: boolean;
+    //  whether it keeps where a file is from and what was changed (1.13)
+    credits?: boolean;
     folderWords?: ReadonlyMap<string, string>;
     bin: { id: string; path: string; at: string; files: number; size: number; folder: boolean }[];
 }
@@ -155,6 +157,7 @@ function keepingOf(raw: Record<string, unknown>): NodeKeeping {
         empty: strings(raw.empty, 500, okPath),
         tagsMany: true === raw.tagsMany,
         describes: true === raw.describes,
+        credits: true === raw.credits,
         folderWords: new Map(
             (Array.isArray(raw.folders) ? raw.folders.slice(0, 500) : []).flatMap(f => {
                 const { path, description } = (f ?? {}) as Record<string, unknown>;

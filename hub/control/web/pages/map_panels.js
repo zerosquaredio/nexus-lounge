@@ -461,6 +461,14 @@ function fileList(files, say, copy, inFolder) {
         }
         if (f.description) { li.appendChild(html('div', f.description)); }
         if (f.credit) { li.appendChild(html('div', f.credit, 'dim')); }
+        if (f.source || f.licenceUrl) {
+            var from = html('div', undefined, 'dim');
+            if (f.source) { from.appendChild(linkOut(f.source, 'Its source')); }
+            if (f.source && f.licenceUrl) { from.appendChild(document.createTextNode(' \u00b7 ')); }
+            if (f.licenceUrl) { from.appendChild(linkOut(f.licenceUrl, 'Its licence')); }
+            li.appendChild(from);
+        }
+        if (f.changes) { li.appendChild(html('div', 'This copy: ' + f.changes, 'dim')); }
         ul.appendChild(li);
     });
     return ul;

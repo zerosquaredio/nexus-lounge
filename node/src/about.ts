@@ -6,7 +6,7 @@
 
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
-import { licenceName, readCredits, readFolderWords, type Credited } from './credits.ts';
+import { licenceLink, licenceName, readCredits, readFolderWords, webLink, type Credited } from './credits.ts';
 import { cleanTag, CorrectionError, OwnFields, oneLine, type Change, type Corrections } from './corrections.ts';
 import type { Files, Known } from './files.ts';
 import { readGlb, trianglesIn, type Gltf } from './glb.ts';
@@ -19,6 +19,11 @@ export interface About {
     licence?: string;
     //  what it is, in a sentence or two (1.12)
     description?: string;
+    //  where the work is to be found, where its licence is to be read, and
+    //  what was changed in it (1.13)
+    source?: string;
+    licenceUrl?: string;
+    changes?: string;
     triangles?: number;
     //  how many movements are in it
     clips?: number;
@@ -28,13 +33,16 @@ export interface About {
 }
 
 //  what's kept is for this way of reading files: another, and they're read again
-const Reading = 1;
+const Reading = 2;
 export const MaxTags = 12;
 //  and with its owner's own
 const MaxTold = 20;
 const MaxCredits = 1024 * 1024;
 //  characters in a description, and folders described
 const MostDescribed = 500;
+const MostChanged = 1000;
+//  said of a work nothing was changed in
+const Unchanged = /^(none|nothing|no|no changes|unchanged|n\/a|[-\u2013\u2014])?\.?$/i;
 const MaxFolders = 500;
 //  files tagged in one go
 export const MaxTagged = 2000;
@@ -50,6 +58,14 @@ const named = (v: unknown): string => text(v).replace(/\s*\(https?:[^)]*\)?$/, '
 
 const given = (o: Record<string, string | number | undefined>): Facts => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Facts;
 
+//  |over|'s words where it has any, else |base|'s: a licence with its own
+//  link, never another's
+function laid<T extends Facts>(base: T, over: Facts): T {
+    const { licenceUrl, ...rest } = base;
+    const keeps = !over.licence || (over.licence === base.licence && !over.licenceUrl);
+    return { ...rest, ...(keeps && licenceUrl ? { licenceUrl } : {}), ...over } as T;
+}
+
 //  What a model says of itself
 export function factsIn(g: Gltf): Facts {
     const x = g.asset?.extras ?? {};
@@ -62,6 +78,8 @@ export function factsIn(g: Gltf): Facts {
         title: [x.title, vrm.name, vrm.title].map(t => text(t)).find(t => t && !/\.(glb|gltf|vrm|fbx|blend)$/i.test(t)),
         by: named(x.author) || text(makers),
         licence: /^https?:/.test(licence) ? 'its own terms' : licence ? licenceName(licence) : '',
+        source: webLink(x.source),
+        licenceUrl: licenceLink(text(x.license, 500) || text(vrm.otherLicenseUrl, 500)),
         triangles: trianglesIn(g),
         clips: g.animations?.length ?? 0,
     });
@@ -187,7 +205,11 @@ export class Abouts {
                 const c = this.own?.of(path, sha256, listed);
                 const said = !!c && (c.add.length > 0 || c.hide.length > 0 || OwnFields.some(k => c[k]));
                 const tags = [...new Set([...(c?.add ?? []), ...about.tags.filter(t => !c?.hide.includes(t))])].filter(t => !hidden.has(t)).slice(0, MaxTold);
-                return [path, { ...about, ...(c ? given(Object.fromEntries(OwnFields.map(k => [k, c[k]]))) : {}), ...(said ? { own: true } : {}), tags }];
+                const whole = laid(about, c ? given(Object.fromEntries(OwnFields.map(k => [k, c[k]]))) : {});
+                if (Unchanged.test(whole.changes ?? '')) {
+                    delete whole.changes;
+                }
+                return [path, { ...whole, ...(said ? { own: true } : {}), tags }];
             })
         );
     }
@@ -236,7 +258,7 @@ export class Abouts {
     async moved(from: string, to: string): Promise<void> {
         const m = this.made.get(from);
         const facts = m ? this.facts.get(m.sha256) : undefined;
-        const left = m && dirname(from) !== dirname(to) ? OwnFields.filter(k => m.about[k] && m.about[k] !== facts?.[k]) : [];
+        const left = m && dirname(from) !== dirname(to) ? OwnFields.filter(k => m.about[k] && (m.about[k] !== facts?.[k] || ('licenceUrl' === k && m.about.licence !== facts?.licence))) : [];
         await this.own?.moved(from, to, Object.fromEntries(left.map(k => [k, m!.about[k]])), m?.sha256 ?? '');
     }
 
@@ -268,7 +290,7 @@ export class Abouts {
             kept.set(f.sha256, facts);
             //  its owner's own record of it before what the file says
             const c = credits.get(f.path);
-            const whole = c ? { ...facts, ...given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40), description: text(c.description, MostDescribed) }) } : facts;
+            const whole = c ? laid(facts, given({ title: c.title === c.name ? '' : text(c.title), by: text(c.by), licence: text(c.licence, 40), licenceUrl: c.licenceUrl, source: webLink(c.url), description: text(c.description, MostDescribed), changes: text(c.changes, MostChanged) })) : facts;
             next.set(f.path, { sha256: f.sha256, about: { ...whole, tags: tagsFor(f.path, whole) } });
         }
         const changed = read > 0 || kept.size !== this.facts.size;

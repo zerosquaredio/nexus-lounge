@@ -1,5 +1,6 @@
 //  The art gallery, objects' pages, and every file the hub hands on: looks,
 //  pictures, voices, boards' models and what a node shares.
+import { creditLinks, onlySaid } from './node_about.ts';
 import { sharedOnNodes } from './node_holds.ts';
 import { createReadStream, statSync } from 'node:fs';
 import { gridText, parseAnsi } from './ansi.ts';
@@ -366,8 +367,7 @@ export function makeFileRoutes(site: SiteContext) {
                     sha256: f.sha256,
                     size: f.size,
                     form: f.form,
-                    ...(f.credit ? { credit: f.credit } : {}),
-                    ...(f.description ? { description: f.description } : {}),
+                    ...onlySaid(f),
                     url: 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`,
                 })),
             });
@@ -479,7 +479,8 @@ export function makeFileRoutes(site: SiteContext) {
             const name = row.path.split('/').pop() ?? row.path;
             const own = registry.getLeaf(row.node)?.sysopDid === who!.did;
             //  what it is and whose, as its node says
-            const said = `${row.description ? `<p>${esc(row.description)}</p>` : ''}${row.credit ? `<p>${esc(row.credit)}</p>` : ''}`;
+            const links = creditLinks(row);
+            const said = `${row.description ? `<p>${esc(row.description)}</p>` : ''}${row.credit || links ? `<p>${[esc(row.credit ?? ''), links && `(${links})`].filter(Boolean).join(' ')}</p>` : ''}${row.changes ? `<p class="dim">This copy: ${esc(row.changes)}</p>` : ''}`;
             return viewerPage(
                 name,
                 said +

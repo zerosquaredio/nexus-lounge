@@ -9,7 +9,7 @@
 import type { Bbs } from './registry.ts';
 import { linksOf, type Entity } from './live.ts';
 import type { NodeFiles } from './node_files.ts';
-import { saidOfFile, type FileSaid } from './node_about.ts';
+import { onlySaid, saidOfFile, type FileSaid } from './node_about.ts';
 import { creditOf } from './chooser_page.ts';
 import type { KeptGallery } from './library_import.ts';
 import { assetUrl, type LibraryName, type OfferedLook } from './looks.ts';
@@ -120,7 +120,7 @@ export class NodeTerminals {
             : this.deps.nodeFiles
                   .sharedWith(did, leaf.sysopDid)
                   .filter(f => f.node === leaf.name && !f.path.startsWith('@'))
-                  .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form, url: urlOf(f.form, f.sha256), ...(f.credit ? { credit: f.credit } : {}), ...(f.description ? { description: f.description } : {}) }));
+                  .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form, url: urlOf(f.form, f.sha256), ...onlySaid(f) }));
         const folders = this.deps.nodeFiles.folderWords(leaf.name, files.map(f => f.path));
         return { node, ids, title, own, online: leaf.connected, ...since, files, ...(Object.keys(folders).length ? { folders } : {}) };
     }

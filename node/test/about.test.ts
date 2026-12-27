@@ -1,11 +1,12 @@
 //  What each file is, as the node works it out (about.ts)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Abouts, factsIn, MaxTags, tagsFor } from '../src/about.ts';
-import { readCredits, readFolderWords } from '../src/credits.ts';
+import { licenceLink, readCredits, readFolderWords, webLink } from '../src/credits.ts';
+import { Corrections } from '../src/corrections.ts';
 import { Files } from '../src/files.ts';
 
 function glb(json: object): Buffer {
@@ -28,9 +29,9 @@ const door = {
 
 describe('what a file is', () => {
     it("reads a model's own title, maker, licence, triangles and movements", () => {
-        assert.deepEqual(factsIn(door as never), { title: 'SCI-FI Door', by: 'Bo', licence: 'CC-BY', triangles: 12, clips: 2 });
+        assert.deepEqual(factsIn(door as never), { title: 'SCI-FI Door', by: 'Bo', licence: 'CC-BY', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', triangles: 12, clips: 2 });
         const vrm = { asset: { version: '2.0' }, extensions: { VRMC_vrm: { meta: { name: 'Ana', authors: ['Cy', 'Di'], otherLicenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } } } };
-        assert.deepEqual(factsIn(vrm as never), { title: 'Ana', by: 'Cy, Di', licence: 'CC0' });
+        assert.deepEqual(factsIn(vrm as never), { title: 'Ana', by: 'Cy, Di', licence: 'CC0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' });
         assert.deepEqual(factsIn({ asset: { extras: { title: 'dog.glb', author: 7 } } } as never), {}, "a file's name isn't a title");
     });
 
@@ -63,7 +64,7 @@ describe('what a file is', () => {
             await files.scan();
             const abouts = new Abouts(join(dir, 'about.json'));
             await abouts.learn(files);
-            assert.deepEqual(abouts.of('art/fonts/a.ttf'), { title: 'Rounded', by: 'Eve', licence: 'SIL OFL 1.1', description: 'A bold font', tags: ['font', 'art'] });
+            assert.deepEqual(abouts.of('art/fonts/a.ttf'), { title: 'Rounded', by: 'Eve', licence: 'SIL OFL 1.1', source: 'https://x.test/', description: 'A bold font', tags: ['font', 'art'] });
             assert.deepEqual(abouts.folders, [{ path: 'art/fonts', description: 'Fonts for signs, in Japanese.' }]);
         } finally {
             rmSync(dir, { recursive: true, force: true });
@@ -71,6 +72,60 @@ describe('what a file is', () => {
     });
 
     it('has none for a folder\'s own papers', () => assert.deepEqual(tagsFor('objects/doors/CREDITS.md', {}), []));
+
+    it("links a licence to its own page, never another's", () => {
+        const by = 'https://creativecommons.org/licenses/by/4.0/';
+        assert.equal(licenceLink('[CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) (both)'), by, 'words after it');
+        assert.equal(licenceLink('[CC BY 4.0](http://creativecommons.org/licenses/by/4.0/)'), by);
+        assert.equal(licenceLink('CC BY 4.0'), by);
+        assert.equal(licenceLink('CC-BY-NC-SA-3.0'), 'https://creativecommons.org/licenses/by-nc-sa/3.0/');
+        assert.equal(licenceLink('CC BY'), '', 'which version?');
+        assert.equal(licenceLink('[CC BY 4.0](https://a.test/), its sounds CC BY-NC 4.0'), '', 'the strictest counts, and has no link');
+        assert.equal(licenceLink('SIL OFL 1.1'), '');
+        assert.equal(webLink('http://a.test/'), '');
+        assert.equal(webLink('javascript:alert(1)'), '');
+        assert.equal(webLink('https://me:pw@a.test/'), '');
+    });
+
+    it("says where a file is from and what was changed, its owner's word first, and takes both along when it moves", async () => {
+        const by = 'https://creativecommons.org/licenses/by/4.0/';
+        const dir = mkdtempSync(join(tmpdir(), 'about-'));
+        try {
+            const art = join(dir, 'art');
+            mkdirSync(join(art, 'doors'), { recursive: true });
+            mkdirSync(join(art, 'other'), { recursive: true });
+            writeFileSync(join(art, 'doors', 'a.glb'), glb(door));
+            writeFileSync(join(art, 'doors', 'b.png'), 'a picture');
+            const row = (f: string, changes: string) => `| ${f} | [Blue door](https://x.test/blue) | Eve | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | ${changes} |\n`;
+            writeFileSync(join(art, 'doors', 'CREDITS.md'), `| File | Work | Maker | Licence | Changes |\n|---|---|---|---|---|\n${row('a.glb', 'made 3 m tall')}${row('b.png', 'None')}`);
+            const files = new Files([{ name: 'art', path: art }] as never);
+            await files.scan();
+            const own = new Corrections(join(dir, 'own.json'));
+            await own.load();
+            const abouts = new Abouts(join(dir, 'about.json'), () => {}, own);
+            await abouts.learn(files);
+            const links = (p: string) => { const a = abouts.of(p)!; return [a.source, a.licence, a.licenceUrl, a.changes]; };
+            const sa = 'https://creativecommons.org/licenses/by-sa/4.0/';
+            assert.deepEqual(links('art/doors/a.glb'), ['https://x.test/blue', 'CC-BY-SA', sa, 'made 3 m tall'], "not the file's own licence's link");
+            assert.equal(abouts.of('art/doors/b.png')!.changes, undefined, 'none made, none said');
+            const hash = files.known().find(f => f.path.endsWith('a.glb'))!.sha256;
+            await assert.rejects(abouts.change('art/doors/a.glb', hash, { source: 'x.test' }), /beginning https/);
+            await abouts.change('art/doors/a.glb', hash, { licence: 'CC BY 4.0', source: 'https://y.test/', changes: 'None' });
+            assert.deepEqual(links('art/doors/a.glb'), ['https://y.test/', 'CC BY 4.0', by, undefined]);
+            await abouts.change('art/doors/a.glb', hash, { licence: 'My own terms' });
+            assert.equal(abouts.of('art/doors/a.glb')!.licenceUrl, undefined, "another licence's link goes");
+            await abouts.change('art/doors/a.glb', hash, { reset: true });
+            assert.deepEqual(links('art/doors/a.glb')[2], sa);
+            //  moved away from its CREDITS.md
+            renameSync(join(art, 'doors', 'a.glb'), join(art, 'other', 'a.glb'));
+            await abouts.moved('art/doors/a.glb', 'art/other/a.glb');
+            await files.scan();
+            await abouts.learn(files);
+            assert.deepEqual(links('art/other/a.glb'), ['https://x.test/blue', 'CC-BY-SA', sa, 'made 3 m tall']);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
 
     it('puts a CREDITS.md first, keeps what it read by contents, and stands a broken file', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'about-'));
@@ -88,7 +143,7 @@ describe('what a file is', () => {
             await abouts.learn(files);
             assert.equal(abouts.of('art/doors/a.glb')?.title, 'SCI-FI Door');
             assert.deepEqual(abouts.of('art/doors/bad.glb')?.tags, ['door', 'art']);
-            assert.deepEqual(abouts.of('art/doors/b.glb'), { title: 'Blue door', by: 'Eve', licence: 'CC0', triangles: 12, clips: 2, tags: ['door', 'art', 'animated'] });
+            assert.deepEqual(abouts.of('art/doors/b.glb'), { title: 'Blue door', by: 'Eve', licence: 'CC0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', triangles: 12, clips: 2, tags: ['door', 'art', 'animated'] });
             assert.ok(Object.keys(JSON.parse(readFileSync(kept, 'utf8')).facts).length >= 3);
             //  a damaged record is only read again
             writeFileSync(kept, '{"reading":1,');

@@ -44,13 +44,13 @@ describe("the owner's corrections", () => {
     it('go over what was worked out, and are there after a restart', async () => {
         assert.deepEqual(abouts.of('art/doors/neon.png'), { tags: ['door', 'art', 'neon'] });
         await abouts.change('art/doors/neon.png', sha('one'), { title: ' My\ndoor ', licence: 'CC0', add: ['Night City!', 'door'], remove: ['art'] });
-        const mine = { title: 'My door', licence: 'CC0', own: true, tags: ['night-city', 'door', 'neon'] };
+        const mine = { title: 'My door', licence: 'CC0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', own: true, tags: ['night-city', 'door', 'neon'] };
         assert.deepEqual(abouts.of('art/doors/neon.png'), mine);
         await start();
         assert.deepEqual(abouts.of('art/doors/neon.png'), mine);
         //  a title emptied, a tag put back, its own taken off
         await abouts.change('art/doors/neon.png', sha('one'), { title: '', add: ['art'], remove: ['night-city'] });
-        assert.deepEqual(abouts.of('art/doors/neon.png'), { licence: 'CC0', own: true, tags: ['door', 'art', 'neon'] });
+        assert.deepEqual(abouts.of('art/doors/neon.png'), { licence: 'CC0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', own: true, tags: ['door', 'art', 'neon'] });
         await abouts.change('art/doors/neon.png', sha('one'), { reset: true });
         assert.deepEqual(abouts.of('art/doors/neon.png'), { tags: ['door', 'art', 'neon'] });
         assert.equal(JSON.parse(readFileSync(kept, 'utf8')).files.length, 0);

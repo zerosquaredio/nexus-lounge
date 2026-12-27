@@ -58,6 +58,10 @@
               "type": "boolean",
               "description": "Whether the node keeps its owner's descriptions of files (describeFile's description, 1.12)."
             },
+            "credits": {
+              "type": "boolean",
+              "description": "Whether the node keeps where a file is from and what was changed in it, as its owner says (describeFile's source and changes, 1.13)."
+            },
             "folders": {
               "type": "array",
               "maxLength": 500,

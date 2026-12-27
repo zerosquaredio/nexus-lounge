@@ -8,7 +8,7 @@
 
 import { sizeText } from './board_files.ts';
 import { esc } from './html.ts';
-import { fileTag, MaxDescription } from './node_about.ts';
+import { creditLinks, fileTag, MaxChanges, MaxDescription } from './node_about.ts';
 import { ViewerStyle } from './model_files.ts';
 import { picturesBeside, type NodeFile, type NodeKeeping } from './node_files.ts';
 import { pageScript } from './page_script.ts';
@@ -287,7 +287,7 @@ const PageScript = `<script src="${NodeFilesScriptPath}" defer></script>`;
 function oneFile(f: NodeFile, adds: Adds, saved: boolean, picture?: NodeFile): string {
     const at = f.path.lastIndexOf('/');
     const a = f.about ?? { tags: [] };
-    const field = (name: 'title' | 'by' | 'licence', label: string, max: number) =>
+    const field = (name: 'title' | 'by' | 'licence' | 'source', label: string, max: number) =>
         `<p><label for="file-${name}">${label}</label><br><input id="file-${name}" name="${name}" maxlength="${max}" value="${esc(a[name] ?? '')}"><input type="hidden" name="was-${name}" value="${esc(a[name] ?? '')}"></p>`;
     const tags = esc(a.tags.join(', '));
     const who = `<input type="hidden" name="file" value="${esc(f.path)}"><input type="hidden" name="sha256" value="${f.sha256}">`;
@@ -302,8 +302,11 @@ ${
         : `<form method="post" action="${DescribePath}" class="node-one">${who}
 ${field('title', 'Title', 120)}
 ${field('by', 'Made by', 120)}
-${field('licence', 'Licence', 40)}
+${field('licence', 'Licence', 40)}${a.licenceUrl ? `
+<p class="hint">It links to ${esc(a.licenceUrl)}. For another Creative Commons licence, write its version too, such as CC BY 4.0, and it’s linked by itself.</p>` : ''}
+${adds.credits ? field('source', 'Where it’s from (a web address)', 500) : ''}
 ${adds.describes ? `<p><label for="file-description">What it is</label><br><textarea id="file-description" name="description" rows="3" maxlength="${MaxDescription}">${esc(a.description ?? '')}</textarea><input type="hidden" name="was-description" value="${esc(a.description ?? '')}"></p>` : ''}
+${adds.credits ? `<p><label for="file-changes">What was changed in it</label><br><textarea id="file-changes" name="changes" rows="3" maxlength="${MaxChanges}">${esc(a.changes ?? '')}</textarea><input type="hidden" name="was-changes" value="${esc(a.changes ?? '')}"></p>` : ''}
 <p><label for="file-tags">Tags, with commas between</label><br><textarea id="file-tags" name="tags" rows="3" maxlength="2000">${tags}</textarea><input type="hidden" name="was-tags" value="${tags}"></p>
 <p class="hint">Empty any of these but the tags to go back to what the file or its CREDITS.md says. This is kept on your node; the file itself isn’t changed. Whoever may see the file sees ${adds.describes ? 'these' : 'its title, maker and licence'} too, but not its tags.</p>
 <p><button class="primary">Save</button></p></form>
@@ -378,6 +381,7 @@ function described(f: NodeFile): string {
         a.title && esc(a.title),
         a.by && `by ${esc(a.by)}`,
         a.licence && esc(a.licence),
+        creditLinks(a),
         a.triangles && `${a.triangles.toLocaleString('en')} triangles`,
         a.clips && `${a.clips} movement${1 === a.clips ? '' : 's'}`,
     ].filter(Boolean);

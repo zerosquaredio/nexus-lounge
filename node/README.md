@@ -425,7 +425,8 @@ Your node works out what each file is, however it got into your folders, and
 tells the hub with the list, so **Your node** can show it and find it:
 
 - **Any file's** title, maker, licence and description, from a `CREDITS.md`
-  beside it: a table with the headings `File`, `Work`, `Maker`, `Licence` and
+  beside it, with where it's from (a link on the `Work`) and what was changed:
+  a table with the headings `File`, `Work`, `Maker`, `Licence`, `Changes` and
   `Description`. Leave out those you don't need.
 - **A folder's** description, from a paragraph in its `CREDITS.md` that begins
   `Description:`, before the table.

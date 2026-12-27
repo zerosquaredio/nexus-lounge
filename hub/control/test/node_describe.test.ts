@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { changesIn, NodeDescribes } from '../src/node_describe.ts';
+import { fileAbout } from '../src/node_about.ts';
 import { NodeFiles } from '../src/node_files.ts';
 import { DescribePath, HideTagPath, nodeFilesView } from '../src/node_page.ts';
 import { throughTunnel } from '../src/tunnel_fetch.ts';
@@ -88,6 +89,23 @@ describe('what one says of the files on one’s own node', () => {
         assert.match(nodeFilesView([now()], form({ file: 'art/none.png' }), adds), /isn’t on your node now/);
         await say({ reset: '1' });
         assert.deepEqual(now().about, { tags: ['door', 'art'] });
+    });
+
+    it('is where it’s from and what was changed too, linked, https alone', async () => {
+        const adds = () => ({ folders: [], maxMB: 0, connected: true, hidden: nodeFiles.hiddenTags('anasnode'), ...nodeFiles.keeping('anasnode') });
+        assert.deepEqual(await say({ source: 'javascript:x', 'was-source': '' }).then(d => 'status' in d && d.status), 400);
+        const done = await say({ licence: 'CC BY 4.0', source: 'https://x.test/?a=1&b=2', changes: 'made <b>taller</b>' });
+        assert.ok('to' in done);
+        const a = now().about!;
+        assert.deepEqual([a.source, a.licenceUrl, a.changes], ['https://x.test/?a=1&b=2', 'https://creativecommons.org/licenses/by/4.0/', 'made <b>taller</b>']);
+        const one = nodeFilesView([now()], form({ file: File }), adds());
+        assert.match(one, /name="source"[^>]*value="https:\/\/x\.test\/\?a=1&amp;b=2"/);
+        assert.match(one, /<textarea id="file-changes"[^>]*>made &lt;b&gt;taller/);
+        assert.match(nodeFilesView([now()], form({ in: 'art/doors' }), adds()), /<a href="https:\/\/x\.test\/\?a=1&amp;b=2" rel="nofollow noopener">its source<\/a>/);
+        checkOutput('nexus.cyberspace.node.listFiles', JSON.parse((await nodeFiles['fetchVia']('anasnode', '/_node/files.json', 1e6)).toString()));
+        assert.doesNotMatch(nodeFilesView([now()], form({ file: File }), { ...adds(), credits: false }), /file-changes|name="source"/, 'an older node isn’t asked');
+        //  whatever a node sends, only a safe link is kept
+        assert.deepEqual(fileAbout({ source: 'http://x.test/', licenceUrl: 'https://u:p@x.test/', title: 'T' }), { title: 'T', tags: [] });
     });
 
     it('is a description too: the folder’s CREDITS.md’s, or their own over it', async () => {

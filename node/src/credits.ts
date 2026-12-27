@@ -19,6 +19,40 @@ export function licenceName(written: string): string {
     return /CC[\s-]?0|public domain/i.test(s) ? 'CC0' : s.trim().slice(0, 40);
 }
 
+//  |v| as a link to put before people: https alone (Creative Commons' own
+//  written http is the same page), with nobody's name or password in it
+export function webLink(v: unknown): string {
+    if ('string' !== typeof v || v.length > 500) {
+        return '';
+    }
+    try {
+        const u = new URL(v.trim().replace(/^http:(?=\/\/(www\.)?creativecommons\.org\/)/i, 'https:'));
+        return 'https:' === u.protocol && !u.username && !u.password && u.href.length <= 500 ? u.href : '';
+    } catch {
+        return '';
+    }
+}
+
+//  Where the licence |written| is to be read: the link given with it, or
+//  Creative Commons' own page where it says which version. Only the link of
+//  the licence that counts (licenceName), where more than one is named
+export function licenceLink(written: string): string {
+    const name = licenceName(written);
+    const links = [...written.matchAll(/\[([^\]]*)\]\(([^)\s]*)\)/g)];
+    if (links.length) {
+        return webLink(links.find(m => licenceName(m[1]!) === name)?.[2]);
+    }
+    const bare = written.match(/https?:\/\/[^\s)|]+/g) ?? [];
+    if (bare.length) {
+        return 1 === bare.length ? webLink(bare[0]) : '';
+    }
+    if ('CC0' === name) {
+        return 'https://creativecommons.org/publicdomain/zero/1.0/';
+    }
+    const versions = [...new Set([...written.matchAll(/\b([1-4]\.0)\b/g)].map(m => m[1]!))];
+    return /^CC-BY(-NC)?(-SA|-ND)?$/.test(name) && 1 === versions.length ? `https://creativecommons.org/licenses/${name.slice(3).toLowerCase()}/${versions[0]}/` : '';
+}
+
 const link = (cell: string): { text: string; url: string } => {
     const m = /\[([^\]]*)\]\(([^)]*)\)/.exec(cell);
     return m ? { text: m[1]!, url: m[2]! } : { text: cell, url: '' };
@@ -33,7 +67,11 @@ export interface Credited {
     description: string;
     by: string;
     licence: string;
+    //  where its licence is to be read, and the work itself
+    licenceUrl: string;
     url: string;
+    //  what was changed in it
+    changes: string;
 }
 
 //  What a CREDITS.md says of its whole folder: a paragraph that begins
@@ -68,7 +106,7 @@ export function readCredits(written: string): Credited[] {
         const cell = (name: string): string => cells[heads!.indexOf(name)] ?? '';
         const work = link(cell('work'));
         for (const name of cell('file').replace(/`/g, '').split(/,\s*|<br>/).filter(Boolean)) {
-            out.push({ name, title: work.text || name, words: [cell('clips'), cell('changes')].filter(Boolean).join('; '), description: cell('description'), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), url: work.url });
+            out.push({ name, title: work.text || name, words: [cell('clips'), cell('changes')].filter(Boolean).join('; '), description: cell('description'), by: link(cell('maker')).text || whole.split(',')[0]!, licence: licenceName(cell('licence') || whole), licenceUrl: licenceLink(cell('licence') || whole), url: work.url, changes: cell('changes') });
         }
     }
     return out;

@@ -114,8 +114,8 @@ that's for good.
 
 ## Titles, makers, descriptions and tags
 
-Your node works out what each file is: its title, maker, licence and
-description from a `CREDITS.md` beside it, or for a model from the file
+Your node works out what each file is: its title, maker, licence,
+description, where it's from and what was changed in it from a `CREDITS.md` beside it, or for a model from the file
 itself, and tags from the names of the file and its folders. It sometimes
 guesses badly.
 
@@ -129,15 +129,20 @@ guesses badly.
   in the folder. Anything you leave out is simply not shown:
 
   ```
-  Description: Fonts for signs and shop fronts.
+  Description: Gates for streets and gardens.
 
-  | File | Work | Maker | Licence | Description |
-  |---|---|---|---|---|
-  | rounded.ttf | M PLUS Rounded | The M+ Project | SIL OFL 1.1 | A bold Japanese font |
+  | File | Work | Maker | Licence | Description | Changes |
+  |---|---|---|---|---|---|
+  | gate.glb | [Torii Gate](https://example.com/gate) | Julio C. | CC BY 4.0 | A red gate with dragons | Made 6 m tall |
   ```
 
   The `Description:` line, before the table, is about the whole folder. What
   you write with **Edit** counts before what's in this file.
+- **To credit someone else's work properly,** give its maker, its licence with
+  the version (**CC BY 4.0**), a link to where you found it, and what you
+  changed. Creative Commons licences that begin with BY ask for all four.
+  The licence is linked to its own page for you; for other licences, write a
+  link in `CREDITS.md`, as for the work.
 - **To be rid of a tag everywhere,** click it, then **Hide the tag … everywhere**. It's
   listed under **Hidden tags**, below your folders, if you want it back.
 
@@ -151,7 +156,8 @@ Only you, until you share a folder. On the node's settings page, open
 anyone signed in. Others see it only if the hub's admin also lets your node
 share.
 
-They also see each file's title, maker, licence and description, and what's
+They also see each file's title, maker, licence, description, where it's
+from and what was changed, and what's
 said of the folders those files are in, so that the maker is credited wherever
 the file is shown. Tags are for you alone. Don't write anything in a
 description that you wouldn't tell the people you share the file with.

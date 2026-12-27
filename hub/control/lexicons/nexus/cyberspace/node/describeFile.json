@@ -53,6 +53,17 @@
             "maxLength": 5000,
             "description": "What it is, in a sentence or two (1.12); empty likewise."
           },
+          "source": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Where the work is to be found, an https address (1.13); empty likewise."
+          },
+          "changes": {
+            "type": "string",
+            "maxGraphemes": 1000,
+            "maxLength": 10000,
+            "description": "What was changed in it (1.13), 'None' for nothing; empty likewise."
+          },
           "add": {
             "type": "array",
             "maxLength": 100,

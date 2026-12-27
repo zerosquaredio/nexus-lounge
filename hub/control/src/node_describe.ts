@@ -6,7 +6,7 @@
 
 import type { HubConfig } from './config.ts';
 import { Limiter } from './limiter.ts';
-import { fileTag } from './node_about.ts';
+import { fileLink, fileTag } from './node_about.ts';
 import type { NodeFiles } from './node_files.ts';
 import { HideTagPath, nodeFileLink, nodeTagLink } from './node_page.ts';
 import type { Registry } from './registry.ts';
@@ -33,7 +33,7 @@ export function changesIn(form: URLSearchParams): [string, string][] {
         return [['reset', 'true']];
     }
     const out: [string, string][] = [];
-    for (const k of ['title', 'by', 'licence', 'description']) {
+    for (const k of ['title', 'by', 'licence', 'description', 'source', 'changes']) {
         const v = (form.get(k) ?? '').trim();
         if (form.has(k) && v !== (form.get(`was-${k}`) ?? '').trim()) {
             out.push([k, v]);
@@ -93,6 +93,10 @@ export class NodeDescribes {
             said = changesIn(form);
             if (!said.length) {
                 return { to: nodeFileLink(file) };
+            }
+            const from = said.find(([k]) => 'source' === k)?.[1];
+            if (from && !fileLink(from)) {
+                return no(400, 'Where it’s from must be a web address beginning https://, or left empty.');
             }
             said.push(['path', file], ['sha256', sha256]);
         }

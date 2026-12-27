@@ -282,6 +282,12 @@ direction, 2026-12-06):
   in Models on nodes, a node terminal's drives and a deck's shared files;
   the credit in the text views. A folder's words go with the files in it
   someone may see, never by themselves.
+- **A credit has all CC BY asks for** (2026-12-26, node 1.13): `source` (the
+  work's link in `CREDITS.md`, or the model's own), `licenceUrl` (the link
+  given with the licence that counts, or Creative Commons' page where its
+  version is given; never another licence's) and `changes`, https links alone,
+  checked by the node and again by the hub. Its owner may say the source and
+  changes on the page (the list's `credits`).
 - **A node says when its list changes** (2026-12-21, node 1.6; the
   owner's: no flood of notices): the hub holds a question open with each
   connected node (`watchFiles?since=N`, node_file_watch.ts), as it does

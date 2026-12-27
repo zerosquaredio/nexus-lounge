@@ -42,12 +42,13 @@ describe('/me/models laid out by folder', () => {
     });
 
     it('says of each what it is and whose, and of a folder what its node says of it', () => {
-        const [robot] = [{ ...model('othernode', 'share/robot.glb', 'did:plc:other'), credit: 'Robot by "Dee", CC-BY', description: 'It <walks>' }];
+        const [robot] = [{ ...model('othernode', 'share/robot.glb', 'did:plc:other'), credit: 'Robot by "Dee", CC-BY', description: 'It <walks>', source: 'https://x.test/r', licenceUrl: 'https://x.test/l', changes: 'made <small>' }];
         const said = new Map([['othernode', { share: 'Machines of the street' }], ['cybernode', { share: 'not this one' }]]);
         const headed = folderHeadings(modelChoices([robot!], me), [robot!], me, said);
         assert.equal(headed[0]!.heading!.about, 'share, shared with you from othernode. Machines of the street');
         const html = ModelsChooser.page('', headed);
         assert.match(html, / data-credit="Robot by &quot;Dee&quot;, CC-BY" data-description="It &lt;walks&gt;"/);
+        assert.match(html, /hidden> \(<a href="https:\/\/x\.test\/r"[^>]*>its source<\/a>, <a href="https:\/\/x\.test\/l"[^>]*>its licence<\/a>\)<br><span class="dim">This copy: made &lt;small&gt;/);
     });
 
     it("keeps a node gallery's own order and headings first, the rest under their folders (not More)", () => {

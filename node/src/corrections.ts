@@ -10,8 +10,10 @@
 
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { licenceLink, webLink } from './credits.ts';
 
-export const OwnFields = ['title', 'by', 'licence', 'description'] as const;
+//  (licenceUrl isn't asked for: it goes with the licence)
+export const OwnFields = ['title', 'by', 'licence', 'description', 'source', 'licenceUrl', 'changes'] as const;
 export type OwnWords = Partial<Record<(typeof OwnFields)[number], string>>;
 
 export interface Correction extends OwnWords {
@@ -22,7 +24,7 @@ export interface Correction extends OwnWords {
 }
 
 //  A change to one file: only what's named in it changes. An empty title,
-//  maker, licence or description goes back to what the node worked out
+//  maker, licence, description, source or changes goes back to what the node worked out
 export interface Change extends OwnWords {
     add?: string[];
     remove?: string[];
@@ -30,7 +32,7 @@ export interface Change extends OwnWords {
     reset?: boolean;
 }
 
-const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40, description: 500 };
+const MostWords: Record<(typeof OwnFields)[number], number> = { title: 120, by: 120, licence: 40, description: 500, source: 500, licenceUrl: 500, changes: 1000 };
 export const MaxOwnTags = 20;
 export const MaxHidden = 200;
 export const MaxCorrections = 20_000;
@@ -185,6 +187,12 @@ export class Corrections {
 
     private changed(was: Correction | null, path: string, sha256: string, suggested: readonly string[], change: Change): Correction {
         const c: Correction = { ...(was ?? { add: [], hide: [] }), path, sha256 };
+        if (change.source?.trim() && !webLink(change.source)) {
+            throw new CorrectionError('where it’s from must be a web address beginning https://');
+        }
+        if (undefined !== change.licence) {
+            change = { ...change, licenceUrl: licenceLink(change.licence) };
+        }
         for (const k of OwnFields) {
             const v = change[k];
             if (undefined !== v) {
@@ -222,7 +230,7 @@ export class Corrections {
             if (has) {
                 const at = files.findIndex(c => c.path === to);
                 const c = files[at] ?? { ...(this.of(from, sha256, () => true) ?? { add: [], hide: [] }), path: to, sha256 };
-                files.splice(at < 0 ? files.length : at, at < 0 ? 0 : 1, { ...credit, ...c });
+                files.splice(at < 0 ? files.length : at, at < 0 ? 0 : 1, { ...credit, ...(c.licence ? { licenceUrl: undefined } : {}), ...c });
             }
             return { files };
         });

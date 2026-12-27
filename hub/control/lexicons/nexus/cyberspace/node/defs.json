@@ -388,6 +388,24 @@
           "maxLength": 5000,
           "description": "What it is, in a sentence or two (1.12)."
         },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 500,
+          "description": "Where the work is to be found, an https address (1.13)."
+        },
+        "licenceUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 500,
+          "description": "Where its licence is to be read, an https address (1.13)."
+        },
+        "changes": {
+          "type": "string",
+          "maxGraphemes": 1000,
+          "maxLength": 10000,
+          "description": "What was changed in it since its maker gave it out (1.13); absent where nothing is said to have been."
+        },
         "triangles": {
           "type": "integer",
           "minimum": 1,
