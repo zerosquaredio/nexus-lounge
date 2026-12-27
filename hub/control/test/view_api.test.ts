@@ -110,7 +110,7 @@ describe('the view API', () => {
     });
 
     it('are few, and the arcade\'s hold a game to its own frame: sandboxed, no page of the hub\'s, its saves small', () => {
-        assert.deepEqual(HostScripts, ['view_frame.js', 'arcade_play.js', 'screens_room.js']);
+        assert.deepEqual(HostScripts, ['view_frame.js', 'arcade_play.js', 'arcade_watch.js', 'screens_room.js']);
         const play = readFileSync(new URL('../web/arcade_play.js', import.meta.url), 'utf8');
         assert.match(play, /frame\.setAttribute\('sandbox', 'allow-scripts allow-pointer-lock'\);/);
         assert.doesNotMatch(play, /allow-same-origin|allow-top-navigation|allow-popups|innerHTML/);
@@ -119,6 +119,9 @@ describe('the view API', () => {
         assert.deepEqual([...new Set([...play.matchAll(/(?:post|sendBeacon)\('([^']+)'/g)].map(m => m[1]))].sort(), ['/space/arcade/keep', '/space/arcade/play', '/space/arcade/stop']);
         const room = readFileSync(new URL('../web/screens_room.js', import.meta.url), 'utf8');
         assert.doesNotMatch(room, /\bfetch\s*\(|localStorage|publishTrack|createElement/);
+        //  watching one is a picture alone: it calls and runs nothing
+        const watch = readFileSync(new URL('../web/arcade_watch.js', import.meta.url), 'utf8');
+        assert.doesNotMatch(watch, /\bfetch\s*\(|localStorage|publishTrack|iframe|innerHTML|import\s*\(/);
     });
 });
 

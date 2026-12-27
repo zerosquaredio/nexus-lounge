@@ -20,6 +20,8 @@ import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 // @ts-expect-error: a viewer script, plain JavaScript
 import { CastPace } from '../web/arcade_play.js';
+// @ts-expect-error: a page script, plain JavaScript
+import { watchWords } from '../web/arcade_watch.js';
 // @ts-expect-error: a viewer script, plain JavaScript
 import { plugOf, usesIn } from '../web/space_cables.js';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
@@ -322,5 +324,13 @@ describe("a cast's pace", () => {
         const back = p.fps;
         hear(60, 400);
         assert.ok(p.fps > back);
+    });
+});
+
+describe('watching a game full screen (web/arcade_watch.js)', () => {
+    it('says whose it is, and how large and quick its picture comes', () => {
+        assert.equal(watchWords('Neon Drift', '@ben', 'joining', null), 'Neon Drift · @ben is playing · Reaching the picture…');
+        assert.equal(watchWords('Neon Drift', '@ben', 'on', { width: 1280, height: 720, rate: 30 }), 'Neon Drift · @ben is playing · 1280 × 720, 30 pictures a second');
+        assert.match(watchWords('Neon Drift', '@ben', 'lost', null), /may come back/);
     });
 });

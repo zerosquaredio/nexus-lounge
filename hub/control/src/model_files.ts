@@ -32,7 +32,7 @@ export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js
 //  to the model viewer's rules (they make a frame, fetch the hub's files for
 //  a view, keep its settings), but to their own (view_api.test.ts)
 //  and those that play an arcade's games and carry their pictures
-export const HostScripts = ['view_frame.js', 'arcade_play.js', 'screens_room.js'];
+export const HostScripts = ['view_frame.js', 'arcade_play.js', 'arcade_watch.js', 'screens_room.js'];
 
 //  the copy of three.js, by the paths the viewer and its files import
 export const VendoredScripts = [

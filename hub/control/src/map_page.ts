@@ -429,6 +429,7 @@ ${WorldCss}
 .game-view { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #000; }
 .game-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 2px var(--s2); font-size: .85rem; color: var(--fg); background: var(--bg); }
 .game-view .game-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 0; display: block; }
+.game-view .game-watched { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; display: block; background: #000; }
 .game-still { display: block; width: min(100%, 480px); aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); }
 .screen-view { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer; }
 body > .screen-view { position: fixed; z-index: 60; }

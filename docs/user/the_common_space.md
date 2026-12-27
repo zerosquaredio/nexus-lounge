@@ -800,7 +800,11 @@ played there.
   room's owners and moderators can end a turn with **End their turn**.
 - **Wires** (or Debug) shows which screen each terminal plays on: a line
   from one to the other, with pulses running along it while someone plays.
-- **To watch,** you need the 3D view, signed in and in the room. How many
+- **To watch full screen,** click the terminal, or its screen on the wall,
+  while someone plays, and press **Watch full screen**. The line at the top
+  says how large and quick the picture comes. **Escape** or **Stop watching**
+  brings you back; it ends by itself when they stop. There's no sound.
+- **To watch on the wall,** you need the 3D view, signed in and in the room. How many
   screens move at once depends on **Detail**: two on Low, four on Medium,
   eight on High. The others show the game's still picture.
 
