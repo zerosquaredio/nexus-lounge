@@ -249,7 +249,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   far place's camera stands as far behind its gate as one is before this
   one, and saw the back of a wall there. Its near plane is now laid along
   the far gate (`cutTo` in `web/space_gateways.js`), at every detail that
-  draws the far place. *On the test hub, not live.*
+  draws the far place. *Live 2026-12-27.*
 - **F12 keeps a picture** in the client (the owner's, 2026-12-27): a PNG in
   `Pictures\Cyberclient`; Shift+F12 the developer tools. *Built.*
 - **Other rooms made so**: the rooms of the default world.
