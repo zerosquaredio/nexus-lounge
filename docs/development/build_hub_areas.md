@@ -509,6 +509,24 @@ moved into the alleys, clear of the shops' doors.
   its files, and runs it sandboxed with no network, so where it came from would
   matter less. Needs: a control for it in the terminal's panel, size limits, and
   who may bring in code (the place's owner, or the hub's admin first).
+- **A cabinet's game that lasts** (the owner's, 2026-12-27; to be agreed). Today the
+  game is a frame in the player's page: leaving it, or a page the browser has slowed
+  in the background for more than 45 seconds (`LapseMs`), ends the turn and the
+  game. Wanted: a session kept until it's reset, it ends, or nobody has used it for
+  a while, and players able to hand over the controls.
+  - *First, for every game:* stepping away hides and pauses the frame rather than
+    removing it, the cabinet held for them some minutes ("back soon"), then freed;
+    a **Reset** in its panel. The lapse made longer than a background page's timers.
+  - *Then, handing over by a saved state,* for games that can give theirs: the state
+    goes to the hub, kept with the cabinet, and the next player's browser goes on
+    from it. Zork's is about 1 KB, so it comes first; the hub's bridge
+    (`games/hub_game.js`) gets a way to give and take one.
+  - *Or handing over the controls only:* the game stays on the first player's
+    computer, the other's keys sent to it through the hub or the voice server and
+    the picture sent back. Works with any game, two at once too; slower by the trip
+    there and back, and it ends when the first player goes. Theirs to allow.
+  - Games that never stop for want of a player would run on a computer that's
+    always on (a node), a later step.
 - **Watching a game full screen** (the owner's, 2026-12-27): from a wall
   screen's or a busy terminal's panel, in a browser or the client.
   - *First:* **Watch full screen**, with the picture sent now (1280 by 720, 30 a
