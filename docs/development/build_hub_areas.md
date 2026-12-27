@@ -497,7 +497,8 @@ places. Using it (E, the panel's **Go to** button, a click held on it, `/go THIN
 walks one up to it; one comes out beside whatever there leads back, else at the
 place's start. The place's own rules on who may enter hold.
 
-- **Crystal ball**, past the barriers in the Old Street's unfinished end, to the
+- **Crystal ball** (in the Workshop for now, the owner's, 2026-12-27; first
+  past the barriers in the Old Street's unfinished end), to the
   Void; the **dusk ball** in the Void leads back. The ball grows over the view.
 - **Cellar hatch**, by the white house: its lid opens as one comes near, on a lit
   shaft; a fade, then the Cellar, where a **ladder** leads back.

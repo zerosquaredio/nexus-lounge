@@ -756,19 +756,18 @@ A small cyberpunk bedsit, open to everyone who's signed in.
 
 ## The crystal ball and the Cellar hatch
 
-Two things in the Old Street take you somewhere else.
+Two things take you somewhere else.
 
-- **The crystal ball** stands past the barriers, where the street breaks up
-  into green wire frame. It takes you to the Void, a sphere of stars. The ball
+- **The crystal ball** stands in the Workshop, by its west wall. It takes you to the Void, a sphere of stars. The ball
   floating there brings you back.
-- **The Cellar hatch** is beside the white house. Its lid opens as you come
+- **The Cellar hatch** is in the Old Street, beside the white house. Its lid opens as you come
   near. It takes you down to the Cellar, and the ladder there brings you back
   up.
 
 **To use one,** stand by it and press **E** (or your controller's use
 button), or click it and choose **Go to** in its panel. You can also type
-`/go crystal ball` or `/go cellar hatch` from anywhere in the street: you walk
-up to it first. If you've asked your device for less motion, your view fades
+`/go crystal ball` or `/go cellar hatch` from anywhere in the same place: you
+walk up to it first. If you've asked your device for less motion, your view fades
 to dark instead of swirling.
 
 **For builders:** any thing can take people to another of the hub's places. In
