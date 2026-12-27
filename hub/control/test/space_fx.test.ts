@@ -26,7 +26,7 @@ test('it faces as it does only where it is drawn, and its own material comes bac
     const both = [bark, twigs];
     const [a, b, c] = [bark, twigs, both].map(m => new Mesh(undefined, m));
     scene.add(a, b, c);
-    const swapped = fx.swap(scene, (m: any) => (m.alphaTest > 0 ? fx.facingOf(m) : m));
+    const swapped = fx.swap(scene, (m: any) => fx.facingOf(m));
     assert.equal(a.material, bark);
     assert.equal(b.material.allowOverride, false);
     assert.deepEqual(c.material, [bark, b.material]);
@@ -43,9 +43,13 @@ test("its shader still has the places the cut goes in three.js's", () => {
     assert.match(shader.vertexShader, /varying vec2 vCut;[^]*vCut = /);
     assert.match(shader.fragmentShader, /varying vec2 vCut;[^]*discard/);
     assert.equal(shader.uniforms.cutBelow.value, 0.2);
-    assert.match(shader.fragmentShader, /normalize\( normal \)/);
-    //  a thin one, seen from both sides, taken as facing one
-    const thin = { ...shader, uniforms: {}, fragmentShader: ShaderLib.normal.fragmentShader };
-    cutNormals(new MeshStandardMaterial({ map, alphaTest: 0.2, side: DoubleSide })).onBeforeCompile(thin);
-    assert.doesNotMatch(thin.fragmentShader, /normalize\( normal \)/);
+});
+
+test('what is cut out and thin has no corner shadows; what is solid keeps them', () => {
+    const fx = of();
+    const seen = (o: object) => fx.facingOf(new MeshStandardMaterial(o)).visible;
+    assert.equal(seen({ map, alphaTest: 0.2, side: DoubleSide }), false);
+    assert.equal(seen({ map, alphaTest: 0.2, userData: { thin: true } }), false);
+    assert.equal(seen({ map, side: DoubleSide }), true);
+    assert.equal(seen({ map, alphaTest: 0.2 }), true);
 });

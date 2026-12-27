@@ -10,13 +10,15 @@
 //
 //  Both draw the scene in materials of their own, which are cut out where the
 //  things' are (twigs, grass and wire painted on flat cards): else each card
-//  shows as a sheet in the air (the owner's dead tree, 2026-12-27).
+//  shows as a sheet in the air (the owner's dead tree, 2026-12-27). Thin
+//  ones, seen from both sides or marked so, are left out of the corner
+//  shadows: a blade has no corner, and shaded all near it in its card's shape.
 //
 //  Then three's OutputPass: the renderer's tone mapping and colour space,
 //  as a plain draw would have them. Everything here is three.js's own,
 //  copied into vendor/three from the same release (see its README).
 
-import { Color, DoubleSide, HalfFloatType, MeshBasicMaterial, MeshNormalMaterial, ShaderMaterial, Vector2, WebGLRenderTarget } from '../vendor/three/build/three.module.js';
+import { Color, DoubleSide, HalfFloatType, Material, MeshBasicMaterial, MeshNormalMaterial, ShaderMaterial, Vector2, WebGLRenderTarget } from '../vendor/three/build/three.module.js';
 import { EffectComposer } from '../vendor/three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../vendor/three/examples/jsm/postprocessing/ShaderPass.js';
@@ -34,10 +36,15 @@ const Black = new Color(0x000000);
 //  whether |m| is cut out by its picture
 const isCut = m => !!(m && m.map && m.alphaTest > 0);
 
+//  whether what is cut out is thin, blades or twigs: seen from both sides, or
+//  marked in its model (its material's extras, thin: true)
+const isThin = m => isCut(m) && (DoubleSide === m.side || true === m.userData.thin);
+
+//  drawn nowhere
+const Unseen = Object.assign(new Material(), { visible: false });
+
 //  The way |m|'s surface faces, for the corner shadows, cut out as |m| is
-//  (MeshNormalMaterial takes no picture). One seen from both sides is thin,
-//  blades or twigs facing every way, and would shade itself black: it's
-//  taken as facing one
+//  (MeshNormalMaterial takes no picture)
 export function cutNormals(m) {
     const n = new MeshNormalMaterial({ side: m.side });
     //  drawn as itself while the pass puts its own material on all else
@@ -51,11 +58,8 @@ export function cutNormals(m) {
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = (cutAt * vec3(uv, 1.0)).xy;');
         shader.fragmentShader = shader.fragmentShader
             .replace('void main() {', 'uniform sampler2D cutMap;\nuniform float cutBelow;\nvarying vec2 vCut;\nvoid main() {\nif (texture2D(cutMap, vCut).a < cutBelow) discard;');
-        if (DoubleSide === m.side) {
-            shader.fragmentShader = shader.fragmentShader.replace('normalize( normal )', 'vec3( 0.0, 0.0, 1.0 )');
-        }
     };
-    n.customProgramCacheKey = () => (DoubleSide === m.side ? 'cut thin' : 'cut');
+    n.customProgramCacheKey = () => 'cut';
     return n;
 }
 
@@ -100,7 +104,7 @@ export class Effects {
             for (const o of hidden) {
                 o.visible = false;
             }
-            const swapped = this.swap(scene, m => (isCut(m) ? this.facingOf(m) : m));
+            const swapped = this.swap(scene, m => this.facingOf(m));
             cornersRender(...args);
             for (const [o, m] of swapped) {
                 o.material = m;
@@ -141,7 +145,14 @@ export class Effects {
         return swapped;
     }
 
+    //  |m| as the corner shadows are worked out from it
     facingOf(m) {
+        if (!isCut(m)) {
+            return m;
+        }
+        if (isThin(m)) {
+            return Unseen;
+        }
         let n = this.facings.get(m);
         if (!n) {
             n = cutNormals(m);
