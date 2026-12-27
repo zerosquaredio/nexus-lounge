@@ -348,27 +348,43 @@ function isFull() { return document.fullscreenElement === world || world.classLi
 //  narrow screen, the text panel under the view flows with the page,
 //  unless it is in a box of its own (full screen, the HUD)
 var narrow = window.matchMedia ? window.matchMedia('(max-width: 60rem)') : null;
+var onPhone = false;
 function showModes() {
-    //  (full screen on a phone: a drawer, whatever one chose)
-    var drawn = isFull() && !!(phoneScreen && phoneScreen.matches);
+    //  (on a phone, all view with a drawer, whatever one chose)
+    var drawn = !!(phoneScreen && phoneScreen.matches);
+    if (drawn !== onPhone) {
+        onPhone = drawn;
+        world.classList.toggle('full', drawn);
+    }
     drawer.set(drawn, !!(threeD || viewing));
     var hud = !drawn && layout.text && layout.hud && (isFull() || !(narrow && narrow.matches));
     world.classList.toggle('hud', hud);
     world.classList.toggle('flow', !isFull() && !hud);
 }
 [narrow, phoneScreen].forEach(function (m) {
-    if (m && m.addEventListener) { m.addEventListener('change', showLayout); }
+    if (m && m.addEventListener) { m.addEventListener('change', fullChanged); }
 });
 function fullChanged() {
     var full = isFull();
     showLayout();
     fullBtn.textContent = full ? 'Exit full screen' : 'Full screen';
     fullBtn.title = full ? 'Exit full screen (V or Esc)' : 'Full screen (V)';
+    fullBtn.hidden = false;
+    if (onPhone) {
+        //  the world fills the page there already: what's left to hide is
+        //  the browser's own (an iPhone's can't be)
+        full = !!document.fullscreenElement;
+        fullBtn.textContent = full ? 'Show the browser\u2019s bars' : 'Hide the browser\u2019s bars';
+        fullBtn.title = '';
+        fullBtn.hidden = !(world.requestFullscreen && document.fullscreenEnabled);
+    }
     fullBtn.setAttribute('aria-pressed', full ? 'true' : 'false');
 }
 function toggleFull() {
     if (document.fullscreenElement === world) {
         if (document.exitFullscreen) { document.exitFullscreen(); }
+    } else if (onPhone) {
+        if (world.requestFullscreen) { world.requestFullscreen().catch(function () { /* as it was */ }); }
     } else if (world.classList.contains('full')) {
         world.classList.remove('full');
     } else if (world.requestFullscreen && document.fullscreenEnabled !== false) {
@@ -398,6 +414,17 @@ world.addEventListener('keydown', function (e) {
     //  while typing, nor what a question's own Escape took
     var t = e.target;
     if (e.defaultPrevented || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+    stepBack(e);
+});
+//  (on a phone the world is always full, which Escape on the view would
+//  take as asking to leave)
+world.addEventListener('keydown', function (e) {
+    if (!onPhone || 'Escape' !== e.key || (e.target !== svg && 'CANVAS' !== e.target.tagName)) { return; }
+    e.stopPropagation();
+    if (!building.on) { e.preventDefault(); drawer.show('controls'); } else { stepBack(e); }
+}, true);
+function stepBack(e) {
+    var t = e.target;
     //  nothing to back out of, on the view itself: the Menu, as VRChat's
     //  and Resonite's open theirs (the owner's, 2026-12-18)
     if (!building.on) {
@@ -414,7 +441,7 @@ world.addEventListener('keydown', function (e) {
     if (armed) { armed = null; showBuild(); setStatus('Tool put down.'); return; }
     if (selected) { select(null); return; }
     edit({ op: 'mode', on: false });
-});
+}
 svg.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) { return; }
     //  in build mode with something to add picked, Enter on the map

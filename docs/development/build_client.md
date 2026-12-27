@@ -207,6 +207,13 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
 
 ## 4. Later
 
+- **The Long Street's light at Low** (the owner asked, 2026-12-27). Reflections
+  don't cost it anything there: the real ones are Ultra's alone, and lower down
+  it's the upside-down signs under the road. Low has one plain light and no
+  shadows, so better light means painting it in, as for the apartment. The
+  street has 251,610 triangles, too many for a hand-made Low file (30,000):
+  either paint the light into the street's own pictures, or allow such a file
+  more for a street.
 - **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
   Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128

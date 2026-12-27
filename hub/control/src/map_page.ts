@@ -152,8 +152,8 @@ body:has(.world.full) { overflow: hidden; }
 .world.hud .side-map .map, .world.full .side-map .map, .world:fullscreen .side-map .map { max-height: 16vh; }
 .world.hud .side-place, .world.full .side-place, .world:fullscreen .side-place { max-height: 35%; }
 .world.hud .chat-join .hint { display: none; }
-/* full screen on a phone (web/pages/map_drawer.js): the view has it all,
-   the bar and the text panel in a drawer with a tab to pull */
+/* on a phone (web/pages/map_drawer.js): the view has the whole page, the
+   bar and the text panel in a drawer with a tab to pull */
 .drawer[hidden], .drawer-panel[hidden] { display: none; }
 .world.drawn:fullscreen, .world.drawn.full { padding: 0; }
 .world.drawn .world-main { display: flex; }
@@ -162,6 +162,9 @@ body:has(.world.full) { overflow: hidden; }
 .world.drawn .space-3d .view, .world.drawn .map-stage .map { border: 0; border-radius: 0; }
 .world.drawn .space-3d canvas:focus { outline: none; }
 .world.drawn > .place-sound { position: absolute; z-index: 5; top: 0; left: 0; right: 0; margin: 0; background: var(--bg); }
+.world.drawn { --deep: 42vh; --deep: 42dvh; --wide: min(24rem, 44vw); }
+.world.drawn.windowed { padding-bottom: var(--deep); }
+.world.windowed .drawer-panel, .world.windowed .drawer-tab { background: var(--bg); }
 .drawer { --under: 0px; --edge: color-mix(in srgb, var(--fg) 25%, transparent); position: absolute; z-index: 35; left: 0; right: 0; bottom: var(--under); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .drawer > * { pointer-events: auto; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--edge); box-sizing: border-box; }
 .drawer-tab { display: flex; align-items: center; justify-content: center; gap: var(--s2); position: relative; width: 8.5rem; height: 2.25rem; margin: 0 0 max(.6rem, env(safe-area-inset-bottom)); padding: 0; border-radius: 1.2rem; color: var(--fg); touch-action: none; }
@@ -172,13 +175,18 @@ body:has(.world.full) { overflow: hidden; }
 .drawer-tab .new { min-width: 1.3rem; padding: 0 .35rem; box-sizing: border-box; border-radius: .7rem; font-size: var(--t-xs); line-height: 1.3rem; background: var(--accent); color: var(--on-accent); }
 .drawer-tab .new[hidden] { display: none; }
 .drawer.open .drawer-tab { height: 1.6rem; margin: 0; border-bottom: 0; border-radius: 1rem 1rem 0 0; }
-.drawer-panel { width: 100%; height: 42vh; height: 42dvh; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 1rem 1rem 0 0; }
-.drawer-parts { flex: none; display: flex; gap: var(--s1); }
-.drawer-parts button { flex: 1 1 0; min-width: 0; min-height: 2.75rem; padding: 0 .2rem; border-color: transparent; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.drawer-panel { width: 100%; height: var(--deep); display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 1rem 1rem 0 0; }
+.drawer-head { flex: none; display: flex; align-items: center; gap: var(--s2); }
+.drawer-parts { flex: 1 1 0; min-width: 0; display: flex; gap: var(--s1); }
+.drawer-pin { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-width: 2.75rem; min-height: 2.75rem; margin: 0; font-size: var(--t-xs); line-height: 1; color: var(--dim); cursor: pointer; }
+.drawer-pin input { margin: 0; vertical-align: 0; }
+.drawer-parts button { font-size: var(--t-sm); flex: 1 1 0; min-width: 0; min-height: 2.75rem; padding: 0 .2rem; border-color: transparent; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
 .drawer-parts button[hidden] { display: none; }
 .drawer-parts button[aria-selected=true] { background: var(--accent); color: var(--on-accent); }
 .drawer-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
-.world.drawn .drawer .world-bar, .world.drawn .drawer .world-side, .drawer .world-side > * { display: none; }
+.world.drawn .drawer .world-bar, .world.drawn .drawer .world-side, .drawer .world-side > *, .drawer:not([data-part=controls]) .drawer-body > .top { display: none; }
+.drawer .drawer-body > .top { flex: none; display: block; margin: var(--s3) 0 0; padding: var(--s3) 0 0; border-top: 1px solid var(--line); text-align: left; }
+.drawer .drawer-body > .top nav { text-align: left; }
 .world.drawn .drawer .world-side { position: static; width: auto; height: auto; min-height: 0; flex: 1 1 0; padding: 0; border: 0; background: none; }
 .world.drawn .drawer:not([data-part=controls]) .world-side { display: flex; }
 .drawer[data-part=chat] .world-side > .pane { display: flex; min-height: 0; }
@@ -197,7 +205,8 @@ body:has(.world.full) { overflow: hidden; }
   .drawer-tab { flex-direction: column; width: 2.25rem; height: 7.5rem; margin: 0 max(.6rem, env(safe-area-inset-right)) 0 0; }
   .drawer-tab .pull { width: .25rem; height: 2.4rem; }
   .drawer.open .drawer-tab { width: 1.6rem; height: 7.5rem; margin: 0; border-bottom: 1px solid var(--edge); border-right: 0; border-radius: 1rem 0 0 1rem; }
-  .drawer-panel { width: min(24rem, 44vw); height: 100%; padding: var(--s2) max(var(--s3), env(safe-area-inset-right)) var(--s2) var(--s3); border-width: 0 0 0 1px; border-radius: 1rem 0 0 1rem; }
+  .world.drawn.windowed { padding-bottom: 0; padding-right: var(--wide); }
+  .drawer-panel { width: var(--wide); height: 100%; padding: var(--s2) max(var(--s3), env(safe-area-inset-right)) var(--s2) var(--s3); border-width: 0 0 0 1px; border-radius: 1rem 0 0 1rem; }
 }
 `;
 
@@ -506,11 +515,12 @@ ${opts.side ?? ''}
 <div id="drawer" class="drawer" hidden>
 <button type="button" id="drawer-tab" class="drawer-tab" aria-expanded="false" aria-controls="drawer-panel"><span class="pull"></span><span id="drawer-new" class="new" hidden></span></button>
 <div id="drawer-panel" class="drawer-panel" hidden>
-<div class="drawer-parts" role="tablist" aria-label="The panel">
+<div class="drawer-head"><div class="drawer-parts" role="tablist" aria-label="The panel">
 <button type="button" role="tab" aria-controls="drawer-body" data-part="chat">Chat</button>
 <button type="button" role="tab" aria-controls="drawer-body" data-part="map">Map</button>
 <button type="button" role="tab" aria-controls="drawer-body" data-part="here">Here</button>
 <button type="button" role="tab" aria-controls="drawer-body" data-part="controls">Controls</button></div>
+<label class="drawer-pin" title="Keep the panel open, the view in the space that's left"><input type="checkbox" id="drawer-pin"> Window</label></div>
 <div id="drawer-body" class="drawer-body" role="tabpanel" aria-label="The part chosen"></div>
 </div>
 </div>

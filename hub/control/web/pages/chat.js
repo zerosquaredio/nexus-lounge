@@ -32,7 +32,8 @@
     function setOpen(open) {
         input.disabled = !open;
         send.disabled = !open;
-        if (open) { input.focus(); }
+        //  (not on a touch screen, where it would bring up the keyboard)
+        if (open && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) { input.focus(); }
     }
     function clean(text) {
         return text

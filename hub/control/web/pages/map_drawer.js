@@ -1,13 +1,17 @@
-//  Full screen on a phone: the view has all of it, and the bar and the
-//  text panel are in a drawer, pulled out by its tab: from the bottom
-//  upright, from the right sideways. One part of them shows at a time:
-//  the chat, the map (beside the 3D view), who and what is here, and the
-//  controls (the bar and its menu). They're the page's own, moved in, and
-//  put back when full screen ends
+//  The world on a phone: the view has the whole page, and the bar, the
+//  text panel and the site's own links are in a drawer, pulled out by its
+//  tab: from the bottom upright, from the right sideways. One part of them
+//  shows at a time: the chat, the map (beside the 3D view), who and what
+//  is here, and the controls (the bar, its menu and the links). They're
+//  the page's own, moved in, and put back on a wider screen. It slides
+//  over the view; or, with Window ticked, it stays open, whichever part
+//  is chosen, and the view has what's left (kept on this device)
 var phoneScreen = window.matchMedia ? window.matchMedia('(pointer: coarse) and (max-width: 60rem)') : null;
 var drawer = (function () {
     var world = byId('world'), box = byId('drawer'), tab = byId('drawer-tab'), body = byId('drawer-body'), count = byId('drawer-new');
     var bar = world.querySelector('.world-bar'), side = byId('world-side'), main = world.querySelector('.world-main'), menu = byId('world-menu');
+    var pin = byId('drawer-pin'), site = document.querySelector('header.page-head .top'), siteHome = site && site.parentNode, pinned = false;
+    try { pinned = '1' === localStorage.getItem('hub-drawer-window'); } catch (err) { /* as it starts */ }
     var log = byId('chat-log'), parts = {}, on = false, open = false, part = log ? 'chat' : 'here';
     //  what's said while the chat can't be seen, counted on the tab
     var unread = 0, readAt = 0;
@@ -31,6 +35,8 @@ var drawer = (function () {
         count.textContent = unread > 99 ? '99+' : String(unread);
         box.hidden = !on;
         box.classList.toggle('open', open);
+        world.classList.toggle('windowed', on && open && pinned);
+        pin.checked = pinned;
         box.dataset.part = part;
         body.parentNode.hidden = !open;
         tab.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -49,6 +55,13 @@ var drawer = (function () {
         draw();
     }
     function close() { if (on && open) { open = false; draw(); } }
+    //  put away for the view's sake: not where it leaves the view room
+    function putAway() { if (!pinned) { close(); } }
+    pin.addEventListener('change', function () {
+        pinned = pin.checked;
+        try { localStorage.setItem('hub-drawer-window', pinned ? '1' : '0'); } catch (err) { /* this page only */ }
+        draw();
+    });
     //  |now|: whether the page is laid out so; |map|: whether the map is
     //  beside the view, not the view itself
     function set(now, map) {
@@ -57,14 +70,18 @@ var drawer = (function () {
         if ('map' === part && !map) { part = log ? 'chat' : 'here'; }
         if (now !== on) {
             on = now;
-            open = false;
+            //  open to begin with where it stays so, or the chat waits to be joined
+            var join = byId('chat-join');
+            open = on && (pinned || !!(join && !join.hidden));
             world.classList.toggle('drawn', on);
             if (on) {
                 body.appendChild(bar);
                 body.appendChild(side);
+                if (site) { body.appendChild(site); }
             } else {
                 world.insertBefore(bar, world.firstChild);
                 main.appendChild(side);
+                if (site) { siteHome.appendChild(site); }
                 menu.open = false;
             }
         }
@@ -106,7 +123,7 @@ var drawer = (function () {
     //  what takes one back to the view puts the drawer away
     body.addEventListener('click', function (e) {
         var b = e.target.closest ? e.target.closest('button') : null;
-        if (b && ('build-btn' === b.id || 'face-open' === b.id || b.closest('#space-places'))) { close(); }
+        if (b && ('build-btn' === b.id || 'face-open' === b.id || b.closest('#space-places'))) { putAway(); }
     });
     box.addEventListener('keydown', function (e) {
         if ('Escape' === e.key && on && open && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); focusView(); }
@@ -118,5 +135,5 @@ var drawer = (function () {
         box.style.setProperty('--under', Math.round(under) + 'px');
     }
     if (seen) { seen.addEventListener('resize', fit); seen.addEventListener('scroll', fit); }
-    return { set: set, show: show, close: close, on: function () { return on; } };
+    return { set: set, show: show, close: putAway, on: function () { return on; } };
 })();

@@ -395,4 +395,4 @@ byId('view-file').addEventListener('change', function (e) {
         })
         .catch(function () { viewSaid('That view could not be sent.'); });
 });
-showLayout();
+fullChanged();

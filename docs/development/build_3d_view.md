@@ -212,6 +212,12 @@ clicks; watched from a second browser. All as it should be.
   sideways. Its parts: Chat, Map (beside the 3D view), Here, Controls. The tab
   counts what's said while the chat is out of sight. To try on real phones: the
   keyboard over the chat, and the edges' own swipes.
+- **The phone's drawer as its main layout** (the owner's, 2026-12-27; built, on
+  the test hub only): the world opens so on a phone, with no full screen to ask
+  for, the site's links at the end of Controls. One **Window** box for the whole
+  panel, not one a tab: ticked, it stays open and the view has what's left.
+  Later: the page added to a phone's home screen, so an iPhone's own bars go
+  too; the same Window on a wide screen, in place of the HUD.
 - **One's own back in small rooms**: with a wall behind, the camera comes so
   near that one's avatar fills the view, worst upright. Standing it farther off
   in a tall view was tried and dropped: it backs through doorways into walls.

@@ -47,8 +47,22 @@ list of the other places, and the doors show where they lead.
 **The page's layout.** Along the top: the place, **2D** or **3D**,
 **Voice**, **Build** (where you may build) and **Menu**. Under it, the view,
 and beside it the **text panel**: who is here, the place's description and
-ways out, and the chat. On a phone the panel is under the view. Nothing sits
-over the view but the build bar while you build.
+ways out, and the chat. Nothing sits over the view but the build bar while you
+build.
+
+**The layout on a phone.** The view fills the page, and the rest is in a panel
+you pull out by its tab: at the bottom with the phone upright, on the right with
+it sideways. Tap the tab or drag it. The panel has the **Chat**, the **Map** (in
+3D), what's **Here**, and the **Controls**: the bar and the Menu, with the links
+to the hub's other pages at the end. A number on the tab is how many lines were
+said since you last had the chat open. Using something with a panel of its own
+opens it there.
+
+Tick **Window**, in the panel's top corner, to keep the panel open whichever part
+you choose: the view then takes the space that's left. Untick it, and the panel
+slides over the view and away again. Your phone remembers it. **Hide the
+browser's bars**, in the Controls, is there on phones that allow it; iPhones
+mostly don't.
 
 **Events only.** Tick **Events only** above the chat to hide what people say
 and type (spoken lines too), keeping the place's own lines: who arrives and
@@ -64,14 +78,8 @@ The **Menu** holds the rest:
 
 - **The text panel** on or off, **the map beside the 3D view** on or off, and
   **Over the view (HUD)**: the panel see-through over the right of the view
-  instead of beside it. On a phone these three aren't used in full screen.
+  instead of beside it. On a phone these three aren't used.
   These are kept on your device.
-- **Full screen on a phone** gives the view the whole screen. The rest is in a
-  panel you pull out by its tab: at the bottom with the phone upright, on the
-  right with it sideways. Tap the tab or drag it. The panel has the **Chat**, the
-  **Map**, what's **Here**, and the **Controls** (with **Exit full screen**). A
-  number on the tab is how many lines were said since you last had the chat open.
-  Using something with a panel of its own opens it there.
 - **Full screen** (or press **V** in the view): the whole of it, the text
   panel and the chat included, so you can type while you move. **Esc** or
   **V** again to leave.
