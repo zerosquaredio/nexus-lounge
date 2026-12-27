@@ -260,7 +260,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   spots, the first moved and turned so its branches miss the house, the sign
   and the road, both solid at the trunk. *Live.*
   Then thinned, being rather full: a third of its limbs broken off (24,034
-  triangles, was 34,170). *On the test hub, not live.* CGTrader's free trees
+  triangles, was 34,170). *Live.* CGTrader's free trees
   were passed over: its standard licence forbids handing on the file, and a
   hub sends it to every visitor.
 - **Dry grass put right** (the owner's, 2026-12-27): silver and navy blades,
@@ -268,7 +268,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   when seen from behind: each now has a back of its own. Its picture was black
   round the blades. Thin cut-out cards are left out of the corner shadows
   (`isThin` in `web/space_fx.js`; a model marks one-sided ones with `thin` in
-  its material's extras). *On the test hub, not live.*
+  its material's extras). *Live.*
 - **F12 keeps a picture** in the client (the owner's, 2026-12-27): a PNG in
   `Pictures\Cyberclient`; Shift+F12 the developer tools. *Built.*
 - **Other rooms made so**: the rooms of the default world.
