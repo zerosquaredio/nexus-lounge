@@ -326,10 +326,11 @@ byId('label-size').addEventListener('change', function () {
 function placeMap() {
     //  the map beside the 3D view, or a view someone made (H42), as it is
     var aside = threeD || viewing;
-    var side = byId('side-map'), there = aside && layout.map && layout.text;
+    var side = byId('side-map'), there = aside && (drawer.on() || (layout.map && layout.text));
     if (there && svg.parentNode !== side) { side.appendChild(svg); }
     if (!aside && svg.parentNode !== stage) { stage.insertBefore(svg, buildPanel); }
     side.hidden = !there;
+    drawer.set(drawer.on(), !!aside);
     //  (the 2D stage, with nothing in it, out of the 3D view's way)
     stage.hidden = !!aside;
     if (state) { draw(); }
@@ -348,14 +349,19 @@ function isFull() { return document.fullscreenElement === world || world.classLi
 //  unless it is in a box of its own (full screen, the HUD)
 var narrow = window.matchMedia ? window.matchMedia('(max-width: 60rem)') : null;
 function showModes() {
-    var hud = layout.text && layout.hud && (isFull() || !(narrow && narrow.matches));
+    //  (full screen on a phone: a drawer, whatever one chose)
+    var drawn = isFull() && !!(phoneScreen && phoneScreen.matches);
+    drawer.set(drawn, !!(threeD || viewing));
+    var hud = !drawn && layout.text && layout.hud && (isFull() || !(narrow && narrow.matches));
     world.classList.toggle('hud', hud);
     world.classList.toggle('flow', !isFull() && !hud);
 }
-if (narrow && narrow.addEventListener) { narrow.addEventListener('change', showModes); }
+[narrow, phoneScreen].forEach(function (m) {
+    if (m && m.addEventListener) { m.addEventListener('change', showLayout); }
+});
 function fullChanged() {
     var full = isFull();
-    showModes();
+    showLayout();
     fullBtn.textContent = full ? 'Exit full screen' : 'Full screen';
     fullBtn.title = full ? 'Exit full screen (V or Esc)' : 'Full screen (V)';
     fullBtn.setAttribute('aria-pressed', full ? 'true' : 'false');
@@ -378,7 +384,10 @@ fullBtn.addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', fullChanged);
 //  a menu closes on a click or tap elsewhere, and on Escape
 document.addEventListener('click', function (e) {
-    world.querySelectorAll('details.drop[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } });
+    world.querySelectorAll('details.drop[open]').forEach(function (d) {
+        //  (the menu is one of the drawer's parts)
+        if (!d.contains(e.target) && !(drawer.on() && 'world-menu' === d.id)) { d.open = false; }
+    });
 });
 world.addEventListener('keydown', function (e) {
     if ('Escape' !== e.key) { return; }

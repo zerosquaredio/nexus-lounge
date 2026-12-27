@@ -64,8 +64,14 @@ The **Menu** holds the rest:
 
 - **The text panel** on or off, **the map beside the 3D view** on or off, and
   **Over the view (HUD)**: the panel see-through over the right of the view
-  instead of beside it. On a phone the HUD is used in full screen only.
+  instead of beside it. On a phone these three aren't used in full screen.
   These are kept on your device.
+- **Full screen on a phone** gives the view the whole screen. The rest is in a
+  panel you pull out by its tab: at the bottom with the phone upright, on the
+  right with it sideways. Tap the tab or drag it. The panel has the **Chat**, the
+  **Map**, what's **Here**, and the **Controls** (with **Exit full screen**). A
+  number on the tab is how many lines were said since you last had the chat open.
+  Using something with a panel of its own opens it there.
 - **Full screen** (or press **V** in the view): the whole of it, the text
   panel and the chat included, so you can type while you move. **Esc** or
   **V** again to leave.

@@ -152,6 +152,53 @@ body:has(.world.full) { overflow: hidden; }
 .world.hud .side-map .map, .world.full .side-map .map, .world:fullscreen .side-map .map { max-height: 16vh; }
 .world.hud .side-place, .world.full .side-place, .world:fullscreen .side-place { max-height: 35%; }
 .world.hud .chat-join .hint { display: none; }
+/* full screen on a phone (web/pages/map_drawer.js): the view has it all,
+   the bar and the text panel in a drawer with a tab to pull */
+.drawer[hidden], .drawer-panel[hidden] { display: none; }
+.world.drawn:fullscreen, .world.drawn.full { padding: 0; }
+.world.drawn .world-main { display: flex; }
+.world.drawn .world-view { flex: 1 1 0; }
+.world.drawn .space-3d, .world.drawn .space-3d .stage { margin: 0; border: 0; }
+.world.drawn .space-3d .view, .world.drawn .map-stage .map { border: 0; border-radius: 0; }
+.world.drawn .space-3d canvas:focus { outline: none; }
+.world.drawn > .place-sound { position: absolute; z-index: 5; top: 0; left: 0; right: 0; margin: 0; background: var(--bg); }
+.drawer { --under: 0px; --edge: color-mix(in srgb, var(--fg) 25%, transparent); position: absolute; z-index: 35; left: 0; right: 0; bottom: var(--under); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.drawer > * { pointer-events: auto; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--edge); box-sizing: border-box; }
+.drawer-tab { display: flex; align-items: center; justify-content: center; gap: var(--s2); position: relative; width: 8.5rem; height: 2.25rem; margin: 0 0 max(.6rem, env(safe-area-inset-bottom)); padding: 0; border-radius: 1.2rem; color: var(--fg); touch-action: none; }
+.drawer-tab:hover:not(:disabled) { background: var(--bg); }
+.drawer:not(.open) .drawer-tab { background: color-mix(in srgb, var(--bg) 65%, transparent); }
+.drawer-tab::before { content: ""; position: absolute; inset: -.6rem; }
+.drawer-tab .pull { width: 2.4rem; height: .25rem; border-radius: .2rem; background: var(--fg); opacity: .7; }
+.drawer-tab .new { min-width: 1.3rem; padding: 0 .35rem; box-sizing: border-box; border-radius: .7rem; font-size: var(--t-xs); line-height: 1.3rem; background: var(--accent); color: var(--on-accent); }
+.drawer-tab .new[hidden] { display: none; }
+.drawer.open .drawer-tab { height: 1.6rem; margin: 0; border-bottom: 0; border-radius: 1rem 1rem 0 0; }
+.drawer-panel { width: 100%; height: 42vh; height: 42dvh; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3) max(var(--s2), env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 1rem 1rem 0 0; }
+.drawer-parts { flex: none; display: flex; gap: var(--s1); }
+.drawer-parts button { flex: 1 1 0; min-width: 0; min-height: 2.75rem; padding: 0 .2rem; border-color: transparent; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.drawer-parts button[hidden] { display: none; }
+.drawer-parts button[aria-selected=true] { background: var(--accent); color: var(--on-accent); }
+.drawer-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+.world.drawn .drawer .world-bar, .world.drawn .drawer .world-side, .drawer .world-side > * { display: none; }
+.world.drawn .drawer .world-side { position: static; width: auto; height: auto; min-height: 0; flex: 1 1 0; padding: 0; border: 0; background: none; }
+.world.drawn .drawer:not([data-part=controls]) .world-side { display: flex; }
+.drawer[data-part=chat] .world-side > .pane { display: flex; min-height: 0; }
+.drawer .chat-join .hint, .drawer .menu-checks { display: none; }
+.drawer .chat-log { background: transparent; }
+.world.drawn .drawer[data-part=map] .side-map { display: flex; flex: 1 1 0; min-height: 0; }
+.world.drawn .drawer .side-map .map { flex: 1 1 0; min-width: 0; height: 100%; max-height: none; margin: 0 3rem; border: 0; overflow: visible; }
+.world.drawn .drawer[data-part=here] .side-place { display: block; flex: 1 1 0; max-height: none; }
+.world.drawn .drawer[data-part=controls] .world-bar { display: flex; padding: 0; }
+.drawer .world-bar button { min-height: 2.5rem; }
+.drawer .world-menu { flex: 1 1 100%; margin: 0; }
+.drawer .world-menu > summary { display: none; }
+.drawer .drop > .drop-body { position: static; max-width: none; max-height: none; padding: 0; border: 0; background: none; box-shadow: none; }
+@media (orientation: landscape) {
+  .drawer { left: auto; top: 0; flex-direction: row; }
+  .drawer-tab { flex-direction: column; width: 2.25rem; height: 7.5rem; margin: 0 max(.6rem, env(safe-area-inset-right)) 0 0; }
+  .drawer-tab .pull { width: .25rem; height: 2.4rem; }
+  .drawer.open .drawer-tab { width: 1.6rem; height: 7.5rem; margin: 0; border-bottom: 1px solid var(--edge); border-right: 0; border-radius: 1rem 0 0 1rem; }
+  .drawer-panel { width: min(24rem, 44vw); height: 100%; padding: var(--s2) max(var(--s3), env(safe-area-inset-right)) var(--s2) var(--s3); border-width: 0 0 0 1px; border-radius: 1rem 0 0 1rem; }
+}
 `;
 
 //  What a page puts in the world's frame besides the map: |side|, below
@@ -456,6 +503,17 @@ ${opts.panel ?? ''}
 ${opts.side ?? ''}
 </aside>
 </div>
+<div id="drawer" class="drawer" hidden>
+<button type="button" id="drawer-tab" class="drawer-tab" aria-expanded="false" aria-controls="drawer-panel"><span class="pull"></span><span id="drawer-new" class="new" hidden></span></button>
+<div id="drawer-panel" class="drawer-panel" hidden>
+<div class="drawer-parts" role="tablist" aria-label="The panel">
+<button type="button" role="tab" aria-controls="drawer-body" data-part="chat">Chat</button>
+<button type="button" role="tab" aria-controls="drawer-body" data-part="map">Map</button>
+<button type="button" role="tab" aria-controls="drawer-body" data-part="here">Here</button>
+<button type="button" role="tab" aria-controls="drawer-body" data-part="controls">Controls</button></div>
+<div id="drawer-body" class="drawer-body" role="tabpanel" aria-label="The part chosen"></div>
+</div>
+</div>
 </div>`;
 }
 
@@ -476,7 +534,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_move.js', 'map_build.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_live.js', 'map_voice.js',
 ];
 export const MapScript = pageScript(['room_sound.js', ...MapFiles], {
     spaceVersion: Protocols.space.version,

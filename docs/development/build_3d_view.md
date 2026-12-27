@@ -204,13 +204,18 @@ clicks; watched from a second browser. All as it should be.
   PlayCanvas's maintained tools (never our own decoders), drawn by a
   three.js splat renderer chosen then; glTF's splat extension, once
   settled, as the one form we keep.
-- **Full screen on a phone: a pull-tab** (the owner's, 2026-12-27; mocked up,
-  not built). The view fills the screen, and the bar, chat, map, people and
-  controls go in one panel drawn out by a tab: at the bottom upright, on the
-  right sideways. At a phone's size (430 by 932) full screen gives the view
-  47% of the screen upright and 44% sideways. To settle: what the tab shows
-  while shut (unread chat), the keyboard over the panel, phones' own swipes at
-  the edges, and the camera, which stands too near one's own back upright.
+- **Full screen on a phone: a pull-tab** (the owner's; built 2026-12-27, on the
+  test hub only; `web/pages/map_drawer.js`). On a touch screen at most 60rem
+  wide, full screen gives the view all of the screen (it had 47% upright and
+  44% sideways at 430 by 932), and the page's own bar and text panel are moved
+  into a drawer pulled out by a tab: at the bottom upright, on the right
+  sideways. Its parts: Chat, Map (beside the 3D view), Here, Controls. The tab
+  counts what's said while the chat is out of sight. To try on real phones: the
+  keyboard over the chat, and the edges' own swipes.
+- **One's own back in small rooms**: with a wall behind, the camera comes so
+  near that one's avatar fills the view, worst upright. Standing it farther off
+  in a tall view was tried and dropped: it backs through doorways into walls.
+  Better: the avatar faded, or the camera over a shoulder, when it's that near.
 
 ## 5. Open questions
 

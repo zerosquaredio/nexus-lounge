@@ -874,6 +874,9 @@ describe('the live model on the site', () => {
             assert.match(space.body, /<div id="world" class="world">/);
             assert.match(space.body, /<details class="drop world-menu" id="world-menu"><summary>Menu<\/summary>/);
             assert.match(space.body, /id="world-full" aria-pressed="false"/);
+            //  and a drawer for full screen on a phone, with its parts
+            assert.match(space.body, /<div id="drawer" class="drawer" hidden>/);
+            assert.deepEqual([...space.body.matchAll(/data-part="(\w+)"/g)].map(m => m[1]), ['chat', 'map', 'here', 'controls']);
             assert.match(space.body, /id="show-text" checked>[\s\S]*id="show-map" checked>[\s\S]*id="show-hud">/);
             assert.ok(space.body.indexOf('id="space-list"') < space.body.indexOf('id="pane-chat"'), 'the chat after the place');
             assert.ok(space.body.indexOf('id="world-side"') < space.body.indexOf('id="chat-log"'), 'in the text panel');

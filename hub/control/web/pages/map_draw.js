@@ -148,7 +148,7 @@ function drawAll() {
     var p = places(), all = p.rooms.concat(p.leaves), at = {};
     while (svg.firstChild) { svg.removeChild(svg.firstChild); }
     //  (an svg has no hidden property: the attribute itself)
-    svg.toggleAttribute('hidden', !all.length || (threeD && !layout.map));
+    svg.toggleAttribute('hidden', !all.length || (threeD && !layout.map && !drawer.on()));
     //  the room in the middle, boards around it
     p.rooms.forEach(function (r, i) { at[r.id] = { x: W / 2 + i * 140, y: H / 2 }; });
     var ring = p.rooms.length ? 1 : 0;

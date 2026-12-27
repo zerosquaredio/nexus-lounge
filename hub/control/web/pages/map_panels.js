@@ -75,6 +75,7 @@ function openNode() {
     loadNodes();
     fillNodePanel();
     nodePanel.hidden = false;
+    drawer.show('here');
     var h = nodePanel.querySelector('h3');
     if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
 }
@@ -213,6 +214,9 @@ function siteItem(site) {
 //  brought up to date as the object changes, so what someone is typing
 //  or the square they picked stays
 var panel = byId('space-object'), shown = null;
+//  in full screen on a phone, the drawer pulled out to show it (not where
+//  the interface window has it)
+function panelSeen() { if (byId('world-side').contains(panel)) { drawer.show('here'); } }
 //  (|settings|: its status and settings even where using it opens
 //  something else, a node terminal's drives)
 function openObject(id, settings) {
@@ -270,6 +274,7 @@ function openObject(id, settings) {
         panel.appendChild(more);
     }
     panel.hidden = false;
+    panelSeen();
     updateObject();
     h.setAttribute('tabindex', '-1');
     h.focus();
@@ -380,6 +385,7 @@ function openIface(zone) {
     shown.forms = html('div');
     panel.appendChild(shown.said);
     panel.hidden = false;
+    panelSeen();
     updateIface();
     askTotals();
     h.setAttribute('tabindex', '-1');
@@ -422,6 +428,7 @@ function openDeck(personId) {
     shown.forms = html('div');
     panel.appendChild(shown.said);
     panel.hidden = false;
+    panelSeen();
     updateDeck();
     var mine = shown;
     fetch('/node/shared.json?owner=' + encodeURIComponent(personId.replace(/^person:/, '')), { credentials: 'same-origin' })
@@ -570,6 +577,7 @@ var ifaceWin = (function () {
         box.appendChild(win.body);
         box.appendChild(win.said);
         box.hidden = false;
+        drawer.close();
         show(o.tab || o.tabs[0].key);
         h.setAttribute('tabindex', '-1');
         h.focus({ preventScroll: isFull() });
