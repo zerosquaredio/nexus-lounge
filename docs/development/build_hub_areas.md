@@ -275,6 +275,12 @@ models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
 - The wet road is see-through where the puddles are, over a copy of the signs
   and shopfronts upside down. At Ultra it reflects the street itself instead
   (`hubWet`, [build_client.md](build_client.md)).
+- **A small dragon gate** (the owner's, 2026-12-27; on a test hub) in place of
+  the airlock between this street and the Old Street, both sides: one side arch
+  of the big gate, its outer post and half its roof on both sides
+  (`art-drafts/city/tools/small_gate.py`), seen through.
+- To do with it: a see-through gate builds the far place as soon as one comes
+  in, here 32 MB more. Build it when one comes near the gate instead.
 - Lucky Cat, a wok stall, two drinks carts and six machines stand in it as
   things. A door leads to the Old Street and back.
 - Its credit names all 17 makers, with links. The library cut credits to 200

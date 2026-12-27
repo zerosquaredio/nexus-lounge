@@ -193,8 +193,10 @@ a few real towers nearer. Scripts: `art-drafts/apartment/tools`.
 
 - **Other rooms made so**: the bedroom's strong purple toned down; the
   rooms of the default world.
-- **The wet road at High**, so browsers have it too: a smaller mirror there,
-  if it measures well enough.
+- **The wet road at High**, so browsers have it too: a smaller mirror there.
+  Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128
+  frames a second without the mirror, 75, 120 and 120 with it; High 240 or near
+  it with a mirror of 0.35. To be tried on a lesser card before it's on.
 - **More of a city past the window**: a few large detailed towers near by.
   Found, CC BY, not downloaded: Alexis' "Procedurally made Cyberpunk
   building" and 99.Miles' "Low Poly Night City Building Skyline".

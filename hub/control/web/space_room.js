@@ -407,10 +407,12 @@ export class RoomMaker {
             const geometry = new BufferGeometry();
             geometry.setAttribute('position', new Float32BufferAttribute(ring, 3));
             const loop = new LineLoop(geometry, new LineBasicMaterial({ color: c.accent }));
-            gate.add(loop);
             //  its own frame and what fills it (space_gates.js); none on
             //  the one looked out of, so one sees straight in
             const looking = far === g.name;
+            if (!looking) {
+                gate.add(loop);
+            }
             const framed = !looking && 'debug' !== this.v.detail && !!lookUrl(g.model);
             const round = undefined === g.round ? !framed && !g.see : g.round;
             const picture = !looking && 'debug' !== this.v.detail && g.fill && lookUrl(g.fill.image);
