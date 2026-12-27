@@ -275,7 +275,7 @@ models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
 - The wet road is see-through where the puddles are, over a copy of the signs
   and shopfronts upside down. At Ultra it reflects the street itself instead
   (`hubWet`, [build_client.md](build_client.md)).
-- **A small dragon gate** (the owner's, 2026-12-27; on a test hub) in place of
+- **A small dragon gate** (the owner's; live 2026-12-27) in place of
   the airlock between this street and the Old Street, both sides: one side arch
   of the big gate, its outer post and half its roof on both sides
   (`art-drafts/city/tools/small_gate.py`), seen through.
@@ -442,12 +442,13 @@ moved into the alleys, clear of the shops' doors.
   the light, place.py the place and its things); the fan, the rain and the traffic
   move, 24 s round.
   The bedroom, 294,000 triangles alone, was thinned to 73,000; the whole is 117,000.
-  - **A real aquarium** (the owner's choice, 2026-12-27; on a test hub) in place of
+  - **A real aquarium** (the owner's choice; live 2026-12-27) in place of
     the flat picture of one: NeoT1's "Room aquarium" laid out along our 2.5 m tank,
     let 0.3 m back into the wall, 1.25 million triangles down to 248,000, with
     BlueMesh's betta and a school of Ra_in_coat's striped cichlids (all CC BY). Lit
     beforehand; twelve fish, bubbles and swaying plants on one skeleton, 24 s round
-    (`art-drafts/apartment/tools/aquarium.py`, `aquarium_finish.py`).
+    (`art-drafts/apartment/tools/aquarium.py`, `aquarium_finish.py`; its light
+    version for Low, `aquarium_low.py`).
   - Lesson: a thing is sized by its resting pose, so a skeleton's parts must rest
     inside the thing, or it's drawn small.
   - Later: a terrarium with a lizard or turtle (the owner's), from Nullified's
