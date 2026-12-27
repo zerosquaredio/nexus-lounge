@@ -224,6 +224,7 @@ const Types: Record<string, string> = {
     glb: 'model/gltf-binary',
     gltf: 'model/gltf+json',
     bin: 'application/octet-stream',
+    z3: 'application/octet-stream',
     ktx2: 'image/ktx2',
     ogg: 'audio/ogg',
     mp3: 'audio/mpeg',
@@ -310,8 +311,9 @@ export class ViewPackages {
 
     //  The games an arcade's terminals may run: each folder in |dir|, by
     //  its name, given |bridge| (the hub's own script, GameBridge)
-    loadGames(dir: string, bridge: Buffer): ViewPackage[] {
-        const got = this.loadFolders(dir, 'game', new Map([[GameBridge, bridge]]));
+    //  (one that's a story file is given |player|, the page that plays them)
+    loadGames(dir: string, bridge: Buffer, player: Map<string, Buffer> = new Map()): ViewPackage[] {
+        const got = this.loadFolders(dir, 'game', files => [[GameBridge, bridge], ...([...files.keys()].some(f => f.endsWith('.z3')) ? player : [])]);
         got.forEach(([name, p]) => this.named.set(name, p));
         return got.map(([, p]) => p);
     }
@@ -320,7 +322,7 @@ export class ViewPackages {
         return this.named;
     }
 
-    private loadFolders(dir: string, kind: PackageKind, more: Map<string, Buffer> = new Map()): [string, ViewPackage][] {
+    private loadFolders(dir: string, kind: PackageKind, more: (files: Map<string, Buffer>) => Iterable<[string, Buffer]> = () => []): [string, ViewPackage][] {
         if (!existsSync(dir)) {
             return [];
         }
@@ -342,7 +344,9 @@ export class ViewPackages {
                 }
             };
             walk(top);
-            more.forEach((body, path) => files.set(path, body));
+            for (const [path, body] of more(files)) {
+                files.set(path, body);
+            }
             const got = checked(files, this.limits(), kind);
             if ('problem' in got) {
                 this.deps.log?.(`${kind}s: ${name}: ${got.problem}`);

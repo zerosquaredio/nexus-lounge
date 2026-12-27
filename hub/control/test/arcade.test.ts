@@ -73,12 +73,16 @@ describe("the arcade's games", () => {
             writeFileSync(join(dir, 'mine', 'index.html'), `<script src="${GameBridge}"></script>`);
             writeFileSync(join(dir, 'mine', 'game.json'), JSON.stringify({ name: 'Mine', words: 'Dig.' }));
             const v = loadHubGames(new ViewPackages({ log: l => assert.fail(l) }), dir);
-            assert.deepEqual([...v.games().keys()].sort(), ['mine', 'neon-drift', 'underrun']);
+            assert.deepEqual([...v.games().keys()].sort(), ['mine', 'neon-drift', 'underrun', 'zork-1', 'zork-2', 'zork-3']);
             const mine = v.games().get('mine')!;
             assert.match(v.file(mine.hash, GameBridge)!.body.toString(), /cyberspace-game/);
             assert.deepEqual(v.list(null), []);
             //  a folder that isn't there holds none
-            assert.equal(loadHubGames(new ViewPackages({ log: l => assert.fail(l) }), join(dir, 'none')).games().size, 2);
+            assert.equal(loadHubGames(new ViewPackages({ log: l => assert.fail(l) }), join(dir, 'none')).games().size, 5);
+            //  a story file is given the page that plays it; no other game is
+            const zork = v.games().get('zork-1')!;
+            assert.ok(v.file(zork.hash, 'zmachine.js') && v.file(zork.hash, 'zork1.z3'));
+            assert.equal(v.file(mine.hash, 'zmachine.js'), null);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

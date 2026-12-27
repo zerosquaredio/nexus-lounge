@@ -814,6 +814,18 @@ wall, so that your game keeps its speed. The first games are played with a
 keyboard and a mouse. What a game saves (a best score, say) is kept in your
 browser; nothing is shared between terminals.
 
+**Zork I, II and III** are stories you type to, on three of the retro
+machines along the walls. Type what you do and press **Enter**: OPEN MAILBOX,
+NORTH, TAKE LAMP, INVENTORY.
+
+- **You go on where you left off,** in the same browser. RESTART begins again.
+- **SAVE** keeps one place to come back to, and **RESTORE** goes back to it. A
+  second SAVE takes the first one's place.
+- **The up and down arrows** bring back what you typed before; **Page Up**
+  and **Page Down** scroll.
+- **On a phone,** tap the text to bring up the keyboard.
+- These machines have no screen on the wall, so nobody can watch.
+
 ## The cable, and where you plug in
 
 While you use a terminal (a game's, a node's or a board's), a cable runs to

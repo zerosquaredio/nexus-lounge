@@ -490,12 +490,25 @@ moved into the alleys, clear of the shops' doors.
   Microsoft, Xbox and Activision put their source under MIT on 2025-11-20
   (github.com/historicalsource/zork1, zork2, zork3; LICENSE and `COMPILED/*.z3`,
   about 90 KB each, seen in all three). The licence is for the code: no box art,
-  no logo, no trademark rights, so the names only say which game it is. Played by
-  an interpreter in the player's own browser (Parchment or ifvms.js, both MIT), as
-  the other games are, cut off from the internet. Three of the retro machines
-  along the walls hold no game yet. Text drawn large, to be read on a wall; a
-  saved game kept in the player's browser. To find out: that the interpreter
-  runs in the sandboxed frame, and typing on a phone.
+  no logo, no trademark rights, so the names only say which game it is.
+  *Built, on the test hub; not live.* The original story files run unchanged on
+  a small interpreter of our own (`story/zmachine.js`, version 3 only): ifvms.js
+  makes code as it goes, which the games' sandbox forbids. Compared with ifvms.js
+  over 700 random commands a game, word for word the same. Real text, so a phone
+  can type to it and a screen reader read it. It goes on where the player left
+  off, and SAVE keeps one place, both in their browser.
+  - Later: the cabinet's own screen in the room showing the game live. The wall
+    machines cast to no screen, so their games can't be watched yet, on a wall or
+    full screen.
+- **Games as things people can share** (from the owner's question, 2026-12-27; an
+  idea, to be agreed). Today a terminal is an ordinary built thing whose `arcade`
+  fact names a game folder on the hub; only the hub's admin can add a game. Later:
+  a game folder in someone's node, shared like a model, that a terminal can name;
+  copying the terminal would keep the name, and the folder could be copied node to
+  node where its licence allows. The hub already knows each package by a hash of
+  its files, and runs it sandboxed with no network, so where it came from would
+  matter less. Needs: a control for it in the terminal's panel, size limits, and
+  who may bring in code (the place's owner, or the hub's admin first).
 - **Watching a game full screen** (the owner's, 2026-12-27): from a wall
   screen's or a busy terminal's panel, in a browser or the client.
   - *First:* **Watch full screen**, with the picture sent now (1280 by 720, 30 a

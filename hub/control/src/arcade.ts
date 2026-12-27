@@ -22,8 +22,11 @@ const Root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const addedGames = (database: string): string => join(dirname(database), 'games');
 export function loadHubGames(views: ViewPackages, added?: string): ViewPackages {
     const bridge = readFileSync(join(Root, 'games', GameBridge));
+    //  what plays a story file (Zork's): a game's folder needs only the file,
+    //  named in its game.json as its story, and a picture
+    const player = new Map(['index.html', 'screen.js', 'zmachine.js'].map(f => [f, readFileSync(join(Root, 'story', f))]));
     for (const dir of [join(Root, 'games'), ...(added ? [added] : [])]) {
-        views.loadGames(dir, bridge);
+        views.loadGames(dir, bridge, player);
     }
     return views;
 }

@@ -24,6 +24,9 @@
 # WebAssembly is bytes.
 *.wasm binary
 
+# Story files (Infocom's) are bytes.
+*.z3 binary
+
 # Icons too.
 *.ico binary
 # The hub-built KTX2 transcoder has CR LF inside its code: kept as built.

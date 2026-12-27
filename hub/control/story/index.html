@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>A story</title>
+<script src="hub_game.js"></script>
+<style>
+:root { --ink: #41ff8a; --size: max(16px, min(2.1vw, 3.5vh)); }
+html, body { height: 100%; margin: 0; background: #050a08; color: var(--ink); }
+body { display: flex; flex-direction: column; overflow: hidden; font: var(--size)/1.35 ui-monospace, Consolas, Menlo, 'DejaVu Sans Mono', monospace; }
+/* (drawn over the story's lines above the window, for the wall's picture) */
+#top { order: -1; display: flex; justify-content: space-between; gap: 2ch; padding: .15em 2ch; background: var(--ink); color: #050a08; font-weight: 700; }
+#story { position: relative; flex: 1 1 0; overflow-y: auto; padding: .6em 2ch 1em; overflow-wrap: anywhere; scrollbar-color: var(--ink) transparent; scrollbar-width: thin; outline: none; }
+#story div { white-space: pre-wrap; }
+#story .typed { font-weight: 700; }
+#line { position: relative; white-space: pre-wrap; }
+#line b { display: inline-block; width: .6em; height: 1em; vertical-align: -.15em; background: var(--ink); animation: blink 1.1s steps(1) infinite; }
+#line input { position: absolute; inset: 0; width: 100%; opacity: 0; font: inherit; border: 0; padding: 0; }
+body:not(:focus-within) #line b { animation: none; opacity: .35; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #line b { animation: none; } }
+</style>
+</head>
+<body>
+<main id="story"><section id="said" role="log" aria-live="polite"></section><div id="line">&gt;<span id="typed"></span><b></b><input id="type" aria-label="What do you do?" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="100"></div></main>
+<header id="top"><span id="place"></span><span id="score"></span></header>
+<script type="module" src="screen.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "Zork I",
+  "words": "The Great Underground Empire. A white house, a small mailbox, and a way down. Type what you do and press Enter: OPEN MAILBOX, NORTH, TAKE LAMP, INVENTORY. SAVE and RESTORE keep a place; you go on where you left off anyway.",
+  "version": "1.0",
+  "author": "Infocom",
+  "credit": "Zork I by Infocom (MIT, copyright 2025 Microsoft), github.com/historicalsource/zork1. Zork is its owner's trademark; this arcade is no part of theirs.",
+  "licence": "MIT",
+  "entry": "index.html",
+  "story": "zork1.z3",
+  "colour": "#41ff8a",
+  "picture": "picture.jpg"
+}

@@ -214,7 +214,8 @@ export async function playAt(thing, options) {
         failed: 'It could not reach the wall: only you see it.',
     };
     const say = () => {
-        said.textContent = `${got.game.title} · ${rate} frames a second · ${Says[state]}`;
+        //  (a game of words draws no frames of its own)
+        said.textContent = `${got.game.title} · ${rate ? `${rate} frames a second · ` : ''}${Says[state]}`;
     };
     const game = new GameFrame(got.game, {
         onFrame: b => cast?.draw(b),

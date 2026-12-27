@@ -356,3 +356,10 @@ network. Check a game's licence first, every file of it: some
 that say MIT hold parts that may not be used on a public site. A terminal is
 given its game by a file of edits (`hubctl world apply`): its `arcade` fact
 names the game's folder, and `casts` the thing whose `screen` is `cast`.
+Without `casts` it can be played but not watched.
+
+**Stories to type to** (Zork and others of its kind) need no page of their own:
+a `.z3` file (a Z-machine version 3 story), a picture, its licence and a
+`game.json` whose `entry` is `index.html`, `story` the file's name and
+`colour` the text's, as `#41ff8a`. The hub gives it its own player
+(`hub/control/story`). `hub/control/games/zork-1` is one to copy.
