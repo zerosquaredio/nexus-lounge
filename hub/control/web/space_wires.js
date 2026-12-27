@@ -53,6 +53,33 @@ export function meshBox(group) {
     return box;
 }
 
+//  How far out |back| from |at|, and how far up, |group|'s model has the
+//  corner of its back and its top: the highest of its points nearly as far
+//  back as any (a top may slope, and its front stand higher)
+const NearBack = 0.04;
+export function backCorner(group, at, back) {
+    const points = [];
+    const v = new Vector3();
+    let far = -Infinity;
+    group.updateWorldMatrix(true, true);
+    group.traverse(o => {
+        const p = o.isMesh && o.visible !== false && o.geometry.attributes.position;
+        for (let i = 0; i < (p ? p.count : 0); i++) {
+            v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).sub(at);
+            const out = v.dot(back);
+            far = Math.max(far, out);
+            points.push(out, v.y);
+        }
+    });
+    let up = 0;
+    for (let i = 0; i < points.length; i += 2) {
+        if (points[i] > far - NearBack) {
+            up = Math.max(up, points[i + 1]);
+        }
+    }
+    return { out: points.length ? far : 0, up };
+}
+
 //  A wire's thickness: thin with packets on it (Medium, High); at Debug
 //  and Low, thicker as it's busier
 //  (a cast's crosses a hall, over people's heads: thicker)
@@ -203,6 +230,7 @@ export class Wires {
                 this.blocks = blocks;
                 for (const w of this.list.values()) {
                     w.ends = null;
+                    w.cornerKey = null;
                 }
             }
         }
@@ -211,7 +239,7 @@ export class Wires {
             //  a deck's wire ends at its owner's hip, where a deck would hang
             const cast = 'cast' === w.link.kind && w.toObj;
             const end = cast ? this.foot(w, seconds) : w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
-            const start = cast ? this.top(w, seconds) : this.plug(w, end, seconds);
+            const start = cast ? this.top(w, end, seconds) : this.plug(w, end, seconds);
             if (!w.ends || w.ends[0].distanceToSquared(start) > 0.0004 || w.ends[1].distanceToSquared(end) > 0.0004) {
                 w.ends = [start.clone(), end.clone()];
                 this.lay(w, start, end, packets);
@@ -270,12 +298,23 @@ export class Wires {
         return at;
     }
 
-    //  Where a cast's wire leaves its terminal: the middle of its top
-    top(w, seconds) {
+    //  Where a cast's wire leaves its terminal: the corner of its top and
+    //  its back, the side |toward| its screen, found again as its model
+    //  comes or it's moved
+    top(w, toward, seconds) {
         const at = w.obj.getWorldPosition(new Vector3());
         this.outline(w, at, seconds);
-        at.y += w.box.empty ? 1 : w.box.max.y - 0.03;
-        return at;
+        if (w.box.empty) {
+            at.y += 1;
+            return at;
+        }
+        const back = new Vector3(toward.x - at.x, 0, toward.z - at.z).normalize();
+        const key = [w.obj.rotation.y, back.x, back.z].map(v => v.toFixed(3)).join();
+        if (w.cornerKey !== key) {
+            w.cornerKey = key;
+            w.corner = backCorner(w.obj, at, back);
+        }
+        return at.addScaledVector(back, w.corner.out).setY(at.y + w.corner.up);
     }
 
     //  and where it ends: the foot of its screen, clear of the picture
