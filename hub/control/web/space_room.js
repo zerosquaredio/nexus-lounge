@@ -413,7 +413,7 @@ export class RoomMaker {
             if (!looking) {
                 gate.add(loop);
             }
-            const framed = !looking && 'debug' !== this.v.detail && !!lookUrl(g.model);
+            const framed = !looking && !!lookUrl(g.model);
             const round = undefined === g.round ? !framed && !g.see : g.round;
             const picture = !looking && 'debug' !== this.v.detail && g.fill && lookUrl(g.fill.image);
             const fill = new GateFill(looking ? { ...g, see: true, fill: { opacity: 0 } } : g, {

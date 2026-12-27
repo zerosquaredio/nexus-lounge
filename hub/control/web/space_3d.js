@@ -42,6 +42,7 @@ import { Taken } from './space_taken.js';
 import { HipDecks } from './space_decks.js';
 import { Grounds } from './space_ground.js';
 import { Effects } from './space_fx.js';
+import { Lines } from './space_lines.js';
 import { Gateways } from './space_gateways.js';
 import { PickPixels, StarSky } from './space_globe.js';
 import {
@@ -201,6 +202,7 @@ class View3D {
         //  its parts, each its own file; what they share is kept here
         this.wearing = new Wearing(this);
         this.grounds = new Grounds(this);
+        this.lines = new Lines();
         this.gateways = new Gateways(this);
         this.light = new RoomLight(this);
         this.roomMaker = new RoomMaker(this);
@@ -1643,7 +1645,8 @@ class View3D {
         if (!isLook(look)) {
             return look;
         }
-        if ('low' === this.detail || this.lowered.has(look.sha256)) {
+        //  (at Debug as lines: a full one's would run together)
+        if ('low' === this.detail || 'debug' === this.detail || this.lowered.has(look.sha256)) {
             return look.low || look.mid || look;
         }
         return ('medium' === this.detail && look.mid) || look;
@@ -2387,6 +2390,7 @@ class View3D {
         this.casts?.stop();
         cancelAnimationFrame(this.frame);
         this.starSky?.dispose();
+        this.lines.dispose();
         for (const g of this.globes) {
             g.dispose();
         }

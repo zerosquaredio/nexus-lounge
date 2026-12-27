@@ -451,7 +451,7 @@ export class People {
                     }
                     //  debug: its size box as a wire frame, its id and kind, its path
                     if ('debug' === this.v.detail) {
-                        const wire = new LineSegments(new EdgesGeometry(new BoxGeometry(box.x, box.y, box.z)), new LineBasicMaterial({ color: c.build }));
+                        const wire = new LineSegments(new EdgesGeometry(new BoxGeometry(box.x, box.y, box.z)), new LineBasicMaterial({ color: c.build, transparent: true, opacity: 0.6 }));
                         wire.position.y = box.y / 2;
                         lean.add(wire);
                         if (t.flight && t.flight.length) {

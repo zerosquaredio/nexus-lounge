@@ -118,7 +118,9 @@ pieces.
   underneath shown: each thing's size box as a wire frame, its id and
   kind on its label (`i3 decoration · ball`), and a thrown thing's path
   as a line. The live model's links (nodes, terminals, an object and
-  the site it reads) are drawn here when there are any.
+  the site it reads) are drawn here when there are any. *Since
+  2026-12-27 models are worn here too, drawn as lines*
+  ([build_client.md](build_client.md)).
 - **Not yet:** the sun's direction from the room's own sky (with the
   content); KTX2 and meshopt (step e).
 - **Tried in a browser** in the Workshop on a local hub: each detail in

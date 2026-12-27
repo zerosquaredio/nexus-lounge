@@ -384,9 +384,6 @@ export class Wearing {
     //  the light from above still reaches inside)
     //  (|lampsInto|: a room whose lamps this model's glowing parts may be)
     wear(group, look, size, hide = [], clickAs = null, frozen = false, shell = false, lampsInto = null) {
-        if ('debug' === this.v.detail) {
-            return;
-        }
         const deck = !!(clickAs && 'deck' === clickAs.kind);
         let want = this.v.version(look);
         //  a deck isn't changed once on: the light one alone, while staying
@@ -548,10 +545,14 @@ export class Wearing {
                 this.v.hipDecks.syncDecks(z);
             }
         }
-        for (const book of flipbooksOf(model)) {
+        const wired = 'debug' === this.v.detail;
+        if (wired) {
+            this.asLines(model, shell ? 'room' : group.userData.kind);
+        }
+        for (const book of wired ? [] : flipbooksOf(model)) {
             this.v.flipbooks.add(book);
         }
-        if (clickAs && 'built' === clickAs.kind) {
+        if (!wired && clickAs && 'built' === clickAs.kind) {
             this.v.light.lampsOn(model);
         }
         if (lampsInto) {
@@ -560,7 +561,9 @@ export class Wearing {
             if (shell && true === extras.outdoors) {
                 this.v.roomMaker.lightAs(false, true);
             }
-            this.v.roomMaker.lampsIn(model, lampsInto);
+            if (!wired) {
+                this.v.roomMaker.lampsIn(model, lampsInto);
+            }
         }
         //  casting the sun's shadows, at Standard and Full; a room's
         //  shell taking them instead (its ceiling would shade all inside)
@@ -701,6 +704,13 @@ export class Wearing {
             this.v.mixers.add(mixer);
         }
         return model;
+    }
+
+    //  Debug: |model| as lines (space_lines.js), on the place's own colour
+    asLines(model, kind) {
+        const c = this.v.colours;
+        const back = this.v.scene.background;
+        this.v.lines.draw(model, back && back.isColor ? `#${back.getHexString()}` : c.bg, 'person' === kind ? c.accent : c.fg, kind);
     }
 
     //  |group|'s model |old| taken off, and what moved, lit or opened as it

@@ -353,6 +353,10 @@ export class HipDecks {
     //  has a part named as one: found once the model has come, drawn while
     //  near enough to see, never at Debug, where models aren't drawn
     screenDeck(deck, m, seconds, activity) {
+        //  (lines alone, whose material every model shares)
+        if ('debug' === this.v.detail) {
+            return;
+        }
         let screen = deck.userData.screen;
         if (!screen) {
             if (seconds - (deck.userData.screenAt || 0) < 1) {
@@ -370,7 +374,7 @@ export class HipDecks {
                 p.userData.liveScreen = screen;
             }
         }
-        if ('debug' === this.v.detail || m.group.position.distanceTo(this.v.camera.position) > ScreenSeen) {
+        if (m.group.position.distanceTo(this.v.camera.position) > ScreenSeen) {
             return;
         }
         screen.step(seconds * 1000, this.deckFacts(deck.userData.id, activity));
@@ -404,6 +408,9 @@ export class HipDecks {
     //  model (its materials' own light), each its own copy, as the model's
     //  are shared; a block, its colour. Found once its model has come
     glowDeck(deck, seconds, activity, seed) {
+        if ('debug' === this.v.detail) {
+            return;
+        }
         let lights = deck.userData.lights;
         if (!lights || (!lights.length && seconds - (deck.userData.lightsAt || 0) > 1)) {
             deck.userData.lightsAt = seconds;
