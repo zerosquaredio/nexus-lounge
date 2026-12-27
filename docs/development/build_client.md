@@ -253,10 +253,12 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
 - **Twigs and grass cut out of High's effects too** (the owner's report,
   2026-12-27: triangles round a dead tree's branches). The glow and the
   corner shadows drew each card whole; both now cut it where its picture is
-  (`cutNormals` in `web/space_fx.js`). *On the test hub, not live.*
+  (`cutNormals` in `web/space_fx.js`). *Live.*
 - **A better dead tree** for the Old Street (the owner's, 2026-12-27): ours
-  stands on the tips of its bare roots. Offered: iGauravRajput's "Low Poly
-  Dead Tree" first, five others; all CC BY.
+  stands on the tips of its bare roots. The owner chose iGauravRajput's "Low
+  Poly Dead Tree" (CC BY) of six: cut level at the ground, 6.5 m tall, in both
+  spots, the first moved and turned so its branches miss the house, the sign
+  and the road, both solid at the trunk. *Live.*
 - **F12 keeps a picture** in the client (the owner's, 2026-12-27): a PNG in
   `Pictures\Cyberclient`; Shift+F12 the developer tools. *Built.*
 - **Other rooms made so**: the rooms of the default world.
