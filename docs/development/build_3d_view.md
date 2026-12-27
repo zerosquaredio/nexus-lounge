@@ -204,6 +204,13 @@ clicks; watched from a second browser. All as it should be.
   PlayCanvas's maintained tools (never our own decoders), drawn by a
   three.js splat renderer chosen then; glTF's splat extension, once
   settled, as the one form we keep.
+- **Full screen on a phone: a pull-tab** (the owner's, 2026-12-27; mocked up,
+  not built). The view fills the screen, and the bar, chat, map, people and
+  controls go in one panel drawn out by a tab: at the bottom upright, on the
+  right sideways. At a phone's size (430 by 932) full screen gives the view
+  47% of the screen upright and 44% sideways. To settle: what the tab shows
+  while shut (unread chat), the keyboard over the panel, phones' own swipes at
+  the edges, and the camera, which stands too near one's own back upright.
 
 ## 5. Open questions
 
