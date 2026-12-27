@@ -263,6 +263,8 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   triangles, was 34,170). *Live.* CGTrader's free trees
   were passed over: its standard licence forbids handing on the file, and a
   hub sends it to every visitor.
+- **A wire-frame telephone pole** (the owner's, 2026-12-27): fifth in the Old
+  Street's line, past the barriers, where the street isn't drawn yet. *Live.*
 - **Dry grass put right** (the owner's, 2026-12-27): silver and navy blades,
   and dark sheets round them. Its blades were lit from above, and from below
   when seen from behind: each now has a back of its own. Its picture was black
