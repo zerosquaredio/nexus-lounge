@@ -273,7 +273,8 @@ models are in `art-drafts/city` (`tools/make.sh` builds the street, about 12 s).
   walls, one model with the towers and the sky. Its light is worked out
   beforehand and kept in the model, so it looks much the same at each detail.
 - The wet road is see-through where the puddles are, over a copy of the signs
-  and shopfronts upside down.
+  and shopfronts upside down. At Ultra it reflects the street itself instead
+  (`hubWet`, [build_client.md](build_client.md)).
 - Lucky Cat, a wok stall, two drinks carts and six machines stand in it as
   things. A door leads to the Old Street and back.
 - Its credit names all 17 makers, with links. The library cut credits to 200

@@ -171,6 +171,12 @@ is, and a model that says nothing is drawn as before.
   lamps themselves are drawn live, with shadows, so what's polished shines.
 - `hubMirror`: a polished floor, reflecting the room itself at Ultra.
   `hubPane`: a window's glass, which adds only what it reflects.
+- `hubWet`: a wet road, on a plain picture's material whose vertex colours
+  say in their alpha how dry it is. At Ultra it reflects what stands on it,
+  people too: clear in the puddles, drawn out and soft over damp asphalt. A
+  node's `hubWetBelow` marks what is under the road to be seen through the
+  puddles otherwise (upside-down signs), left out where it reflects. It needs
+  no zones. The Long Street has it (`art-drafts/city/tools/same.py`).
 - Nodes: `hubLamp` (red, green, blue, candela, how near it starts), and
   `hubZone` with `hubZoneFrom` and `hubZoneTo`: a room within the room, whose
   surroundings are drawn once from its middle for metal and gloss to reflect.
@@ -186,7 +192,9 @@ a few real towers nearer. Scripts: `art-drafts/apartment/tools`.
 ## 4. Later
 
 - **Other rooms made so**: the bedroom's strong purple toned down; the
-  mirror for the Long Street's wet ground; the rooms of the default world.
+  rooms of the default world.
+- **The wet road at High**, so browsers have it too: a smaller mirror there,
+  if it measures well enough.
 - **More of a city past the window**: a few large detailed towers near by.
   Found, CC BY, not downloaded: Alexis' "Procedurally made Cyberpunk
   building" and 99.Miles' "Low Poly Night City Building Skyline".

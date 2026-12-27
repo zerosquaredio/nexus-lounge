@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 // @ts-expect-error: three.js as the viewer has it, plain JavaScript
-import { AdditiveBlending, Group, Mesh, MeshStandardMaterial, ShaderLib, SRGBColorSpace, Texture, Vector3 } from '../vendor/three/build/three.module.js';
+import { AdditiveBlending, BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderLib, SRGBColorSpace, Texture, Vector3 } from '../vendor/three/build/three.module.js';
 // @ts-expect-error: a viewer script, plain JavaScript
 import { RoomLight, softLit } from '../web/space_light.js';
 
@@ -21,11 +21,11 @@ const of = (...materials: InstanceType<typeof MeshStandardMaterial>[]) => {
     return g;
 };
 //  what's said to the console while |run|, and the shader |m| is given
-const shaderOf = (m: any) => {
+const shaderOf = (m: any, from: { vertexShader: string; fragmentShader: string } = ShaderLib.physical) => {
     const said: string[] = [];
     const was = console.warn;
     console.warn = (s: string) => said.push(s);
-    const shader = { uniforms: {} as Record<string, { value: unknown }>, fragmentShader: ShaderLib.physical.fragmentShader };
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: from.vertexShader, fragmentShader: from.fragmentShader };
     try {
         m.onBeforeCompile(shader);
     } finally {
@@ -79,6 +79,59 @@ describe("a room's soft light", () => {
         assert.deepEqual(said, []);
         assert.match(shader.fragmentShader, /hubBoxed\( reflectVec \)/);
         assert.match(shader.fragmentShader, /textureLod\( hubMirror/);
+    });
+});
+
+describe('a wet road', () => {
+    const street = () => {
+        const m = new MeshBasicMaterial({ vertexColors: true });
+        m.userData = { hubWet: true };
+        const road = new Mesh(new BoxGeometry(4, 0.2, 4), m);
+        road.position.y = 0.4;
+        const below = new Group();
+        below.userData = { hubWetBelow: true };
+        const model = new Group();
+        model.add(road, below);
+        return { m, road, below, model };
+    };
+
+    it('reflects what stands on it where the detail does, zones or none', () => {
+        const { m, road, below, model } = street();
+        const light = new RoomLight(view(0.5) as any);
+        light.room(model, new Group());
+        assert.equal(light.on, false);
+        assert.deepEqual(light.floors, [road]);
+        assert.ok(Math.abs(light.level - 0.5) < 1e-6);
+        assert.equal(below.visible, false);
+        const { said, shader } = shaderOf(m, ShaderLib.basic);
+        assert.deepEqual(said, []);
+        assert.match(shader.vertexShader, /vHubAt = /);
+        assert.match(shader.fragmentShader, /textureLod\( hubMirror/);
+        light.drop();
+        assert.deepEqual(light.floors, []);
+        assert.equal(light.level, null);
+    });
+
+    it('is as the model has it where the detail has no mirror, and again after one', () => {
+        const { m, below, model } = street();
+        const light = new RoomLight(view(0) as any);
+        light.room(model, new Group());
+        assert.deepEqual(light.floors, []);
+        assert.equal(below.visible, true);
+        new RoomLight(view(0.5) as any).room(model, new Group());
+        const key = m.customProgramCacheKey();
+        light.room(model, new Group());
+        assert.equal(below.visible, true);
+        assert.notEqual(m.customProgramCacheKey(), key);
+        assert.equal(shaderOf(m, ShaderLib.basic).shader.fragmentShader, ShaderLib.basic.fragmentShader);
+    });
+
+    it("takes the full copy's road in place of a lighter copy's", () => {
+        const light = new RoomLight(view(0.5) as any);
+        const full = street();
+        light.room(street().model, new Group());
+        light.room(full.model, new Group());
+        assert.deepEqual(light.floors, [full.road]);
     });
 });
 

@@ -14,11 +14,17 @@
 //    polished floor (hubMirror) shows the room itself, drawn upside down.
 //    A window (hubPane) only reflects, over what's past it.
 //
+//  And apart from all that, in any room: a wet road (hubWet, on a plain
+//  picture's material with how dry it is in its colours' fourth part), which
+//  at Ultra reflects what stands on it, clear in its puddles and drawn out
+//  over the rest. What the model has under it to be seen through the puddles
+//  otherwise (hubWetBelow) is then left out.
+//
 //  All are extras on ordinary glTF, so any other viewer shows the model
 //  too, only flatter.
 
 import {
-    AdditiveBlending, Frustum, HalfFloatType, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane,
+    AdditiveBlending, Box3, Frustum, HalfFloatType, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane,
     PMREMGenerator, PointLight, ShaderChunk, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderTarget,
 } from '../vendor/three/build/three.module.js';
 
@@ -110,6 +116,64 @@ function dress(m, told) {
     m.needsUpdate = true;
 }
 
+//  A wet road's shader: |m| a plain picture's material
+const WetPars = `
+uniform sampler2D hubMirror;
+uniform mat4 hubMirrorAt;
+uniform float hubMirrorTop;
+varying vec3 vHubAt;
+float hubSpeck( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float hubDrift( vec2 p ) {
+    vec2 i = floor( p );
+    vec2 f = fract( p );
+    f = f * f * ( 3.0 - 2.0 * f );
+    return mix( mix( hubSpeck( i ), hubSpeck( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hubSpeck( i + vec2( 0.0, 1.0 ) ), hubSpeck( i + 1.0 ), f.x ), f.y );
+}`;
+const WetLook = `
+{
+    vec3 to = vHubAt - cameraPosition;
+    float far = length( to );
+    float low = 1.0 - abs( to.y ) / max( far, 0.001 );
+    //  the stones stand out of the water, the cracks hold it
+    float stone = dot( diffuseColor.rgb, vec3( 0.3333 ) ) / max( dot( vColor.rgb, vec3( 0.3333 ) ), 0.02 );
+    float edge = hubDrift( vHubAt.xz * 2.3 ) * 0.6 + hubDrift( vHubAt.xz * 6.1 ) * 0.4;
+    float pool = smoothstep( 0.42, 0.62, ( 0.95 - diffuseColor.a ) * 2.5 + ( edge - 0.5 ) * 0.5 - stone * 0.35 );
+    vec4 at4 = hubMirrorAt * vec4( vHubAt, 1.0 );
+    vec2 at = at4.xy / at4.w;
+    //  a little uneven, less so the farther off
+    vec2 bent = vec2( hubDrift( vHubAt.xz * 3.7 ), hubDrift( vHubAt.zx * 3.7 + 9.0 ) ) - 0.5;
+    at += bent * mix( 0.022, 0.004, pool ) / ( 1.0 + far * 0.15 );
+    //  drawn out towards the eye, as rough and wet ground does
+    float lod = clamp( mix( 3.4, 0.0, pool ), 0.0, hubMirrorTop );
+    float drawn = mix( 0.055, 0.002, pool );
+    vec3 seen = vec3( 0.0 );
+    float all = 0.0;
+    for ( int i = - 3; i <= 3; i ++ ) {
+        float w = 1.0 - abs( float( i ) ) * 0.24;
+        seen += min( textureLod( hubMirror, at + vec2( 0.0, float( i ) * drawn / 3.0 ), lod ).rgb, vec3( 4.0 ) ) * w;
+        all += w;
+    }
+    seen /= all;
+    float slant = low * low * low * low;
+    float shown = mix( mix( 0.10, 0.45, slant ) * ( 1.0 - stone * 0.25 ), mix( 0.38, 0.92, slant ), pool );
+    outgoingLight = diffuseColor.rgb * mix( 1.0, 0.45, pool ) * ( 1.0 - shown * 0.5 ) + seen * shown;
+    diffuseColor.a = 1.0;
+}
+#include <opaque_fragment>`;
+
+function wetten(m, told) {
+    m.onBeforeCompile = shader => {
+        if (!told.mirror) {
+            return;
+        }
+        Object.assign(shader.uniforms, told.u);
+        shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vHubAt;'), '#include <project_vertex>', '#include <project_vertex>\nvHubAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+        shader.fragmentShader = swap(swap(shader.fragmentShader, '#include <common>', `#include <common>\n${WetPars}`), '#include <opaque_fragment>', WetLook);
+    };
+    m.customProgramCacheKey = () => `hub wet ${told.mirror}`;
+    m.needsUpdate = true;
+}
+
 const marks = o => (o.userData && typeof o.userData === 'object' ? o.userData : {});
 const threeOf = v => Array.isArray(v) && 3 === v.length && v.every(Number.isFinite);
 
@@ -142,6 +206,8 @@ export class RoomLight {
         this.zones = [];
         this.lamps = [];
         this.floors = [];
+        //  how high the wet road is, where the floors are one
+        this.level = null;
         this.panes = [];
         this.bodies = [];
         //  materials that say they're in a zone, by which
@@ -170,6 +236,7 @@ export class RoomLight {
         this.zones = [];
         this.lamps = [];
         this.floors = [];
+        this.level = null;
         this.panes = [];
         this.bodies = [];
         this.stuff.clear();
@@ -187,6 +254,7 @@ export class RoomLight {
 
     //  |model|, the room's own, come into |room|: its marks read
     room(model, room) {
+        this.wet(model);
         if (!this.v.shadows()) {
             return;
         }
@@ -206,6 +274,7 @@ export class RoomLight {
             return;
         }
         this.drop();
+        this.wet(model);
         const size = z => (z.to.x - z.from.x) * (z.to.z - z.from.z);
         this.zones = zones.sort((a, b) => size(b) - size(a)).slice(0, 8);
         const draws = this.v.draws();
@@ -272,6 +341,46 @@ export class RoomLight {
         this.came();
     }
 
+    //  |model|'s wet road, if it has one: reflecting at this Detail, or as the
+    //  model has it
+    wet(model) {
+        const mirror = this.v.shadows() && this.v.draws().mirror > 0;
+        const roads = [];
+        const below = [];
+        model.traverse(o => {
+            const m = o.isMesh && [o.material].flat()[0];
+            if (m && m.isMeshBasicMaterial && m.vertexColors && true === marks(m).hubWet) {
+                roads.push(o);
+            }
+            if (true === marks(o).hubWetBelow) {
+                below.push(o);
+            }
+        });
+        if (!roads.length) {
+            return;
+        }
+        //  (in place of a lighter copy's, where one came first)
+        this.floors = [];
+        model.updateWorldMatrix(true, true);
+        below.forEach(o => (o.visible = !mirror));
+        for (const o of roads) {
+            const m = [o.material].flat()[0];
+            let told = Told.get(m);
+            if (!told) {
+                Told.set(m, (told = { mirror: false, u: { hubMirror: { value: null }, hubMirrorAt: { value: new Matrix4() }, hubMirrorTop: { value: 0 } } }));
+            }
+            if (told.mirror !== mirror) {
+                told.mirror = mirror;
+                wetten(m, told);
+            }
+            if (mirror) {
+                this.stuff.set(m, { zone: null, told });
+                this.floors.push(o);
+            }
+        }
+        this.level = mirror ? new Box3().setFromObject(roads[0]).max.y : null;
+    }
+
     //  |model| come into the room, whatever it is: what of it says which
     //  zone it's in put there, and the zones looked at again soon
     took(model) {
@@ -320,8 +429,11 @@ export class RoomLight {
 
     //  Each frame, before it's drawn
     tick(now) {
-        if (!this.on || !this.v.renderer) {
+        if (!this.v.renderer) {
             return;
+        }
+        if (!this.on) {
+            return this.reflect();
         }
         if (this.lamps.length) {
             this.lamps[this.turn++ % this.lamps.length].shadow.needsUpdate = true;
@@ -404,7 +516,7 @@ export class RoomLight {
         eye.updateMatrixWorld();
         const seen = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
         const at = new Vector3().setFromMatrixPosition(eye.matrixWorld);
-        const top = this.floors[0].getWorldPosition(new Vector3()).y;
+        const top = this.level ?? this.floors[0].getWorldPosition(new Vector3()).y;
         if (at.y <= top || !this.floors.some(f => seen.intersectsObject(f))) {
             return;
         }
