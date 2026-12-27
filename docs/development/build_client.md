@@ -227,6 +227,12 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   at Low and four above it, fading from one to the next as one walks (live
   2026-12-27; `art-drafts/city/tools/lamp.py`). Not yet: such
   lamps casting shadows at Ultra.
+- **Doors for the arcade** in place of the airlock (the owner's, 2026-12-27).
+  Looked at: Liam Moffitt's "Arcade Double Door", two doors made like arcade
+  cabinets, is the idea to follow but can't be used: it's a skin for the game
+  Rust, on that game's own mesh, which isn't its maker's to license. Offered:
+  such a pair of our own, that open; or a neon door from tmk777's "Galactic
+  9-Pack" (CC BY).
 - **Other rooms made so**: the rooms of the default world.
 - **The wet road at High**, so browsers have it too: a smaller mirror there.
   Measured 2026-12-27 on an RTX 5070 Ti at three spots: Ultra 100, 121 and 128
