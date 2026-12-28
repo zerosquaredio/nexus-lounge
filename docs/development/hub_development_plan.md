@@ -1177,6 +1177,22 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
   style (world.md §8).
 - **AI characters** (vircadia_review.md §2): inference as an outside
   service, opt-in and off by default, if ever.
+- **From Freenet 1.0** (raised by the owner, looked at 2026-12-28; its
+  [announcement](https://freenet.org/about/news/freenet-1-0/),
+  [whitepaper](https://freenet.org/whitepaper/); not tried). Not to build on:
+  it needs a program installed (no phones), promises no lasting storage (what
+  nobody uses may vanish), has a 50 MiB limit on a state, public data, and
+  can't refuse one of two conflicting changes, which ownership, places and
+  scores need. It spreads and merges state; it doesn't share out computing.
+  Its core is AGPL. Three ideas to take, none agreed:
+  - **Merging rules for what may change in any order** (guestbooks, chat
+    kept by several hubs, collections, tags): a program says how two copies
+    become one, so copies on nodes and hubs can meet later without a judge.
+    For hub federation and nodes that were away.
+  - **Summary, then only what's missing** when two copies meet.
+  - **A thing's popular files passed on by those who have them**, as its
+    hosts grow with demand; with the hub or the owner's node always keeping
+    one. For the transport itself, iroh (transport.md §6) is the piece.
 - **Connecting to Overte** (vircadia_review.md §1): not planned; the 3D is
   our own (overte_evaluation.md §8).
 
