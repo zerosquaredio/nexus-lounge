@@ -752,8 +752,13 @@ own place, anywhere in the hub's places, or anywhere that takes it); or
 
 Click such a thing on the map (or in 3D) for **Pick up**: you walk over
 and take it. You hold one thing at a time; it goes where you go, if it
-may, and is left by the door if it may not (you're told why). **Put
-down** leaves it at your feet. Typing: `/take bone`, `/drop`.
+may, and is left by the door if it may not (you're told why).
+
+**Put down**, then click (or tap) where: a table, a seat, the floor. It
+stands there, facing as you do; if it's out of reach you walk over
+first. Press **Put down** again to leave it at your feet, or Escape to
+keep it. Typing: `/take bone`, `/drop`, `/drop on desk`. Take the table
+away, and what stood on it falls.
 
 **Send home** (`/home bone`) puts it back where it was built: its
 place's owners, whoever made it, or whoever holds it can. Left away
