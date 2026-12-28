@@ -380,6 +380,10 @@ A look's own walk, run or idle is played as its maker made it; anything
 it has no move of its own for (sitting, say) it does as the hub's shared
 moves do.
 
+**Colours**, beside them, has a box for each of the look's parts: pick a colour and
+the part becomes light and dark shades of it. **×** puts a part back as made. They're
+kept, seen by everyone, and cleared by another look, just as options are.
+
 Each look with options is one file whatever you choose, so a crowd
 wearing it loads it once. Looks of your own, with options of your own, can
 be made the same way and kept on [your node](your_node.md).
@@ -519,7 +523,7 @@ was, so you can line up several.
   walking, running, sitting, waving, talking, dancing or jumping. Or type
   `/pose THING wave` (`/pose THING floppy` for limp again).
 - **Change how it's drawn** in its panel, under **Avatar**; each change shows at once, and
-  what you're wearing stays as it is:
+  what you're wearing stays as it is till you put this one on:
   - **Height**, from 0.3 to 2.5 m. **As made** puts it back.
   - Its look's own options, such as tail or wings, where its maker gave it some.
   - **Deck**: one of the library's, the room's usual one, or none. A new one carries yours.
@@ -528,7 +532,13 @@ was, so you can line up several.
     back. Some avatars are all one part.
   - Or type it: `/fit THING height 1.6`, `/fit THING tail fan`, `/fit THING colour body red`,
     `/fit THING deck none`. `/fit THING` says what it has.
-- Only you can pose or change it, or say who may copy it: only you, unless you choose **anyone who
+- **Wear this** puts it on, exactly as it looks: its height, options, colours and deck. The
+  copy stays where it is. You can do this anywhere, even where you can't build.
+- **Leave mine here** swaps the two: you wear this one, and the one you had on stands in
+  its place, in the same pose. This is for those who build in the place.
+- Both are on its wheel (the middle button; under **Wear…** in build mode) and in its panel.
+  Or type `/wear THING`, or `/wear THING swap`. In build mode, **Undo** takes either back.
+- Only you can wear it, pose or change it, or say who may copy it: only you, unless you choose **anyone who
   builds here** under **Copied by** (`/copies THING any`, or `own`). Anyone who builds in
   the place can move, turn, rename or remove it.
 - A place holds up to eight. If you lose that look, its copies go too.

@@ -185,7 +185,7 @@ figure.
 - One stood now carries the deck its owner does. Those stood before have none till
   they're given one.
 
-### Step 3, built 2026-12-28 (space 1.58), not live yet
+### Step 3, live 2026-12-28 (space 1.58)
 
 - "Wear this" and "Leave mine here", on the avatar's wheels (everyday, and Wear… in build
   mode), in its panels, and typed (`/wear THING`, `/wear THING swap`). It is worn exactly as
@@ -229,6 +229,12 @@ What one can do, easiest first (each a step of its own, for things as for avatar
 5. **Out to Blender and back.** "Export" gives the thing as it looks now as one GLB, with its
    credits and what was changed; the file brought back takes its place, checked as any
    upload is, and Undo brings the old one back.
+6. **Resonite's own files in** (raised by the owner, 2026-12-28; not agreed yet). A
+   `.resonitepackage` is a tree of parts with materials, meshes, bones and shape keys, so
+   steps 1 to 4 give it somewhere to land: read into a GLB and the list of changes, not kept
+   as a format of ours. Its behaviour (ProtoFlux, components we have no like of) is left
+   out and said so. Its licence tag is shown and `CanExport` heeded (`assets.md` §10).
+   Writing one, to take a thing back to Resonite, would come after reading.
 
 How it's kept: the file as made, and a list of what was changed, as options, colours and
 height are now. Then Undo, credit and going back to "as made" cost nothing, a changed copy
