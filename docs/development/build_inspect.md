@@ -170,7 +170,7 @@ figure.
 - Found too: the panel showed the arcade's game settings, in no section, on seats,
   signs and the rest. Only decorations and terminals have them now.
 
-### Step 2, built 2026-12-28 (test hub; space 1.57)
+### Step 2, live 2026-12-28 (space 1.57)
 
 - The panel's Avatar section has its height, each of its look's options, its deck and a
   colour for each of its parts, every one seen on it at once; "as made" puts one back.
@@ -189,4 +189,5 @@ Later: limp for looks that aren't VRM avatars (the plain figures have no joints 
 hub knows, so they stand); a pose that moves; one's own poses, joint by joint; a room
 as a gallery of avatars, past 8;
 changing which look a figure has; colours for what one wears (step 3 needs it, to put a
-coloured one on).
+coloured one on); a gentler tint beside the recolouring, keeping a part's own colours
+(green tips on red feathers), for light ones.

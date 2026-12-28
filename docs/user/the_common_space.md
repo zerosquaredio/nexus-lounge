@@ -518,7 +518,17 @@ was, so you can line up several.
 - **Pose…** on its wheel, or **Pose** in its panel, holds it still instead: standing,
   walking, running, sitting, waving, talking, dancing or jumping. Or type
   `/pose THING wave` (`/pose THING floppy` for limp again).
-- Only you can pose it, or say who may copy it: only you, unless you choose **anyone who
+- **Change how it's drawn** in its panel, under **Avatar**; each change shows at once, and
+  what you're wearing stays as it is:
+  - **Height**, from 0.3 to 2.5 m. **As made** puts it back.
+  - Its look's own options, such as tail or wings, where its maker gave it some.
+  - **Deck**: one of the library's, the room's usual one, or none. A new one carries yours.
+  - **Colours**, one for each of its parts. A part becomes light and dark shades of the
+    colour you choose, so its markings show but its other colours don't; **×** puts it
+    back. Some avatars are all one part.
+  - Or type it: `/fit THING height 1.6`, `/fit THING tail fan`, `/fit THING colour body red`,
+    `/fit THING deck none`. `/fit THING` says what it has.
+- Only you can pose or change it, or say who may copy it: only you, unless you choose **anyone who
   builds here** under **Copied by** (`/copies THING any`, or `own`). Anyone who builds in
   the place can move, turn, rename or remove it.
 - A place holds up to eight. If you lose that look, its copies go too.
