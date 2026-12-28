@@ -7,7 +7,7 @@
 
 import type { Building } from './building.ts';
 import { type EditOp, type EditReply, KindSizes } from './building_ops.ts';
-import { cap, norm, replier, type T, title, unquote } from './building_text.ts';
+import { cap, replier, type T, title, unquote } from './building_text.ts';
 import { type MaterialAsk, type MaterialChanges, materialsAsked, materialTyped, materialWith, materialWords, Ready } from './building_materials.ts';
 import type { ModelMaterial, ModelPart, ModelParts } from './model_parts.ts';
 import { withArticle } from './placement.ts';
@@ -107,6 +107,8 @@ export function partsAsked(given: unknown): Record<string, PartAsk> | null {
     return Object.fromEntries(entries) as Record<string, PartAsk>;
 }
 
+//  round to 0 to 360, to the tenth (a ring's turn is seldom a whole one each way)
+const degrees = (v: number): number => (((Math.round(v * 10) % 3600) + 3600) % 3600) / 10;
 const fine = (v: number): number => Number(v.toPrecision(6));
 
 export class BuildingParts {
@@ -195,7 +197,7 @@ export class BuildingParts {
                 at?.some(Boolean) ? (c.at = at) : delete c.at;
             }
             if (undefined !== a.turn) {
-                const turn = a.turn && (a.turn.map(v => norm(Math.round(v * 10) / 10)) as Three);
+                const turn = a.turn && (a.turn.map(degrees) as Three);
                 turn?.some(Boolean) ? (c.turn = turn) : delete c.turn;
             }
             if (undefined !== a.size) {

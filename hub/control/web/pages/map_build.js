@@ -720,6 +720,15 @@ function choosePart(id, n) {
     freshPanel();
     freshStood();
 }
+//  The part chosen, for the view: while its thing's Parts are open and it's not
+//  taken off. |per|: metres one of its file's units is drawn as; |held|: by bones
+function partShown() {
+    var t = partOn && state && state.entities.get(partOn.thing), has = t && partings[partingKey(t)];
+    var p = has && has.parts.find(function (x) { return x.n === partOn.n; });
+    if (!p || ((t.parts || {})[p.n] || {}).gone) { return null; }
+    var open = stood.some(function (x) { return x.id === t.id && x.opens[PartsName]; }) || (selected === t.id && buildOpen[PartsName]);
+    return open ? { thing: t.id, n: p.n, per: has.per, held: !!p.held } : null;
+}
 //  The part of |id| clicked in the view: |nodes|, those of its file under the
 //  pointer, the smallest first. Whether it was taken: only while a panel of its
 //  shows its parts
@@ -922,6 +931,7 @@ function partRows(t, box) {
         };
         var none = function (v) { return v.some(Boolean) ? v : null; };
         if (!p.held) {
+            if (threeD) { one.appendChild(html('p', 'In 3D: drag an arrow to move it, a ring to turn it, the knob to size it (Alt: finer).', 'dim')); }
             trio('Moved, m', ['right', 'up', 'forward'], (c.at || [0, 0, 0]).map(function (v) { return Math.round(v * has.per * 1000) / 1000; }), 0.05, function (v) { changePart(t.id, chosen, { at: none(v) }); });
             trio('Turned, °', ['round', 'forward', 'right'], c.turn ? [c.turn[1], c.turn[0], c.turn[2]] : [0, 0, 0], 5, function (v) { changePart(t.id, chosen, { turn: none([v[1], v[0], v[2]]) }); });
             trio('Size', ['times'], [c.size || 1], 0.1, function (v) { changePart(t.id, chosen, { size: v[0] }); });

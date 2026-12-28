@@ -825,6 +825,25 @@ export class Wearing {
         }
     }
 
+    //  What |group| wears as a light copy, as its file has it instead, once
+    //  (its parts are to be worked on, and a light copy's are merged)
+    whole(group) {
+        let model = null;
+        group.traverse(o => {
+            model = model || (o.userData.wornLook && this.wornAs.has(o) ? o : null);
+        });
+        //  (not one whose other version is on its way: sharpen, lighten; one
+        //  only waiting to be, perhaps for good on a slow line, is done here)
+        const waiting = [...this.v.better].find(b => b.model === model);
+        if (!model || group.userData.whole || this.v.lowering.has(model) || waiting?.coming) {
+            return;
+        }
+        this.v.better.delete(waiting);
+        group.userData.whole = true;
+        const url = lookUrl(model.userData.wornLook);
+        this.putOn(url, this.wornAs.get(model), model).catch(e => console.warn(`3D view: ${url}: ${e.message}`));
+    }
+
     //  Whether to stay with the light models: not where the person chose
     //  the Detail
     staysLight() {

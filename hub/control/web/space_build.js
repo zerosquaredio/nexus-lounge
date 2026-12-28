@@ -10,8 +10,8 @@ import { outlineOf, turnOf as wallTurn } from './room_shape.js';
 import {
     BuildPitch, BuildPitchHigh, BuildPitchLow, lines, onTop, rad, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
-import { nodeOf, outlineOfPart } from './model_parts.js';
 import { label } from './space_labels.js';
+import { PartHandles } from './space_parts.js';
 
 const Grid = 0.25;
 
@@ -24,18 +24,22 @@ const snapTo = (v, fine) => (fine ? Math.round(v * 100) / 100 : Math.round(v / G
 const facingTo = (dx, dz) => ((((Math.atan2(dx, -dz) * 180) / Math.PI) % 360) + 360) % 360;
 
 //  what a press takes before the thing itself or the floor: its handles
-const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
+const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ|partMove|partTurn|partSize)$/;
+
+//  Whether |o| is put away, itself or with what it's in
+const hidden = o => !!o && (!o.visible || hidden(o.parent));
 
 const BuildHelp =
-    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold the right button on it to carry it, the mouse wheel then taking it farther or nearer. Right-click it, or press R, for its wheel: copy, turn, inspect, remove; the middle button, for what there is to add. Hold or right-click the floor to walk there; keys walk too.';
+    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold the right button on it to carry it, the mouse wheel then taking it farther or nearer. Right-click it, or press R, for its wheel: copy, turn, inspect, remove; the middle button, for what there is to add. A part of it chosen in its panel has arrows to move it, rings to turn it and a knob to size it. Hold or right-click the floor to walk there; keys walk too.';
 
 const BuildHelpTouch =
-    'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it; hold it for its wheel. Hold the floor to walk there.';
+    'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it; hold it for its wheel. A part chosen in its panel has arrows, rings and a knob to drag. Hold the floor to walk there.';
 
 export class Builder {
     //  |v|: the view it is a part of (space_3d.js)
     constructor(v) {
         this.v = v;
+        this.parts = new PartHandles(v);
     }
 
     //  In build mode or not, as the hub says (space.building) and one is in
@@ -258,65 +262,16 @@ export class Builder {
         d.all = to;
     }
 
-    //  The model a thing's group wears, where its nodes are its file's own: a
-    //  light copy's are merged, unless made for its changed parts
-    partedModel(group) {
-        let model = null;
-        group.traverse(o => {
-            const look = o.userData.wornLook;
-            if (!model && look && (look.parts || look.materials || o.userData.wornUrl === look.url)) {
-                model = o;
-            }
-        });
-        return model;
-    }
-
-    //  The part chosen in the panel, a box of lines round it, on its model
-    //  (made again as that is)
-    showPart() {
-        const on = this.v.build.on ? this.v.map.partOn() : null;
-        const m = on && this.v.movers.get(on.thing);
-        const was = this.v.partLines;
-        const model = m && (was && was.n === on.n && was.group === m.group && was.lines.parent && was.model.parent ? was.model : this.partedModel(m.group));
-        if (was && (!model || was.model !== model || was.n !== on.n)) {
-            was.lines.removeFromParent();
-            was.lines.geometry.dispose();
-            was.lines.material.dispose();
-            this.v.partLines = null;
-        }
-        if (model && !this.v.partLines) {
-            const node = nodeOf(model, on.n);
-            const lines = node && outlineOfPart(model, node, this.v.colours.accent);
-            if (lines) {
-                model.add(lines);
-                this.v.partLines = { lines, model, n: on.n, group: m.group };
-            }
-        }
-    }
-
-    //  The parts of its file that |hit|, on the thing |id|, is of: the
-    //  smallest first
-    partsAt(hit, id) {
-        const m = this.v.movers.get(id);
-        const model = m && hit && this.partedModel(m.group);
-        const on = [];
-        for (let o = hit; model && o && o !== model; o = o.parent) {
-            if (Number.isInteger(o.userData.hubNode)) {
-                on.push(o.userData.hubNode);
-            }
-        }
-        return on;
-    }
-
     //  The handles kept with their thing (as it moves, or is dragged)
     placeHandles() {
-        this.showPart();
+        const parted = this.parts.show();
         const h = this.v.handles;
         if (!h) {
             return;
         }
         const m = this.v.movers.get(h.userData.id);
-        if (!m) {
+        //  (a part of it chosen: that has the handles)
+        if (!m || parted === h.userData.id) {
             h.visible = false;
             return;
         }
@@ -403,7 +358,7 @@ export class Builder {
     //  a named spot, the corner, or the floor (with where)
     pick(e) {
         this.rayAt(e);
-        const parts = [this.v.handles, this.v.buildLayer, ...[...this.v.movers.values()].map(m => m.group), this.v.room].filter(Boolean);
+        const parts = [this.parts.handles, this.v.handles, this.v.buildLayer, ...[...this.v.movers.values()].map(m => m.group), this.v.room].filter(Boolean);
         const hits = this.v.raycaster.intersectObjects(parts, true);
         //  a handle anywhere under the pointer first, even behind its thing
         for (const hit of hits) {
@@ -411,7 +366,7 @@ export class Builder {
             while (o && !o.userData.kind) {
                 o = o.parent;
             }
-            if (o && HandleKinds.test(o.userData.kind)) {
+            if (o && HandleKinds.test(o.userData.kind) && !hidden(o)) {
                 return { kind: o.userData.kind, o, point: hit.point };
             }
         }
@@ -478,8 +433,9 @@ export class Builder {
         //  dragging what's under it
         const shaped = this.shapeDrag(hit, e, t && 'built' === t.type ? t : null);
         const all = this.several();
-        if (shaped) {
-            this.v.drag = shaped;
+        const parted = this.parts.begin(hit, e);
+        if (parted || shaped) {
+            this.v.drag = parted || shaped;
         } else if (all && ('turn' === hit.kind || 'lift' === hit.kind || ('built' === hit.kind && all.includes(hit.o.userData.id)))) {
             //  several selected: one of them, or their ring or arrow, takes
             //  them all
@@ -642,6 +598,10 @@ export class Builder {
         d.moved = true;
         if (/^(anchor|shape|front|leanF|leanS)$/.test(d.kind)) {
             this.shapeMove(d, e);
+            return;
+        }
+        if (/^part/.test(d.kind)) {
+            this.parts.move(d, e);
             return;
         }
         const fine = e.altKey;
@@ -811,7 +771,7 @@ export class Builder {
             }
             //  the one selected already: the part of it clicked, while its
             //  panel shows its parts
-            if (hit.o.userData.id === this.v.map.selected() && !this.v.map.armed() && this.v.map.pickPart(hit.o.userData.id, this.partsAt(hit.on, hit.o.userData.id))) {
+            if (hit.o.userData.id === this.v.map.selected() && !this.v.map.armed() && this.v.map.pickPart(hit.o.userData.id, this.parts.at(hit.on, hit.o.userData.id))) {
                 return;
             }
             this.v.map.select(hit.o.userData.id);
@@ -829,7 +789,7 @@ export class Builder {
             this.v.map.select(hit.o.userData.id);
             return;
         }
-        if (/^(turn|lift|corner|front|leanF|leanS|sizeX|sizeY|sizeZ)$/.test(hit.kind)) {
+        if (HandleKinds.test(hit.kind)) {
             return;
         }
         const at = hit.point;
@@ -850,6 +810,10 @@ export class Builder {
     finishDrag(d) {
         if (/^(anchor|shape|front|leanF|leanS)$/.test(d.kind)) {
             this.shapeFinish(d);
+            return;
+        }
+        if (/^part/.test(d.kind)) {
+            this.parts.finish(d);
             return;
         }
         const id = d.id ? d.id.replace(/^built:/, '') : null;
@@ -909,6 +873,9 @@ export class Builder {
         this.v.drag = null;
         if (d && d.moved && ('door' === d.kind || 'gate' === d.kind || 'feature' === d.kind || 'size' === d.kind)) {
             this.redrawRoom();
+        }
+        if (d && /^part/.test(d.kind)) {
+            this.parts.cancel(d);
         }
     }
 

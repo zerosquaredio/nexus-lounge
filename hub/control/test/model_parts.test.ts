@@ -17,7 +17,7 @@ import { LocalesDir, Strings } from '../src/strings.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 // @ts-expect-error: plain JS
-import { applyParts, boxOf, nodeOf } from '../web/model_parts.js';
+import { applyParts, boxOf, movePart, nodeOf, partPlace, turnedBy } from '../web/model_parts.js';
 // @ts-expect-error: plain JS
 import { BoxGeometry, Group, Mesh, Vector3 } from '../vendor/three/build/three.module.js';
 
@@ -226,6 +226,37 @@ describe('a model drawn with its parts changed', () => {
         applyParts(t, { 1: { turn: [0, 90, 0] } });
         near(middle(t, 7), [-1, 0, 1]);
         near(middle(t, 5), [1, 0, 1]);
+    });
+
+    it('dragged about, is where it would be drawn in the end, whatever came first', () => {
+        const [once, m] = [model(), model()];
+        const changes = { 2: { at: [0.3, 0.2, 0.1], turn: [10, 40, -5] }, 3: { at: [0, 0.5, 0], turn: [0, 30, 0], size: 2 } };
+        applyParts(once, changes);
+        for (const at of [[1, 1, 1], [0.2, 0, 0]]) {
+            movePart(m, nodeOf(m, 3), { at, size: 3 });
+            movePart(m, nodeOf(m, 2), { at });
+        }
+        movePart(m, nodeOf(m, 3), changes[3]);
+        movePart(m, nodeOf(m, 2), changes[2]);
+        for (const n of [1, 2, 3]) {
+            nodeOf(m, n).matrixWorld.elements.forEach((v: number, i: number) => assert.ok(Math.abs(v - nodeOf(once, n).matrixWorld.elements[i]) < 1e-6, `${n} ${i} ${v} ${nodeOf(once, n).matrixWorld.elements[i]}`));
+        }
+        //  its handles at its middle there, whatever it's on
+        const p = partPlace(m, nodeOf(m, 3));
+        assert.deepEqual(p.change, changes[3]);
+        near(new Vector3(p.middle.x, p.middle.y + 0.5, p.middle.z).applyMatrix4(p.world), new Vector3().setFromMatrixPosition(nodeOf(m, 3).matrixWorld).toArray());
+        //  and back as made
+        movePart(m, nodeOf(m, 3), {});
+        movePart(m, nodeOf(m, 2), {});
+        const was = model();
+        near(middle(m, 3), middle(was, 3).toArray());
+    });
+
+    it('turned more about one way, whichever ways it was turned before', () => {
+        const [up, right] = [new Vector3(0, 1, 0), new Vector3(-1, 0, 0)];
+        assert.deepEqual(turnedBy(undefined, up, -90), [0, 90, 0]);
+        assert.deepEqual(turnedBy([0, 90, 0], up, 90), [0, 0, 0]);
+        assert.deepEqual(turnedBy(turnedBy([20, 0, 30], right, 45), right, -45), [20, 0, 30]);
     });
 
     it('hides one and what is on it, leaving the rest', () => {
