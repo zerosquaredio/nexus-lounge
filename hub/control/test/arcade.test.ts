@@ -236,6 +236,12 @@ describe('a game server', () => {
         assert.equal(t2.arcade!.slot, undefined);
         assert.equal(b.terminalOf(t2.id)!.slot, t2.id);
         assert.equal(await edit({ op: 'remove', thing: 'terminal 2' }), null);
+        //  copied with its screen and server, the copies are joined to each other
+        assert.equal(await edit({ op: 'group', act: 'copy', things: ['terminal', 'big screen', 'server'] }), null);
+        const [t3, s2, v2] = [of('terminal 2'), of('big screen 2'), of('server 2')];
+        assert.deepEqual([t3.arcade!.casts, t3.arcade!.server, t3.arcade!.slot], [s2.id, v2.id, undefined]);
+        assert.equal(of('terminal').arcade!.casts, of('big screen').id, 'and theirs left as it was');
+        assert.equal(await edit({ op: 'group', act: 'remove', things: ['terminal 2', 'big screen 2', 'server 2'] }), null);
         assert.equal(await edit({ op: 'facts', thing: 'server', serves: 'none' }), null);
         assert.equal(of('terminal').arcade!.url, undefined);
         assert.equal(await edit({ op: 'facts', thing: 'terminal', server: 'none' }), null);

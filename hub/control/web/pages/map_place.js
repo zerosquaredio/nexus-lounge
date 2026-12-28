@@ -377,8 +377,8 @@ function drawPlaced(zone) {
             var gf = (by.facing || 0) * Math.PI / 180;
             byAt = { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
         }
-        var q = byAt ? project(zone, byAt) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
-        if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+        var q = byAt ? project(zone, byAt) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (isPicked(t.id) ? ' sel' : ''), 'data-built': t.id });
+        if (dragging && 'thing' === dragging.kind && (dragging.id === t.id || (isPicked(t.id) && isPicked(dragging.id))) && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
         //  its footprint, where its size is set (5b), turned as it faces
         if (by && !t.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
         placed[t.id] = { q: q, m: byAt || flown || t.at };
@@ -467,7 +467,7 @@ function drawPlaced(zone) {
         g.appendChild(b);
         //  the thing selected: a handle on the way it faces, dragged round
         //  to turn it (decision 4: 15° steps, Alt for single degrees)
-        if (here && building.on && selected === t.id && 'light' !== t.kind) {
+        if (here && building.on && selected === t.id && 'light' !== t.kind && picked().length < 2) {
             var f = turning && turning.id === t.id ? turning.facing : (t.facing || 0);
             var a = f * Math.PI / 180, reach = coarse ? 34 : 22, hx = q.x + Math.sin(a) * reach, hy = q.y - Math.cos(a) * reach;
             var turner = el('g', { class: 'turner' });

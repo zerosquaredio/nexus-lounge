@@ -22,6 +22,7 @@ export const Commands = [
     'write',
     'remove',
     'clone',
+    'group',
     'feature',
     'start',
     'dynamic',
@@ -93,7 +94,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-export const Changes = new Set(['make', 'clone', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
+export const Changes = new Set(['make', 'clone', 'group', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
 //  the commands about drafts themselves
 export const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
@@ -160,6 +161,7 @@ export const EditOps = [
     'undig',
     'surface',
     'library',
+    'group',
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
@@ -198,6 +200,13 @@ export interface EditOp {
     op: string;
     //  a thing here, by its id (i15)
     thing?: string;
+    //  for group (building_group.ts): several, by their ids; what's done with
+    //  them all: move, copy or remove; how far (metres), and how far round
+    //  their middle (degrees clockwise)
+    things?: string[];
+    act?: string;
+    by?: { x: number; y?: number; z: number };
+    turn?: number;
     //  for sit: which of its seats, from 0 (the nearest free one where
     //  left out)
     seat?: number;
@@ -665,6 +674,7 @@ export function checkOp(raw: unknown): EditOp | string {
     const op: EditOp = { op: m.op };
     const strings: [keyof EditOp, number][] = [
         ['thing', 40],
+        ['act', 8],
         ['kind', 32],
         ['title', 200],
         ['description', 2000],
@@ -719,7 +729,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity'] as const) {
+    for (const k of ['facing', 'turn', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -746,13 +756,22 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op.terminal = v as 'all' | string[];
     }
-    if (undefined !== m.at) {
-        const a = m.at as Record<string, unknown> | null;
+    for (const k of ['at', 'by'] as const) {
+        if (undefined === m[k]) {
+            continue;
+        }
+        const a = m[k] as Record<string, unknown> | null;
         const num = (v: unknown) => 'number' === typeof v && Number.isFinite(v) && Math.abs(v) <= 10_000;
         if (!a || 'object' !== typeof a || !num(a.x) || !num(a.z) || (undefined !== a.y && !num(a.y))) {
-            return 'at';
+            return k;
         }
-        op.at = { x: a.x as number, z: a.z as number, ...(undefined !== a.y ? { y: a.y as number } : {}) };
+        op[k] = { x: a.x as number, z: a.z as number, ...(undefined !== a.y ? { y: a.y as number } : {}) };
+    }
+    if (undefined !== m.things) {
+        if (!Array.isArray(m.things) || m.things.length > 200 || m.things.some(i => 'string' !== typeof i || i.length > 40)) {
+            return 'things';
+        }
+        op.things = [...(m.things as string[])];
     }
     const num = (v: unknown, max = 10_000) => 'number' === typeof v && Number.isFinite(v) && Math.abs(v) <= max;
     if (undefined !== m.tilt) {

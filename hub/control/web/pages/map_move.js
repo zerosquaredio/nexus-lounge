@@ -439,6 +439,7 @@ function stepBack(e) {
     }
     e.preventDefault();
     if (armed) { armed = null; showBuild(); setStatus('Tool put down.'); return; }
+    if (picking) { pickMore(false); return; }
     if (selected) { select(null); return; }
     edit({ op: 'mode', on: false });
 }

@@ -301,6 +301,8 @@ ${WorldCss}
 .build-panel .gate input[type=number], .build-panel .gate input[type=color] { width: 6em; }
 .build-panel .gate input[type=range] { width: 14em; }
 .build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+.build-panel ul.picked { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .5rem; margin: .4rem 0; padding: 0; max-height: 9rem; overflow: auto; }
+.build-panel ul.picked li { border: 1px solid var(--line); border-radius: 4px; padding: .1rem .2rem .1rem .5rem; }
 .build-panel .trio { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin: .2rem 0; }
 .build-panel .trio label { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
 .build-panel .trio input { width: 5.5em; }

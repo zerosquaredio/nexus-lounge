@@ -66,7 +66,12 @@ there; that is the owner's own account.
    saying its choices as it runs, and more a choice can do than the five reactions:
    play a clip of the model's, a sound, take people somewhere, set a terminal's game.
 4. **Several selected at once**: moved, turned, copied or removed together, as one
-   undo. A room's furniture could then be copied in one go.
+   undo. A room's furniture could then be copied in one go. *Built on the test hub*
+   (space 1.53, `building_group.ts`; view API 1.9): one edit, `group`, for up to 40
+   things of one place, all checked before any is changed. Shift-click, or "Select
+   more" on the wheel; in 3D one ring and one arrow for them all. Copies' own
+   connections (a terminal's screen and server) go to the copies. Later: selecting by
+   dragging a box round things, and a group kept by name.
 5. **Pinning** the panel over the view, and two at once, to compare or to copy a
    setting across.
 6. **Avatars as things** (§4).

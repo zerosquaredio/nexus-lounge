@@ -1178,6 +1178,69 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.doesNotMatch(said('i1'), /urn/);
     });
 
+    it('moves, turns, copies and removes several at once, as they stand to each other, with one undo', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        const go = (op: object) => building.edit(Ana, op);
+        const spots = () => Object.fromEntries(store.instances().map(i => [i.id, i.data.at as { x: number; y: number; z: number }]));
+        for (const [title, x, z] of [['lamp', 0, 0], ['chair', 1, 0], ['vase', 0.5, 1.5]] as const) {
+            await go({ op: 'make', kind: 'lamp' === title ? 'light' : 'decoration', title, at: { x, z }, facing: 0 });
+        }
+        const three = ['i1', 'i2', 'i3'];
+        const began = spots();
+        const moved = await go({ op: 'group', act: 'move', things: three, by: { x: -1, z: 0.5, y: 0.25 } });
+        assert.deepEqual([moved.ok, moved.code], [true, 'build.group.moved']);
+        assert.deepEqual(spots().i3, { x: -0.5, y: 0.25, z: 2 });
+        assert.equal((await go({ op: 'undo' })).ok, true);
+        assert.deepEqual(spots(), began, 'one undo for them all');
+        //  a quarter turn, clockwise from above: what was east is south
+        await go({ op: 'group', act: 'move', things: ['i1', 'i2'], turn: 90 });
+        assert.deepEqual([spots().i1, spots().i2, store.byId('i2')!.data.facing], [{ x: 0.5, y: 0, z: -0.5 }, { x: 0.5, y: 0, z: 0.5 }, 90]);
+        //  round and round: where it began
+        for (let n = 0; n < 21; n++) {
+            await go({ op: 'group', act: 'move', things: ['i1', 'i2'], turn: n < 18 ? 15 : 0, by: { x: 0, z: 0 } });
+        }
+        assert.ok(Math.abs(spots().i1!.x) < 0.06 && Math.abs(spots().i1!.z) < 0.06, 'it does not wander');
+        //  past the wall: as far as they go together
+        const gap = () => [spots().i2!.x - spots().i1!.x, spots().i2!.z - spots().i1!.z].map(n => Math.round(n * 100) / 100);
+        const before = gap();
+        assert.equal((await go({ op: 'group', act: 'move', things: ['i1', 'i2'], by: { x: 500, z: 0 } })).ok, true);
+        assert.deepEqual(gap(), before);
+        //  copied: new ones, numbered on, selected by their ids, one undo
+        const copied = await go({ op: 'group', act: 'copy', things: three });
+        assert.deepEqual([copied.code, copied.ids!.length, store.instances().length], ['build.group.copied', 3, 6]);
+        assert.deepEqual(copied.ids!.map(i => store.byId(i)!.data.title), ['lamp 2', 'chair 2', 'vase 2']);
+        await go({ op: 'undo' });
+        assert.equal(store.instances().length, 3);
+        //  all or none
+        const was = JSON.stringify(store.instances());
+        for (const [bad, code] of [
+            [{ act: 'remove', things: ['i1', 'i77'] }, 'build.group.unknown'],
+            [{ act: 'move', things: three }, 'build.usage.group'],
+            [{ act: 'burn', things: three }, 'build.usage.group'],
+            [{ act: 'remove', things: [] }, 'build.usage.group'],
+            [{ act: 'remove', things: Array.from({ length: 41 }, (_, n) => `i${n}`) }, 'build.group.many'],
+            [{ act: 'remove', things: 'i1' }, 'edit.bad'],
+            [{ act: 'move', things: three, by: { x: 'far', z: 0 } }, 'edit.bad'],
+        ] as const) {
+            const no = await go({ op: 'group', ...bad });
+            assert.deepEqual([no.ok, no.code], [false, code]);
+        }
+        assert.equal((await building.edit(Ben, { op: 'group', act: 'remove', things: three })).ok, false, 'a builder of the place only');
+        assert.equal(JSON.stringify(store.instances()), was);
+        //  taken away, and all back; and by typing
+        await go({ op: 'group', act: 'remove', things: three });
+        assert.equal(store.instances().length, 0);
+        await go({ op: 'undo' });
+        assert.equal(JSON.stringify(store.instances()), was);
+        assert.match(await building.say(Ana, '/group copy: lamp, chair'), /Copies of 2 things/);
+        assert.match(await building.say(Ana, '/group move 1 m west: lamp, chair, vase'), /3 things moved/);
+        assert.match(await building.say(Ana, '/group turn 45: lamp, chair'), /2 things turned/);
+        assert.match(await building.say(Ana, '/group remove: lamp 2, sofa'), /no sofa here: nothing was changed/);
+        assert.match(await building.say(Ana, '/group lamp'), /Do what with which/);
+    });
+
     it('has choices of its own, for its wheel: each does what was given its name, and no more', async () => {
         const { building, world, store } = made();
         world.enter(Ana);
@@ -1803,7 +1866,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.52', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.53', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });
@@ -1815,7 +1878,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'clone', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'clone', 'group', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light, partition or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

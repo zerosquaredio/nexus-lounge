@@ -142,8 +142,14 @@ export class Builder {
         //  light), an arrow beside it to raise it, a mark that it's chosen
         const sel = this.v.build.on ? this.v.map.selected() : null;
         const t = sel && this.v.map.state().entities.get(sel);
-        this.v.shapeButton.hidden = !(t && 'built' === t.type);
-        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big, this.v.shape, this.v.shape ? [t.size, t.front, t.tilt] : 0]) : '';
+        //  (several at once: one ring and arrow for them all, at their middle,
+        //  and each marked; shape mode is one thing's)
+        const all = this.several();
+        const shape = this.v.shape && !all;
+        //  (the ring outside them all, so it's not in the way of taking one)
+        const reach = all ? this.reachOf(all) : 0;
+        this.v.shapeButton.hidden = !(t && 'built' === t.type) || !!all;
+        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big, shape, shape ? [t.size, t.front, t.tilt] : 0, all, reach]) : '';
         if (handlesKey !== this.v.handlesKey) {
             this.v.handlesKey = handlesKey;
             if (this.v.handles) {
@@ -155,31 +161,35 @@ export class Builder {
             }
             if (handlesKey) {
                 const h = new Group();
-                h.userData = { id: t.id };
-                const chosen = new Mesh(new RingGeometry(0.6, 0.66, 32, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
-                chosen.rotation.x = -Math.PI / 2;
-                chosen.position.y = 0.025;
-                h.add(chosen);
-                if (this.v.shape) {
+                h.userData = { id: t.id, all, marks: [] };
+                const mark = () => new Mesh(new RingGeometry(0.6, 0.66, 32, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+                for (const id of all || [t.id]) {
+                    const chosen = mark();
+                    chosen.rotation.x = -Math.PI / 2;
+                    chosen.position.y = 0.025;
+                    h.add(chosen);
+                    h.userData.marks.push([id, chosen]);
+                }
+                if (shape) {
                     this.makeShape(t, h, big);
-                } else if ('light' !== t.kind) {
+                } else if (all || 'light' !== t.kind) {
                     const turner = new Group();
-                    const ring = new Mesh(new RingGeometry(0.75, 0.75 + 0.35 * big, 40, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.45, depthWrite: false }));
+                    const ring = new Mesh(new RingGeometry(0.75 + reach, 0.75 + reach + 0.35 * big, all ? 72 : 40, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.45, depthWrite: false }));
                     ring.rotation.x = -Math.PI / 2;
                     ring.position.y = 0.03;
                     ring.userData = { kind: 'turn' };
                     turner.add(ring);
                     //  its knob, the way it faces
                     const knob = new Mesh(new SphereGeometry(0.17 * big, 14, 10), new MeshBasicMaterial({ color: c.build }));
-                    knob.position.set(0, 0.06, 0.75 + 0.18 * big);
+                    knob.position.set(0, 0.06, 0.75 + reach + 0.18 * big);
                     knob.userData = { kind: 'turn' };
                     turner.add(knob);
                     h.add(turner);
                     this.v.turner = turner;
                 }
                 const lift = new Group();
-                lift.visible = !this.v.shape;
-                lift.position.set(1.3 + 0.35 * big, 0, 0);
+                lift.visible = !shape;
+                lift.position.set(1.3 + reach + 0.35 * big, 0, 0);
                 const shaft = new Mesh(new CylinderGeometry(0.07 * big, 0.07 * big, 1, 8), new MeshBasicMaterial({ color: c.build }));
                 shaft.position.y = 0.5;
                 const head = new Mesh(new ConeGeometry(0.2 * big, 0.35, 14), new MeshBasicMaterial({ color: c.build }));
@@ -196,6 +206,57 @@ export class Builder {
         }
     }
 
+    //  Those selected at once, by id, where there are more than one; else null
+    //  (as the map has them: some may not be drawn here yet)
+    several() {
+        const ids = this.v.build.on ? this.v.map.picked() : [];
+        return ids.length > 1 ? ids : null;
+    }
+
+    //  How far out the farthest of |ids| is from their middle, as the hub has
+    //  them, to the half metre
+    reachOf(ids) {
+        const at = ids.map(id => this.v.map.state().entities.get(id)).filter(t => t && t.at).map(t => t.at);
+        const x = at.reduce((n, p) => n + p.x, 0) / (at.length || 1);
+        const z = at.reduce((n, p) => n + p.z, 0) / (at.length || 1);
+        return Math.ceil(Math.max(0, ...at.map(p => Math.hypot(p.x - x, p.z - z))) * 2) / 2;
+    }
+
+    //  Where each of |ids| stands as drawn, and their middle: the mean of them,
+    //  as the hub turns them round (building_group.ts)
+    middleOf(ids) {
+        const at = new Map();
+        const middle = new Vector3();
+        for (const id of ids) {
+            const m = this.v.movers.get(id);
+            if (m) {
+                const t = this.v.map.state().entities.get(id);
+                at.set(id, { p: m.group.position.clone(), facing: (t && t.facing) || 0, turns: !(t && 'light' === t.kind) });
+                middle.add(m.group.position);
+            }
+        }
+        return { at, middle: middle.divideScalar(at.size || 1) };
+    }
+
+    //  Where drag |d| of several would put each: moved |by|, turned |deg|
+    //  round their middle
+    groupTo(d, by, deg) {
+        const [sin, cos] = [Math.sin(rad(deg)), Math.cos(rad(deg))];
+        const to = new Map();
+        for (const [id, was] of d.group.at) {
+            const [x, z] = [was.p.x - d.group.middle.x, was.p.z - d.group.middle.z];
+            to.set(id, {
+                x: d.group.middle.x + x * cos - z * sin + by.x,
+                y: was.p.y + (by.y || 0),
+                z: d.group.middle.z + x * sin + z * cos + by.z,
+                ...(deg && was.turns ? { facing: (was.facing + deg) % 360 } : {}),
+            });
+        }
+        d.by = by;
+        d.deg = deg;
+        d.all = to;
+    }
+
     //  The handles kept with their thing (as it moves, or is dragged)
     placeHandles() {
         const h = this.v.handles;
@@ -208,6 +269,21 @@ export class Builder {
             return;
         }
         h.visible = true;
+        if (h.userData.all) {
+            //  at their middle, the knob to the north; round as they're turned
+            const { at, middle } = this.middleOf(h.userData.all);
+            const d = this.v.drag;
+            h.position.copy(middle);
+            for (const [id, mark] of h.userData.marks) {
+                const was = at.get(id);
+                mark.visible = !!was;
+                if (was) {
+                    mark.position.set(was.p.x - middle.x, was.p.y - middle.y + 0.025, was.p.z - middle.z);
+                }
+            }
+            this.v.turner.rotation.y = Math.PI - rad((d && 'turn' === d.kind && d.deg) || 0);
+            return;
+        }
         h.position.copy(m.group.position);
         if (this.v.turner) {
             this.v.turner.rotation.y = m.group.rotation.y;
@@ -230,17 +306,26 @@ export class Builder {
     //  comes) is drawn, in place of where the hub has it
     heldAt(id, p) {
         const d = this.v.drag;
+        if (d && d.all && d.moved && d.all.has(id)) {
+            return d.all.get(id);
+        }
         if (d && d.id === id && d.moved && d.preview) {
             return d.preview;
         }
         const s = this.v.settle;
-        if (s && s.id === id) {
-            const q = s.preview;
+        if (s && (s.all ? s.all.has(id) : s.id === id)) {
+            const q = s.all ? s.all.get(id) : s.preview;
             const arrived = Math.abs(p.x - q.x) < 0.02 && Math.abs(p.z - q.z) < 0.02 && Math.abs((p.y || 0) - (q.y || 0)) < 0.02;
             const m = this.v.movers.get(id);
             const turned = undefined === q.facing || (m && 'number' === typeof m.item.facing && Math.abs(m.item.facing - q.facing) < 0.5);
             if ((arrived && turned) || performance.now() > s.until) {
-                this.v.settle = null;
+                //  (of several, each as its own answer comes)
+                if (s.all) {
+                    s.all.delete(id);
+                }
+                if (!s.all || !s.all.size) {
+                    this.v.settle = null;
+                }
                 return null;
             }
             return q;
@@ -323,7 +408,7 @@ export class Builder {
         //  right-click not moved, walk there as it's let go)
         if (mouse && (2 === e.button || 1 === e.button || e.shiftKey)) {
             e.preventDefault();
-            this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), slide: true, button: e.button, pan: this.v.build.pan.clone() };
+            this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), slide: true, button: e.button, more: 0 === e.button, pan: this.v.build.pan.clone() };
             return;
         }
         if (mouse && 0 !== e.button) {
@@ -336,8 +421,17 @@ export class Builder {
         const mover = t && this.v.movers.get(t.id);
         //  dragging what's under it
         const shaped = this.shapeDrag(hit, e, t && 'built' === t.type ? t : null);
+        const all = this.several();
         if (shaped) {
             this.v.drag = shaped;
+        } else if (all && ('turn' === hit.kind || 'lift' === hit.kind || ('built' === hit.kind && all.includes(hit.o.userData.id)))) {
+            //  several selected: one of them, or their ring or arrow, takes
+            //  them all
+            const group = this.middleOf(all);
+            const kind = 'built' === hit.kind ? 'thing' : hit.kind;
+            const from = 'thing' === kind ? group.at.get(hit.o.userData.id).p : group.middle;
+            const level = this.onLevel(e, from.y);
+            this.v.drag = { kind, id: 'thing' === kind ? hit.o.userData.id : null, group, from: from.clone(), grab: level ? level.sub(from) : new Vector3(), y0: e.clientY, facing: 0, moved: false };
         } else if ('built' === hit.kind) {
             const id = hit.o.userData.id;
             const m = this.v.movers.get(id);
@@ -435,6 +529,10 @@ export class Builder {
             if (at) {
                 at.sub(d.grab);
                 const p = within(at.x, at.z);
+                if (d.group) {
+                    this.groupTo(d, { x: p.x - d.from.x, z: p.z - d.from.z }, 0);
+                    return;
+                }
                 d.preview = { x: p.x, y: d.from.y, z: p.z };
             }
         } else if ('turn' === d.kind) {
@@ -442,6 +540,10 @@ export class Builder {
             if (at) {
                 const f = facingTo(at.x - d.from.x, at.z - d.from.z);
                 d.facing = (((fine ? Math.round(f) : Math.round(f / TurnStep) * TurnStep) % 360) + 360) % 360;
+                if (d.group) {
+                    this.groupTo(d, { x: 0, z: 0 }, d.facing);
+                    return;
+                }
                 d.preview = { x: d.from.x, y: d.from.y, z: d.from.z, facing: d.facing };
             }
         } else if ('lift' === d.kind) {
@@ -449,6 +551,10 @@ export class Builder {
             //  at this distance
             const k = this.v.camera.position.distanceTo(d.from) / (this.v.h || 500);
             const y = Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, d.from.y + (d.y0 - e.clientY) * k * 1.2));
+            if (d.group) {
+                this.groupTo(d, { x: 0, y: snapTo(y - d.from.y, fine), z: 0 }, 0);
+                return;
+            }
             d.preview = { x: d.from.x, y: snapTo(y, fine), z: d.from.z };
         } else if ('gate' === d.kind) {
             //  along any wall
@@ -522,6 +628,14 @@ export class Builder {
                 this.v.map.ownWheel(this.v.canvas, { x: e.clientX, y: e.clientY });
                 return;
             }
+            //  Shift-click: this one too, or no longer
+            if (!p.moved && p.more) {
+                const on = this.pick(e);
+                if ('built' === on.kind && !this.v.map.armed()) {
+                    this.v.map.selectMore(on.o.userData.id);
+                }
+                return;
+            }
             //  a right-click: walk there
             if (!p.moved && 2 === p.button) {
                 //  on a thing: its wheel, there
@@ -564,7 +678,15 @@ export class Builder {
                 this.v.map.wheelOn(hit.o.userData.id, this.v.canvas, { x: e.clientX, y: e.clientY });
                 return;
             }
+            if (this.v.map.picking() && !this.v.map.armed()) {
+                this.v.map.selectMore(hit.o.userData.id);
+                return;
+            }
             this.v.map.select(hit.o.userData.id);
+            return;
+        }
+        //  (while adding to them, a miss does nothing)
+        if (this.v.map.picking()) {
             return;
         }
         if ('feature' === hit.kind) {
@@ -600,6 +722,13 @@ export class Builder {
         }
         const id = d.id ? d.id.replace(/^built:/, '') : null;
         const until = performance.now() + 2000;
+        if (d.group) {
+            if (d.all && (d.deg || d.by.x || d.by.y || d.by.z)) {
+                this.v.settle = { all: d.all, until };
+                this.v.map.groupEdit({ act: 'move', by: d.by, turn: d.deg }, r => this.answered(r));
+            }
+            return;
+        }
         if ('thing' === d.kind && d.preview) {
             const at = d.preview.y > 0.001 ? { x: d.preview.x, y: d.preview.y, z: d.preview.z } : { x: d.preview.x, z: d.preview.z };
             this.v.settle = { id: d.id, preview: d.preview, until };

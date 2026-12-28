@@ -321,7 +321,7 @@ function facesWheel(from, at) {
     ], from, at);
 }
 function wheelOn(id, from, at) {
-    if (building.on && 0 === id.indexOf('built:')) { select(id, true); openBuildWheel(from, at); return; }
+    if (building.on && 0 === id.indexOf('built:')) { if (!isPicked(id)) { select(id, true); } openBuildWheel(from, at); return; }
     var o = state && state.entities.get(id), items = !o ? [] : 'person' === o.type ? withPerson(o) : withThing(o);
     if (items.length) { showItems(o.title || nameOf(o) || o.label || o.kind, items, from, at); } else { ownWheel(from, at); }
 }

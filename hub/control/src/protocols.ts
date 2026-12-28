@@ -167,7 +167,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  build mode (space.building's games and servers)
         //  1.52: a thing's own choices, for its wheel (a reaction's choice;
         //  touch's name)
-        version: '1.52',
+        //  1.53: several things at once (the group edit: things, act, by, turn)
+        version: '1.53',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

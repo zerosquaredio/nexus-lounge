@@ -498,6 +498,34 @@ export class BuildingParse {
                 }
                 return { op: 'clone', thing: thing.id };
             }
+            case 'group': {
+                //  /group copy: lamp, chair; /group turn 90: ...; /group move 2 m east: ...
+                const m = /^(copy|remove|turn|move)\b\s*([^:]*):\s*(.+)$/i.exec(rest);
+                const act = m?.[1]!.toLowerCase();
+                const how = m?.[2]!.trim() ?? '';
+                const things: string[] = [];
+                for (const name of (m?.[3] ?? '').split(',').map(x => x.trim()).filter(Boolean)) {
+                    const thing = this.b.findThing(did, place.id, name);
+                    if (!thing) {
+                        return r('build.group.unknown', { name: unquote(name) });
+                    }
+                    things.push(thing.id);
+                }
+                if (('copy' === act || 'remove' === act) && !how) {
+                    return { op: 'group', act, things };
+                }
+                if ('turn' === act && /^-?\d{1,3}$/.test(how)) {
+                    return { op: 'group', act: 'move', turn: Number(how), things };
+                }
+                const go = 'move' === act ? /^(.+?)\s+(\S+)$/.exec(how) : null;
+                const far = go && lengthOf(go[1]!, units);
+                const way = go && facingFrom(go[2]!);
+                if (far && null !== way) {
+                    const a = (way * Math.PI) / 180;
+                    return { op: 'group', act: 'move', by: { x: cm(far * Math.sin(a)), z: cm(-far * Math.cos(a)) }, things };
+                }
+                return r('build.usage.group');
+            }
             case 'dynamic': {
                 const said = rest.trim().toLowerCase();
                 return 'on' === said || 'off' === said ? { op: 'dynamic', on: 'on' === said } : r('build.usage.dynamic');

@@ -467,6 +467,30 @@ phone, hold your finger on it) to open it there. With a thing selected it has:
 With nothing selected, the wheel has what you can add. Outside build mode, R is
 still your faces and emoji.
 
+### Several things at once
+
+**Shift-click** things to select more of them, on the map or in 3D; Shift-click one
+again to take it off. On a phone, hold your finger on a thing, choose **Select
+more** on the wheel, tap the others, then press **Done selecting**. You can have up
+to 40 things in one place selected.
+
+What you do is done to them all, and they keep their arrangement:
+
+- Drag any one of them to move them together.
+- In 3D, drag the ring round them to turn them about their middle, or the arrow to
+  raise or lower them. **Turn** in the panel or on the wheel does it in steps.
+- **Copy** (or **Ctrl+D**) puts copies beside them, already selected. Things joined
+  to each other stay joined: copy a game terminal with its screen, and the new
+  terminal plays on the new screen.
+- **Remove** takes them all away.
+
+One **Undo** puts the lot back. If one of them can't be changed (it's someone
+else's, say, or there's no room for the copies), none of them are, and you're told
+which one is in the way.
+
+Typed, it's `/group move 2 m east: lamp, table`, `/group turn 90: lamp, table`,
+`/group copy: lamp, table` or `/group remove: lamp, table`.
+
 **A game terminal, a server or a screen** has its own part of the panel.
 **Games** sets a terminal's game, its server, the screen it shows on, and
 whether its saved games are the room's or each player's. Give two terminals in

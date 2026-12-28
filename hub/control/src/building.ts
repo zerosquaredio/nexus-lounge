@@ -45,6 +45,7 @@ import {
 } from './building_ops.ts';
 import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
+import { BuildingGroup } from './building_group.ts';
 import { BuildingKits } from './building_kits.ts';
 import { BuildingDrafts } from './building_drafts.ts';
 import { BuildingCarry } from './building_carry.ts';
@@ -90,6 +91,9 @@ export async function applyEdits(building: Building, edits: ApplyEdit[]): Promis
             if ('string' === typeof name && !/^i\d+$/.test(name)) {
                 op[key] = building.thingNamed(at, name) ?? name;
             }
+        }
+        if (Array.isArray(op.things)) {
+            op.things = op.things.map(name => ('string' === typeof name && !/^i\d+$/.test(name) ? (building.thingNamed(at, name) ?? name) : name));
         }
         const r = await building.edit(HubActor, op, 'en', 'metric');
         said.push(`${n + 1}. ${r.said}`);
@@ -193,6 +197,8 @@ interface Undo {
     //  kit as it was (none: one made by it, taken away)
     places?: unknown[];
     thing?: { before: Instance | null; id: string };
+    //  or several at once (building_group.ts)
+    things?: { before: Instance | null; id: string }[];
     kit?: { before: Kit | null; id: string };
 }
 
@@ -206,6 +212,7 @@ export class Building {
     readonly resetting = new BuildingResets(this);
     readonly parsing = new BuildingParse(this);
     readonly applying = new BuildingApply(this);
+    readonly grouping = new BuildingGroup(this);
 
     deps: BuildingDeps;
     now: () => number;
@@ -1064,11 +1071,11 @@ export class Building {
         }
         const r = replier(t);
         const shapes = 'facts' === op.op || ('move' === op.op && !!op.tilt) || ('kit' === op.op && !!op.size);
-        const places = 'make' === op.op || 'clone' === op.op || ('move' === op.op && (!!op.at || !!op.near || undefined !== op.facing || undefined !== op.toward));
+        const places = 'make' === op.op || 'clone' === op.op || ('group' === op.op && 'remove' !== op.act) || ('move' === op.op && (!!op.at || !!op.near || undefined !== op.facing || undefined !== op.toward));
         if ('exact' === rule && (places || shapes)) {
             return r('build.rules.exactOnly', { place: place.title });
         }
-        if ('kits' === rule && (shapes || 'clone' === op.op || ('make' === op.op && !op.kit))) {
+        if ('kits' === rule && (shapes || 'clone' === op.op || ('group' === op.op && 'copy' === op.act) || ('make' === op.op && !op.kit))) {
             const kits = this.kits.kitsFor(did).map(k => k.name);
             return r('build.rules.kitsOnly', { place: place.title, kits: kits.join(', ') || t('build.none') });
         }
@@ -1251,11 +1258,13 @@ export class Building {
             if (this.sp === this.store) {
                 this.reload();
             }
-        } else if (u.thing) {
-            if (u.thing.before) {
-                this.sp.restore(u.thing.before, did, 'undone');
-            } else {
-                this.sp.removeId(u.thing.id, did, 'undone');
+        } else if (u.thing || u.things) {
+            for (const was of u.things ?? [u.thing!]) {
+                if (was.before) {
+                    this.sp.restore(was.before, did, 'undone');
+                } else {
+                    this.sp.removeId(was.id, did, 'undone');
+                }
             }
             this.deps.changed?.();
         }

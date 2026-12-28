@@ -148,7 +148,7 @@ function showBuildNow() {
     }
     if (view3d && view3d.showBuild) { view3d.showBuild(); }
     if (!building.on) {
-        armed = null; selected = null; buildPanel.hidden = true; surfacesOpen = false; uploadOpen = false;
+        armed = null; selected = null; also = []; picking = false; buildPanel.hidden = true; surfacesOpen = false; uploadOpen = false;
         if (surfBox) { surfBox.hidden = true; }
         if (uploadBox) { uploadBox.hidden = true; }
         gatesOpen = false;
@@ -732,7 +732,8 @@ function floorAt(e, zone, fine) {
 }
 //  a click on the floor in build mode: the kind picked goes there
 function buildFloor(e, zone) {
-    if (!armed) { select(null); return; }
+    //  (a miss while adding to those selected: they stay)
+    if (!armed) { if (!e.shiftKey && !picking) { select(null); } return; }
     var at = floorAt(e, zone, e.altKey);
     if (at) { buildAt(at); }
 }
@@ -794,7 +795,93 @@ function inspect(id) {
     buildPanel.setAttribute('tabindex', '-1');
     buildPanel.focus({ preventScroll: true });
 }
+//  Several selected at once (build_inspect.md, step 4): |also|, those besides
+//  the one selected; Shift-click, or a tap while |picking|, adds one or
+//  takes it off. All of them that are here now, the one selected last
+var also = [], picking = false;
+function picked() {
+    if (!state || !selected || 0 !== selected.indexOf('built:')) { return []; }
+    var zone = shownZone(), here = function (id) { var t = state.entities.get(id); return t && 'built' === t.type && zone && t.zone === zone.id; };
+    return also.filter(function (id) { return id !== selected && here(id); }).concat(here(selected) ? [selected] : []);
+}
+function isPicked(id) { return id === selected || (also.length > 0 && picked().indexOf(id) >= 0); }
+function selectMore(id) {
+    var all = picked(), at = all.indexOf(id);
+    if (at >= 0) { all.splice(at, 1); } else { all.push(id); }
+    selectAll(all);
+}
+function selectAll(ids) {
+    var last = ids[ids.length - 1] || null, more = picking;
+    select(last, true);
+    also = ids.slice(0, -1);
+    picking = more && !!last;
+    fillPanel();
+    if (state) { draw(); }
+    if (ids.length > 1) { setStatus(ids.length + ' things selected.'); }
+}
+function pickMore(on) {
+    picking = on;
+    fillPanel();
+    if (on) { setStatus('Click (or tap) each thing to add it, or again to take it off.'); focusView(); } else { setStatus(''); }
+}
+//  Every one of them moved |by| metres, turned |deg| round their middle, or
+//  copied, the copies then the ones selected
+function groupEdit(fields, then) {
+    var m = { op: 'group', things: picked().map(function (id) { return id.replace(/^built:/, ''); }) };
+    Object.keys(fields).forEach(function (k) { m[k] = fields[k]; });
+    edit(m, then);
+}
+function turnAll(deg) { groupEdit({ act: 'move', turn: deg }); }
+function copyAll() {
+    groupEdit({ act: 'copy' }, function (r) { if (r.ok && r.ids) { selectAll(r.ids.map(function (i) { return 'built:' + i; })); } });
+}
+function removeAll() { groupEdit({ act: 'remove' }, function (r) { if (r.ok) { select(null); } }); }
+//  their panel: which they are, each to take off, and what's done with them all
+function groupPanel(ids) {
+    buildPanel.hidden = false;
+    buildPanel.appendChild(html('h3', ids.length + (1 === ids.length ? ' thing selected' : ' things selected')));
+    var list = html('ul', undefined, 'picked');
+    ids.forEach(function (id) {
+        var t = state.entities.get(id), li = html('li', (t.title || t.kind) + ' '), off = html('button', '×', 'quiet');
+        off.type = 'button';
+        off.title = 'Leave it out';
+        off.setAttribute('aria-label', 'Leave out ' + (t.title || t.kind));
+        off.addEventListener('click', function () { off.blur(); selectMore(id); });
+        li.appendChild(off);
+        list.appendChild(li);
+    });
+    buildPanel.appendChild(list);
+    var row = html('p', undefined, 'row');
+    [
+        [picking ? 'Done selecting' : 'Select more', 'Click things to add them, or take them off (or Shift-click, at any time)', function () { pickMore(!picking); }],
+        ['Copy', 'Others like them, beside them, joined to each other as these are (Ctrl+D)', copyAll],
+        ['⟲ Turn', 'Turn them all 15° to the left, round their middle', function () { turnAll(-15); }],
+        ['⟳ Turn', 'Turn them all 15° to the right, round their middle', function () { turnAll(15); }],
+        ['Remove', 'Take them all away (Undo brings them back)', removeAll, 'danger'],
+        ['Close', 'Select nothing', function () { select(null); focusView(); }],
+    ].forEach(function (x) {
+        var b = html('button', x[0], x[3] || 'quiet');
+        b.type = 'button';
+        b.title = x[1];
+        b.addEventListener('click', x[2]);
+        row.appendChild(b);
+        row.appendChild(document.createTextNode(' '));
+    });
+    buildPanel.appendChild(row);
+}
 function openBuildWheel(from, at) {
+    var ids = picked();
+    if (ids.length > 1) {
+        showWheel(ids.length + ' things', [{ r: 35, items: [
+            { icon: '⧉', label: 'Copy them all, beside them', words: 'Copy', does: copyAll },
+            { icon: '⟳', label: 'Turn them 15° to the right, round their middle', words: 'Turn', stays: true, does: function () { turnAll(15); } },
+            { icon: '⊕', label: picking ? 'Done selecting' : 'Select more: then click each', words: picking ? 'Done' : 'Select more', does: function () { pickMore(!picking); } },
+            { icon: '✕', label: 'Take them all away (Undo brings them back)', words: 'Remove', kind: 'danger', does: removeAll },
+            { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast },
+            { icon: '⟲', label: 'Turn them 15° to the left, round their middle', words: 'Turn', stays: true, does: function () { turnAll(-15); } },
+        ] }], from, at);
+        return;
+    }
     var t = selected && state && state.entities.get(selected), undo = { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast };
     if (t && 'built' === t.type) {
         var items = [
@@ -804,6 +891,7 @@ function openBuildWheel(from, at) {
             { icon: '⤓', label: 'Stand it on the floor', words: 'To floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } },
             { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
             undo,
+            { icon: '⊕', label: 'Select more with it: then click each (or Shift-click)', words: 'Select more', does: function () { pickMore(true); } },
             { icon: '⟲', label: 'Turn it 15° to the left', words: 'Turn', stays: true, does: function () { turnThing(t.id, -15); } },
         ];
         showWheel(t.title || t.kind, [{ r: 35, items: 'light' === t.kind ? items.filter(function (x) { return 'Turn' !== x.words; }) : items }], from, at);
@@ -829,7 +917,7 @@ function buildKeys(e) {
     if (!building.on || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) { return; }
     var t = e.target;
     if (!t || !(t === svg || 'CANVAS' === t.tagName || wheel.contains(t))) { return; }
-    if ('KeyD' === e.code && selected && 0 === selected.indexOf('built:')) { e.preventDefault(); if (!e.repeat) { copyThing(selected); } }
+    if ('KeyD' === e.code && selected && 0 === selected.indexOf('built:')) { e.preventDefault(); if (!e.repeat) { if (picked().length > 1) { copyAll(); } else { copyThing(selected); } } }
     else if ('KeyZ' === e.code) { e.preventDefault(); undoLast(); }
 }
 document.addEventListener('keydown', buildKeys);
@@ -839,24 +927,27 @@ function buildThing(node, t, zone) {
         if (0 !== e.button) { return; }
         e.preventDefault();
         e.stopPropagation();
-        dragging = { kind: 'thing', id: t.id, sel: '[data-built="' + t.id + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
+        dragging = { kind: 'thing', id: t.id, sel: '[data-built="' + t.id + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey, more: e.shiftKey, t0: Date.now(), touch: touchy(e) };
         svg.focus();
     });
     node.addEventListener('click', function (e) { e.stopPropagation(); });
     node.addEventListener('contextmenu', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        //  (a finger's, on Android: opened as it's let go, as on an iPhone)
+        if (touchy(e)) { return; }
         wheelOn(t.id, svg, { x: e.clientX, y: e.clientY });
     });
     //  from the keyboard (H44 step 4): Enter or Space selects it, its
     //  panel then changing it as a click would
     node.setAttribute('tabindex', '0');
     node.setAttribute('role', 'button');
-    node.setAttribute('aria-label', t.title + (selected === t.id ? ' (selected)' : ''));
+    node.setAttribute('aria-label', t.title + (isPicked(t.id) ? ' (selected)' : ''));
     node.addEventListener('keydown', function (e) {
         if ('Enter' !== e.key && ' ' !== e.key) { return; }
         e.preventDefault();
         e.stopPropagation();
+        if (e.shiftKey || picking) { selectMore(t.id); return; }
         select(t.id);
         //  then into its panel, which says what it is
         setTimeout(function () { if (!buildPanel.hidden) { buildPanel.setAttribute('tabindex', '-1'); buildPanel.focus({ preventScroll: false }); } }, 0);
@@ -914,8 +1005,13 @@ function dragTo(e) {
         }
         return;
     }
-    var g = svg.querySelector(dragging.sel);
-    if (g && dragging.moved) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+    if (!dragging.moved) { return; }
+    //  (one of several selected: all of them)
+    var with_ = 'thing' === dragging.kind && isPicked(dragging.id) ? picked().map(function (id) { return '[data-built="' + id + '"]'; }) : [dragging.sel];
+    with_.forEach(function (sel) {
+        var g = svg.querySelector(sel);
+        if (g) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+    });
 }
 function dragEnd(e) {
     if (turning) {
@@ -951,13 +1047,24 @@ function dragEnd(e) {
         if (where) { edit({ op: 'size', x: half(Math.abs(where.x)), z: half(Math.abs(where.z)) }); } else { draw(); }
         return;
     }
-    if (!d.moved) { select(d.id); return; }
-    var at = where;
+    //  a finger held on it: its wheel, as a right-click (once the tap's own
+    //  click has gone by, which would close it)
+    if (!d.moved && d.touch && Date.now() - d.t0 >= HoldMs) {
+        var held = { x: e.clientX, y: e.clientY };
+        setTimeout(function () { wheelOn(d.id, svg, held); }, 50);
+        return;
+    }
+    if (!d.moved) { if (!armed && (d.more || picking)) { selectMore(d.id); } else { select(d.id); } return; }
+    var at = where, was = state && state.entities.get(d.id);
     if (!at) { draw(); return; }
+    if (was && was.at && picked().length > 1 && isPicked(d.id)) {
+        groupEdit({ act: 'move', by: { x: at.x - was.at.x, z: at.z - was.at.z } }, function (r) { if (!r.ok) { draw(); } });
+        return;
+    }
     select(d.id);
     //  the hub's answer moves it (or, refused, it's drawn back), at the
     //  height it was
-    var was = state && state.entities.get(d.id), y = was && was.at && was.at.y;
+    var y = was && was.at && was.at.y;
     edit({ op: 'move', thing: d.id.replace(/^built:/, ''), at: y ? { x: at.x, y: y, z: at.z } : { x: at.x, z: at.z } });
 }
 //  A tap on the floor in build mode, taken on the map itself (which a
@@ -1016,6 +1123,8 @@ function select(id, still) {
     }
     var was = selected;
     selected = id;
+    also = [];
+    picking = false;
     fillPanel();
     if (state) { draw(); }
     //  a thing newly picked: its panel brought into sight where it opened
@@ -1096,6 +1205,8 @@ function fillPanel() {
     }
     if (selected && 0 === selected.indexOf('gate:') && building.on) { gatePanel(selected.slice(5)); return; }
     if (!t || !building.on) { buildPanel.hidden = true; return; }
+    var several = picked();
+    if (several.length > 1 || picking) { groupPanel(several); return; }
     buildPanel.hidden = false;
     var id = t.id.replace(/^built:/, '');
     var field = function (label, value, max, long) {

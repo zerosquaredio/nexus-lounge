@@ -205,10 +205,10 @@ export class BuildingApply {
         const thingOf = (id: string | undefined): Instance | null => (id ? (this.b.thingsIn(place.id).find(i => i.id === id) ?? null) : null);
         const the = (i: Instance) => cap(withArticle(title(i), 'the'));
         //  no more things here, or of this builder's
-        const noRoom = (): EditReply | null =>
-            thingsHere >= limits.thingsPerPlace
+        const noRoom = (more = 1): EditReply | null =>
+            thingsHere + more > limits.thingsPerPlace
                 ? r('build.limit.things', { place: placeName, max: limits.thingsPerPlace })
-                : HubActor !== did && this.b.thingsBy(did) >= limits.thingsPerBuilder
+                : HubActor !== did && this.b.thingsBy(did) + more > limits.thingsPerBuilder
                   ? r('build.limit.mine', { max: limits.thingsPerBuilder })
                   : null;
         switch (op.op) {
@@ -309,12 +309,11 @@ export class BuildingApply {
                 }
                 //  one that takes people somewhere: as facts' takes, by those
                 //  who build there too
-                if ('string' === typeof thing.data.takes && this.b.deps.world.place(thing.data.takes) && !this.b.deps.rights.mayBuild(me, thing.data.takes)) {
-                    return r('build.takes.both', { place: this.b.deps.world.place(thing.data.takes)!.title });
+                const no = this.b.grouping.mayNotCopy(did, thing, t);
+                if (no) {
+                    return no;
                 }
-                //  (what's here by its kit: as the kit says, under its own)
-                const raw = this.b.sp.byId(thing.id) ?? thing;
-                const { slot: _, rough: _r, ...own } = raw.data;
+                const { type, data: own } = this.b.grouping.copied(thing);
                 const was = (thing.data.at as Point | undefined) ?? here;
                 const facing = norm(op.facing ?? (thing.data.facing as number | undefined) ?? 0);
                 let at: Point;
@@ -332,12 +331,14 @@ export class BuildingApply {
                     }
                 }
                 const name = nextTitle(title(thing), this.b.thingsIn(place.id).map(title));
-                const made = this.b.kits.resolve(this.b.sp.add(raw.type, place.id, { ...own, title: name, at, facing, by: did }, did, `made ${name} (a copy of ${title(thing)})`));
+                const made = this.b.kits.resolve(this.b.sp.add(type, place.id, { ...own, title: name, at, facing, by: did }, did, `made ${name} (a copy of ${title(thing)})`));
                 this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
                 return r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
             }
+            case 'group':
+                return this.b.grouping.apply(did, op, place, noRoom, t);
             case 'move': {
                 const thing = thingOf(op.thing);
                 if (!thing) {
@@ -948,11 +949,13 @@ export class BuildingApply {
                 if (!thing) {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.remove');
                 }
+                //  (as it's kept: a kit's follows its kit again once undone)
+                const raw = this.b.sp.byId(thing.id) ?? thing;
                 this.b.sp.removeId(thing.id, did, `removed ${title(thing)}`);
                 if (this.b.sp === this.b.store) {
                     this.b.loose.forget(thing.id);
                 }
-                this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: thing, id: thing.id } });
+                this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: raw, id: thing.id } });
                 this.b.deps.changed?.();
                 return r('build.removed', { thing: the(thing) });
             }
