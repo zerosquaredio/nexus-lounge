@@ -80,6 +80,10 @@
     try {
         const told = JSON.parse(window.name || '{}');
         document.documentElement.toggleAttribute('data-wall', !!told.wall);
+        //  (who plays, only where a game is the room's own, played by turns)
+        if ('string' === typeof told.you) {
+            document.documentElement.dataset.you = told.you;
+        }
         kept = new Map(Object.entries(told.kept || {}));
     } catch {
         //  nothing kept

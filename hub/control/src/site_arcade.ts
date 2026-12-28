@@ -5,6 +5,7 @@ import { PlayReach, savesOf, type Turn } from './arcade.ts';
 import { Limiter } from './limiter.ts';
 import type { WebSession } from './signin.ts';
 import type { SiteContext } from './site_context.ts';
+import { namedLines, signLines } from './story_lines.ts';
 
 //  what the room's own game has saved, sent as it's played
 export const ArcadeStoryPath = '/space/arcade/story';
@@ -19,6 +20,16 @@ export function makeArcade(site: SiteContext) {
 
     const terminalOf = (id: string) => site.building?.entities().find(e => e.id === id && e.arcade) ?? null;
     const nameOf = (who: WebSession) => `@${(profiles?.get(who.did)?.handle ?? who.handle ?? who.did).replace(/^@/, '')}`;
+
+    //  The room's own story for |who|, its lines with the names of those who
+    //  typed them, but for any they muted
+    function storyFor(who: WebSession, thing: string, game: string): Record<string, string> {
+        const muted = site.moderation?.muted(who.did);
+        return namedLines(stories.get(thing, game), did => {
+            const handle = muted?.has(`person:${did}`) || muted?.has(did) ? null : profiles?.get(did)?.handle;
+            return handle ? `@${handle.replace(/^@/, '')}` : null;
+        });
+    }
 
     //  Whether a turn goes on: they still stand in its place, let be there,
     //  and the terminal still has a game
@@ -61,7 +72,7 @@ export function makeArcade(site: SiteContext) {
             chat?.act(who.did, room, `${shared ? 'takes a turn at' : 'starts playing'} ${e.arcade.title}`);
         }
         const casts = e.arcade.casts && deps.voice ? deps.voice.screensPass({ did: who.did, name: nameOf(who) }, here.place, true) : null;
-        return json(res, 200, { game: e.arcade, ...(casts ? { casts } : {}), ...(shared ? { kept: stories.get(thing, e.arcade.game) } : {}) });
+        return json(res, 200, { game: e.arcade, ...(casts ? { casts } : {}), ...(shared ? { kept: storyFor(who, thing, e.arcade.game), you: nameOf(who) } : {}) });
     }
 
     //  Their page still plays, or they've stepped away from it: false, the
@@ -89,7 +100,7 @@ export function makeArcade(site: SiteContext) {
             return json(res, 400, { error: "That isn't a game's saves, or is too much." });
         }
         arcade.acted(who.did);
-        stories.set(thing, turn.game, kept, Date.now());
+        stories.set(thing, turn.game, signLines(stories.get(thing, turn.game), kept, who.did), Date.now());
         tellChanged();
         return json(res, 200, { playing: true });
     }

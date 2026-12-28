@@ -115,7 +115,7 @@ class GameFrame {
 
     //  what its page is told before any script of it runs (hub_game.js)
     name(frame, kept) {
-        frame.name = JSON.stringify({ kept, wall: !!this.options.wall });
+        frame.name = JSON.stringify({ kept, wall: !!this.options.wall, you: this.options.you });
     }
 
     loaded() {
@@ -312,7 +312,7 @@ export async function playAt(thing, options) {
         said.textContent = `${got.game.title} · ${rate ? `${rate} frames a second · ` : ''}${Says[state]}`;
     };
     const game = new GameFrame(got.game, {
-        ...(got.kept ? { kept: got.kept } : {}),
+        ...(got.kept ? { kept: got.kept, you: got.you } : {}),
         wall: !!got.casts,
         finest: () => 'on' === state && !!cast?.finest(),
         //  (one after another, so the last typed is the last kept)

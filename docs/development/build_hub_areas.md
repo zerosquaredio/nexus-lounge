@@ -523,7 +523,11 @@ moved into the alleys, clear of the shops' doors.
     terminal (`Stories`, `/space/arcade/story`), so the next player goes on from
     them; one who types nothing for a minute may be followed. Zork I, II and III on the
     southwest, west and northwest terminals. Tried with two players and a watcher.
-  - Later: who typed each line, shown in the story; the wall showing the story while
+  - *Who typed each line, shown in the story: built, on the test hub; not live.* The
+    hub signs them (`src/story_lines.ts`), not the player's page, and keeps accounts
+    rather than names; a muted person's name isn't given to who muted them, but the
+    picture on the wall is the same for all.
+  - Later: the wall showing the story while
     nobody plays; larger text from a phone's cast.
   - *Or handing over the controls only:* the game stays on the first player's
     computer, the other's keys sent to it through the hub or the voice server and

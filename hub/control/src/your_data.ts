@@ -217,5 +217,8 @@ export class YourData {
                 this.db.prepare(`DELETE FROM ${table} WHERE ${t.column} = ?`).run(did);
             }
         }
+        //  lines they typed in a room's own story stay, no longer theirs
+        //  (story_lines.ts)
+        this.db.prepare("UPDATE arcade_story SET kept = replace(kept, ?, '') WHERE instr(kept, ?)").run(did, did);
     }
 }

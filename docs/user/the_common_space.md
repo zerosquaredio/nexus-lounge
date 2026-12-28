@@ -822,7 +822,7 @@ browser; nothing is shared between terminals.
 
 **Zork I, II and III** are stories you type to. Three of the terminals with a
 big screen hold **the room's own story**: it goes on from whoever played last,
-and everyone reads along on the wall. When whoever is typing steps away, or
+and everyone reads along on the wall. Each line says who typed it. When whoever is typing steps away, or
 types nothing for a minute, press **Take the next turn**. Three of the retro
 machines along the walls have the same stories for you alone. Type what you do and press **Enter**: OPEN MAILBOX,
 NORTH, TAKE LAMP, INVENTORY.

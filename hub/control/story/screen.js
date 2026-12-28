@@ -26,10 +26,17 @@ let over = false;
 const lines = [];
 let back = 0;
 
-function show(text, kind = '') {
+//  |by|: who typed it, in the room's own story
+function show(text, kind = '', by = '') {
     const div = document.createElement('div');
     div.className = kind;
     div.textContent = text;
+    if (by) {
+        const name = document.createElement('span');
+        name.className = 'by';
+        name.textContent = ` ${by}`;
+        div.append(name);
+    }
     said.append(div);
     while (said.childElementCount > MostShown) {
         said.firstElementChild.remove();
@@ -75,7 +82,7 @@ function go(from) {
         localStorage.removeItem(Now);
     } else {
         //  (not the note that one goes on, or there'd be one more each time)
-        let shown = [...said.children].filter(d => 'note' !== d.className).map(d => [d.className, d.textContent]);
+        let shown = [...said.children].filter(d => 'note' !== d.className).map(d => [d.className, d.firstChild?.data ?? '']);
         while (shown.length > 1 && JSON.stringify(shown).length > MostKept) {
             shown = shown.slice(1);
         }
@@ -95,7 +102,7 @@ function enter() {
         lines.push(text);
     }
     back = lines.length;
-    const from = show(`>${text}`, 'typed');
+    const from = show(`>${text}`, 'typed', document.documentElement.dataset.you);
     machine.type(text);
     go(from);
 }
@@ -154,7 +161,7 @@ machine = new Machine(new Uint8Array(await (await fetch(about.story)).arrayBuffe
 const was = kept(Now);
 try {
     if (was?.state && machine.take(was.state)) {
-        was.shown.forEach(([kind, text]) => show(String(text), 'typed' === kind ? kind : ''));
+        was.shown.forEach(([kind, text, by]) => show(String(text), 'typed' === kind ? kind : '', by ? String(by) : ''));
         show('[The story goes on from here. RESTART begins again.]\n\n', 'note');
     }
 } catch (e) {
