@@ -537,8 +537,8 @@ moved into the alleys, clear of the shops' doors.
     second, 2.5 Mbit/s), Escape to come back. *Built* (`web/arcade_watch.js`);
     tried with two browsers and a voice server on one computer: 24 to 27 pictures
     a second, the player's game as quick as before. *Live.*
-  - *Then:* a finer picture beside it, 1920 by 1080 at 60 a second. *Built, on the
-    test hub; not live.* The voice server has a size made only while someone
+  - *Then:* a finer picture beside it, 1920 by 1080 at 60 a second. *Live*
+    (2026-12-28 UTC). The voice server has a size made only while someone
     fetches it, and 60 a second is the first thing given up when the player's game
     slows. Measured on one computer: 53 to 57 pictures a second, 8 Mbit/s, the game
     as quick as before (176 frames a second) with one or two watching; the voice
