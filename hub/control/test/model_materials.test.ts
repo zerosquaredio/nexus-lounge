@@ -1,0 +1,208 @@
+//  A model's materials read (model_parts.ts), changed on a thing
+//  (building_materials.ts), drawn so (web/model_materials.js), and kept in its
+//  light copy (cutdown.ts).
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { Document, NodeIO } from '@gltf-transform/core';
+import { BuildRights } from '../src/build_rights.ts';
+import { Building } from '../src/building.ts';
+import { materialsAsked, materialTyped, materialWith, Ready } from '../src/building_materials.ts';
+import type { EditReply } from '../src/building_ops.ts';
+import type { PartedModel, PartsData } from '../src/building_parts.ts';
+import { makeConfig } from '../src/config.ts';
+import { cutDown } from '../src/cutdown.ts';
+import { Drafts } from '../src/drafts.ts';
+import { checkGlb, FullBudget } from '../src/gltf.ts';
+import { readParts } from '../src/model_parts.ts';
+import { Registry } from '../src/registry.ts';
+import { LocalesDir, Strings } from '../src/strings.ts';
+import { World } from '../src/world.ts';
+import { WorldStore } from '../src/world_store.ts';
+// @ts-expect-error: plain JS
+import { applyMaterials, changedMaterial } from '../web/model_materials.js';
+// @ts-expect-error: plain JS
+import { plainMetal } from '../web/model_load.js';
+// @ts-expect-error: plain JS
+import { BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Texture } from '../vendor/three/build/three.module.js';
+
+const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+
+//  forty fine sheets, each a plain colour, and a material nothing uses first
+async function sheets(): Promise<Buffer> {
+    const doc = new Document();
+    const buffer = doc.createBuffer();
+    const top = doc.createNode('top');
+    doc.createScene().addChild(top);
+    doc.createMaterial('unused');
+    const side = 24;
+    for (let k = 0; k < 40; k++) {
+        const at: number[] = [];
+        const index: number[] = [];
+        for (let i = 0; i <= side; i++) {
+            for (let j = 0; j <= side; j++) {
+                at.push(i / side, Math.sin(i / 4) * 0.05, j / side);
+                if (i < side && j < side) {
+                    const a = i * (side + 1) + j;
+                    index.push(a, a + 1, a + side + 1, a + 1, a + side + 2, a + side + 1);
+                }
+            }
+        }
+        const material = doc.createMaterial(`m${k}`).setBaseColorFactor([k / 40, 0.5, 0.5, 1]).setMetallicFactor(0.25).setRoughnessFactor(0.5);
+        if (1 === k) {
+            material.setEmissiveFactor([1, 0, 0]);
+        }
+        const prim = doc
+            .createPrimitive()
+            .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(at)).setBuffer(buffer))
+            .setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint16Array(index)).setBuffer(buffer))
+            .setMaterial(material);
+        top.addChild(doc.createNode(`sheet ${k}`).setMesh(doc.createMesh().addPrimitive(prim)).setTranslation([k, 0, 0]));
+    }
+    return Buffer.from(await new NodeIO().writeBinary(doc));
+}
+
+describe("a model's materials", () => {
+    it('are those its parts are made of, by their places, and stay so in its light copy, checked as it is served', async () => {
+        const body = await sheets();
+        const was = readParts(body);
+        assert.equal(was.materials.length, 40);
+        assert.deepEqual(was.materials[1], { m: 2, name: 'm1', colour: '#2cbcbc', metal: 0.25, rough: 0.5, clear: 0, glow: '#ff0000', bright: 1 });
+        assert.deepEqual(was.parts[1]!.of, [2]);
+        const cut = await cutDown(body, { triangles: 5000, textureSide: 512, drawCalls: 256, keepParts: true });
+        assert.ok('glb' in cut);
+        const kept = readParts(checkGlb(Buffer.from(cut.glb), { ...FullBudget }).cleaned);
+        assert.deepEqual([kept.parts, kept.materials], [was.parts, was.materials]);
+    });
+});
+
+function made() {
+    const config = makeConfig({ space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [20, 20], owners: [Ana] }] } });
+    const registry = new Registry(':memory:', config.registration);
+    const now = Date.UTC(2026, 11, 28);
+    const store = new WorldStore(registry.db, () => now);
+    const world = new World(store.configFor(config));
+    const rights = new BuildRights({ store, config, inAny: (p, sets) => sets.some(s => 'person' === s.kind && s.did === p.did), isAdmin: () => false });
+    const wood = { colour: '#ffffff', metal: 0, rough: 1, clear: 0 };
+    const model: PartedModel = { sha256: 'a'.repeat(64), size: { x: 1, y: 1, z: 1 }, more: 0, materials: [{ m: 0, name: 'Wood', ...wood }, { m: 2, name: 'Wood Trim', ...wood }], parts: [{ n: 3, name: 'frame', of: [0] }, { n: 4, name: 'handle', of: [0, 2] }, { n: 5, name: 'bare' }] };
+    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), now: () => now, drafts: new Drafts(registry.db, () => now), partsOf: () => model, nameOf: () => '@ana' });
+    world.enter(Ana);
+    const edit = (op: Record<string, unknown>): Promise<EditReply> => building.edit(Ana, op);
+    const kept = () => building.entities()[0]!.parts as PartsData | undefined;
+    return { building, model, edit, kept, thing: async () => (await edit({ op: 'make', kind: 'decoration', title: 'gate', at: { x: 1, z: 1 } })).ids![0]! };
+}
+
+describe("a thing's materials changed", () => {
+    it('everywhere or on one part, each undone, back as made', async () => {
+        const { edit, kept, thing } = made();
+        const id = await thing();
+        const r = await edit({ op: 'facts', thing: id, materials: { 0: { colour: 'red', rough: 0.333 } } });
+        assert.equal(r.code, 'build.part.changed', r.said);
+        assert.match(r.said, /Wood: colour red, roughness 0\.333/);
+        const red = kept()!.materials![0]!;
+        assert.match(red.colour!, /^#/);
+        assert.equal(red.rough, 0.33);
+        //  on the handle alone, begun as it is everywhere
+        await edit({ op: 'facts', thing: id, parts: { 4: { materials: { 0: { metal: 1 } } } } });
+        assert.deepEqual(kept()!.changed[4]!.materials, { 0: { ...red, metal: 1 } });
+        //  a ready one takes the place of all of it
+        await edit({ op: 'facts', thing: id, parts: { 4: { materials: { 0: { ready: 'Chrome' } } } } });
+        assert.deepEqual(kept()!.changed[4]!.materials, { 0: Ready.chrome });
+        await edit({ op: 'undo' });
+        assert.equal(kept()!.changed[4]!.materials![0]!.metal, 1);
+        await edit({ op: 'facts', thing: id, parts: { 4: { materials: null } } });
+        assert.deepEqual(kept()!.changed, {});
+        await edit({ op: 'facts', thing: id, materials: { 0: { colour: null, rough: null } } });
+        assert.equal(kept(), undefined);
+        //  parts put back leave materials, and the other way about
+        await edit({ op: 'facts', thing: id, parts: { 3: { hide: true } }, materials: { 2: { ready: 'glass' } } });
+        await edit({ op: 'facts', thing: id, parts: { all: null } });
+        assert.deepEqual([kept()!.changed, kept()!.materials], [{}, { 2: Ready.glass }]);
+        await edit({ op: 'facts', thing: id, materials: { all: null } });
+        assert.equal(kept(), undefined);
+    });
+
+    it('are refused where they may not be', async () => {
+        const { model, edit, kept, thing } = made();
+        const id = await thing();
+        const code = async (f: Record<string, unknown>) => (await edit({ op: 'facts', thing: id, ...f })).code;
+        assert.equal(await code({ materials: { 1: { metal: 1 } } }), 'build.material.unknown');
+        assert.equal(await code({ parts: { 3: { materials: { 2: { metal: 1 } } } } }), 'build.material.unknown');
+        assert.equal(await code({ parts: { 5: { materials: { 0: { metal: 1 } } } } }), 'build.material.unknown');
+        assert.equal(await code({ materials: { 0: { colour: 'plaid' } } }), 'build.material.word');
+        assert.equal(await code({ materials: { 0: { ready: 'constructor' } } }), 'build.material.word');
+        for (const bad of [{}, [], 'x', { 0: {} }, { 0: { metal: 2 } }, { 0: { metal: '1' } }, { 0: { bright: 6 } }, { 0: { how: 'spray' } }, { 0: { map: 'x' } }, { all: { metal: 1 } }, { x: null }]) {
+            assert.equal(materialsAsked(bad), null, JSON.stringify(bad));
+            assert.equal((await edit({ op: 'facts', thing: id, materials: bad })).ok, false);
+        }
+        assert.equal(materialsAsked({ all: null }, false), null);
+        assert.equal(kept(), undefined);
+        model.licence = 'CC-BY-ND-4.0';
+        assert.equal(await code({ materials: { 0: { metal: 1 } } }), 'build.part.licence');
+    });
+
+    it('take typed words', async () => {
+        const { building, edit, kept, thing } = made();
+        const id = await thing();
+        const say = (w: string) => building.say(Ana, w);
+        const p = (await edit({ op: 'parting', thing: id })).parting!;
+        assert.deepEqual([p.materials.length, p.ready[0]], [2, 'chrome']);
+        assert.match(await say('/material gate'), /Wood, Wood Trim.*chrome, gold/);
+        assert.match(await say('/material gate wood trim glow teal 3'), /Wood Trim: glow teal, brightness 3/);
+        assert.equal(kept()!.materials![2]!.bright, 3);
+        await say('/part gate handle neon');
+        assert.deepEqual(kept()!.changed[4]!.materials, { 0: Ready.neon, 2: Ready.neon });
+        assert.match(await say('/material gate wood dance'), /\/material THING lists/);
+        assert.match(await say('/material gate stone chrome'), /no material "stone/);
+        assert.match(await say('/material gate as made'), /every material as made/);
+        assert.equal(kept()!.materials, undefined);
+        assert.deepEqual([materialTyped('glow off'), materialTyped('Color as made'), materialTyped('rough .2'), materialTyped('up 2')], [{ bright: 0 }, { colour: null }, { rough: 0.2 }, undefined]);
+        assert.equal(materialWith({ metal: 1 }, { metal: null }), null);
+    });
+});
+
+describe('a model drawn with its materials changed', () => {
+    const standard = (at: number, more = {}) => {
+        const m = new MeshStandardMaterial({ color: '#808080', roughness: 1, map: new Texture(), metalnessMap: new Texture(), ...more });
+        m.userData.hubMaterial = at;
+        return m;
+    };
+
+    it('on copies, a part’s own in place of the whole’s, the rest left', () => {
+        const [a, b] = [standard(0), standard(1)];
+        const model = new Group();
+        const part = (n: number, m: unknown) => Object.assign(new Mesh(new BufferGeometry(), m), { userData: { hubNode: n } });
+        const [x, y, z] = [part(1, a), part(2, a), part(3, b)];
+        //  one of two materials: a mesh each, under its node
+        const both = new Group();
+        both.userData.hubNode = 4;
+        const inner = new Mesh(new BufferGeometry(), a);
+        both.add(inner);
+        model.add(x, y, z, both);
+        assert.equal(applyMaterials(model, { 0: { colour: '#ff0000', metal: 1 } }, { 2: { materials: { 0: { clear: 0.75 } } }, 4: { materials: { 0: { rough: 0.2 } } } }), 3);
+        assert.deepEqual([x.material.color.getHexString(), x.material.metalness, x.material.metalnessMap, !!x.material.map], ['ff0000', 1, null, true]);
+        assert.deepEqual([y.material.color.getHexString(), y.material.opacity, y.material.transparent, y.material.depthWrite], ['808080', 0.25, true, false]);
+        assert.equal(inner.material.roughness, 0.2);
+        assert.equal(z.material, b);
+        assert.deepEqual([a.color.getHexString(), a.opacity, !!a.metalnessMap], ['808080', 1, true]);
+        assert.deepEqual([x, y, z, inner].map(o => !!o.userData.ownMaterial), [true, true, false, true]);
+    });
+
+    it('of every kind a file may have, and metal at Low as the rest of its metal', () => {
+        const all = { colour: '#00ff00', how: 'paint', metal: 1, rough: 0, clear: 0.5, glow: '#0000ff', bright: 2 };
+        const basic = changedMaterial(new MeshBasicMaterial(), { ...all, how: 'plain' });
+        assert.deepEqual([basic.color.getHexString(), basic.opacity], ['00ff00', 0.5]);
+        const glass = changedMaterial(new MeshPhysicalMaterial({ transmission: 1 }), all);
+        assert.deepEqual([glass.transmission, glass.emissive.getHexString(), glass.emissiveIntensity], [0, '0000ff', 2]);
+        const plain = changedMaterial(standard(0, { vertexColors: true }), { how: 'plain' });
+        assert.deepEqual([plain.map, plain.vertexColors], [null, false]);
+        //  one the view had already drawn as paint is metal again, then painted
+        const model = new Group();
+        const mesh = new Mesh(new BufferGeometry(), standard(0, { metalness: 0.5 }));
+        model.add(mesh);
+        plainMetal(model, true);
+        applyMaterials(model, { 0: { rough: 0.1 } }, null);
+        assert.equal(mesh.material.metalness, 0.5);
+        plainMetal(model, true);
+        assert.deepEqual([mesh.material.metalness, mesh.material.userData.metal], [0, 0.5]);
+    });
+});

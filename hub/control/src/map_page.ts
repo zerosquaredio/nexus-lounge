@@ -321,6 +321,12 @@ ${WorldCss}
 .build-panel .part-one { border-left: 3px solid var(--accent); padding-left: var(--s2); margin: var(--s2) 0; }
 .build-panel .part-one .trio { gap: .3rem .45rem; }
 .build-panel .part-one .trio input { width: 5em; }
+.build-panel .material { border-top: 1px solid var(--line); margin-top: var(--s2); padding-top: var(--s1); }
+.build-panel .material > label { display: flex; align-items: center; gap: var(--s2); }
+.build-panel .material > label > select, .build-panel .material > label > input { width: 11rem; max-width: 60%; margin-left: auto; }
+.build-panel .material input[type=color] { width: 2.8rem; height: 1.8rem; padding: 2px; }
+.build-panel .material input.unset { opacity: 0.35; }
+.build-panel .material output { width: 2.4rem; text-align: right; }
 .build-panel .foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) calc(-1 * var(--s3)) 0; padding: var(--s2) var(--s3); background: var(--surface); border-top: 1px solid var(--line); }
 .build-panel .foot .danger { margin-left: auto; }
 .build-panel label { display: block; margin: .2rem 0; }

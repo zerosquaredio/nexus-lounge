@@ -737,6 +737,112 @@ function pickPart(id, nodes) {
     freshStood();
     return true;
 }
+//  |box|'s fields change the thing at once, so they're nothing typed and not
+//  saved: what's changed is shown again (map_stood.js)
+function atOnce(box) {
+    box.addEventListener('input', function (e) { e.stopPropagation(); });
+    return box;
+}
+//  What the part |p| of |t| is made of, put in |box|: changed on it alone, or
+//  everywhere the model has it. One's whole changes are sent each time, so
+//  what's seen here is what's kept
+var partScope = 'part', materialHeld = null, MaterialKeys = ['colour', 'how', 'metal', 'rough', 'clear', 'glow', 'bright'];
+function materialRows(t, has, p, box) {
+    (p.of || []).forEach(function (m) {
+        var base = has.materials.filter(function (x) { return x.m === m; })[0];
+        if (!base) { return; }
+        var users = has.parts.filter(function (x) { return x.of && x.of.indexOf(m) >= 0; }), own = ((t.parts || {})[p.n] || {}).materials || {};
+        //  (as it is when it's changed, should this be old by then)
+        var nowOf = function () { var x = state.entities.get(t.id) || t; return (((x.parts || {})[p.n] || {}).materials || {})[m] || (x.materials || {})[m] || {}; };
+        var now = nowOf(), everywhere = 'all' === partScope && users.length > 1;
+        var put = function (change) {
+            var f = { op: 'facts', thing: t.id.replace(/^built:/, '') };
+            var one = function (v) { var x = {}; x[m] = v; return x; };
+            if (everywhere) {
+                f.materials = one(change);
+                users.forEach(function (x) {
+                    if ((((t.parts || {})[x.n] || {}).materials || {})[m]) { f.parts = f.parts || {}; f.parts[x.n] = { materials: one(null) }; }
+                });
+            } else { f.parts = {}; f.parts[p.n] = { materials: one(change) }; }
+            edit(f);
+        };
+        var set = function (fields) {
+            var all = {}, any = false, now = nowOf();
+            MaterialKeys.forEach(function (k) {
+                all[k] = k in fields ? fields[k] : undefined === now[k] ? null : now[k];
+                any = any || null !== all[k];
+            });
+            put(any ? all : null);
+        };
+        var part = html('div', undefined, 'material');
+        part.setAttribute('role', 'group');
+        part.setAttribute('aria-label', 'Material: ' + base.name);
+        part.appendChild(html('strong', 'Material: ' + base.name));
+        var row = function (words, el, into) {
+            var l = html('label', words + ' ');
+            l.appendChild(el);
+            (into || part).appendChild(l);
+            return l;
+        };
+        var pick = function (words, list, value, does) {
+            var s = document.createElement('select');
+            list.forEach(function (x) { var o = html('option', x[1]); o.value = x[0]; s.appendChild(o); });
+            s.value = value;
+            s.addEventListener('change', function () { s.blur(); does(s.value); });
+            return row(words, s);
+        };
+        var press = function (words, tip, does, into) {
+            var b = html('button', words, 'small');
+            b.type = 'button';
+            b.title = tip;
+            b.addEventListener('click', does);
+            into.appendChild(b);
+        };
+        if (users.length > 1) {
+            pick('Change it on', [['part', 'this part only'], ['all', 'all ' + users.length + ' parts made of it']], partScope, function (v) { partScope = v; freshPanel(); freshStood(); });
+        }
+        pick('Put on', [['', 'a ready one…']].concat(has.ready.map(function (r) { return [r, r]; })), '', function (v) { if (v) { put({ ready: v }); } });
+        var colour = function (words, value, made, does) {
+            var i = document.createElement('input');
+            i.type = 'color';
+            i.value = value || made || '#ffffff';
+            if (!value) { i.className = 'unset'; i.title = 'As made'; }
+            i.addEventListener('change', function () { i.blur(); does(i.value); });
+            return row(words, i);
+        };
+        colour('Colour', now.colour, base.colour, function (v) { set({ colour: v }); });
+        if (base.pictured) {
+            pick('Its picture', [['tint', 'seen through the colour'], ['paint', 'only as light and dark'], ['plain', 'left off']], now.how || 'tint', function (v) { set({ how: 'tint' === v ? null : v }); });
+        }
+        var slide = function (words, k, most, made) {
+            var i = document.createElement('input'), v = undefined === now[k] ? made : now[k], says = html('output', String(v));
+            i.type = 'range';
+            i.min = '0';
+            i.max = String(most);
+            i.step = '0.05';
+            i.value = String(v);
+            i.addEventListener('input', function () { says.textContent = i.value; });
+            i.addEventListener('change', function () { var x = {}; x[k] = Number(i.value); i.blur(); set(x); });
+            row(words, i).appendChild(says);
+        };
+        slide('Metal', 'metal', 1, base.metal);
+        slide('Rough', 'rough', 1, base.rough);
+        slide('Clear', 'clear', 1, base.clear);
+        colour('Glow', now.glow, base.glow || '#000000', function (v) { set({ glow: v, bright: now.bright || base.bright || 1 }); });
+        slide('Brightness', 'bright', 5, base.glow ? Math.min(5, base.bright) : now.glow ? 1 : 0);
+        var does = html('div', undefined, 'row');
+        press('Copy material', 'Hold this material, to put on another part', function () {
+            materialHeld = { name: base.name, is: { colour: now.colour || base.colour, how: now.how || null, metal: undefined === now.metal ? base.metal : now.metal, rough: undefined === now.rough ? base.rough : now.rough, clear: undefined === now.clear ? base.clear : now.clear, glow: now.glow || base.glow || null, bright: undefined === now.bright ? (base.glow ? Math.min(5, base.bright) : now.glow ? 1 : 0) : now.bright } };
+            freshPanel();
+            freshStood();
+            setStatus('Holding the material ' + base.name + ': choose a part and press Paste.');
+        }, does);
+        if (materialHeld) { press('Paste ' + materialHeld.name, 'Put the material held on ' + (everywhere ? 'every part made of this' : p.name) + ' (its picture stays behind)', function () { put(materialHeld.is); }, does); }
+        if (own[m] || (everywhere && (t.materials || {})[m])) { press('Material as made', own[m] && !everywhere && (t.materials || {})[m] ? 'As the rest made of it' : 'As the model has it', function () { put(null); }, does); }
+        part.appendChild(does);
+        box.appendChild(part);
+    });
+}
 //  The parts of |t|, put in |box|: each shown or hidden at once, and the one
 //  chosen moved, turned and sized
 function partRows(t, box) {
@@ -775,7 +881,7 @@ function partRows(t, box) {
         var li = html('li'), c = of(p.n);
         li.style.paddingLeft = Math.min(depth[p.n], 8) * 0.9 + 'rem';
         var name = press(p.name, p.held ? p.name + ': held by its bones, so it can only be hidden or taken off' : p.name, function () { choosePart(t.id, p.n); }, li);
-        name.className = 'small part' + (c.at || c.turn || c.size ? ' changed' : '');
+        name.className = 'small part' + (c.at || c.turn || c.size || c.materials ? ' changed' : '');
         name.setAttribute('aria-pressed', String(p.n === chosen));
         var eye = press(c.hide ? 'Show' : 'Hide', (c.hide ? 'Show ' : 'Hide ') + p.name, function () { changePart(t.id, p.n, { hide: !c.hide }); }, li);
         eye.setAttribute('aria-label', eye.title);
@@ -820,6 +926,7 @@ function partRows(t, box) {
             trio('Turned, °', ['round', 'forward', 'right'], c.turn ? [c.turn[1], c.turn[0], c.turn[2]] : [0, 0, 0], 5, function (v) { changePart(t.id, chosen, { turn: none([v[1], v[0], v[2]]) }); });
             trio('Size', ['times'], [c.size || 1], 0.1, function (v) { changePart(t.id, chosen, { size: v[0] }); });
         } else { one.appendChild(html('p', 'It’s held by the model’s bones, so it can only be hidden or taken off.', 'dim')); }
+        materialRows(t, has, p, one);
         var does = html('div', undefined, 'row');
         press('Take off', 'Take ' + p.name + ' off it, with all that’s on it (it can be put back)', function () { changePart(t.id, chosen, { gone: true }); }, does);
         if (changed[chosen]) { press('As made', p.name + ' as its model has it', function () { changePart(t.id, chosen, null); }, does); }
@@ -833,9 +940,9 @@ function partRows(t, box) {
         gone.forEach(function (x) { press('Put back ' + x.name, 'Put ' + x.name + ' back on it', function () { changePart(t.id, x.n, { gone: false }); }, back); });
         box.appendChild(back);
     }
-    if (Object.keys(changed).length) {
+    if (Object.keys(changed).length || t.materials) {
         var all = html('div', undefined, 'row');
-        press('Every part as made', 'Put back all that’s changed of its parts', function () { changePart(t.id, 'all', null); }, all);
+        press('Every part as made', 'Put back all that’s changed of its parts and materials', function () { edit({ op: 'facts', thing: t.id.replace(/^built:/, ''), parts: { all: null }, materials: { all: null } }); }, all);
         box.appendChild(all);
     }
     box.appendChild(html('p', 'Changed on this one alone: its model’s file, and others made of it, stay as they are.', 'dim'));
@@ -1838,9 +1945,11 @@ function thingPanel(panel, t, opens, close) {
             var poseSel = choice('Pose', t.figure.pose, PoseList.map(function (p) { return [p[0], 'floppy' === p[0] ? 'floppy (it hangs limp)' : p[2].toLowerCase()]; }));
             var copySel = choice('Copied by', t.figure.copies || 'own', [['own', 'only you'], ['any', 'anyone who builds here']]);
             //  (at once, so it's seen as it's chosen; focus let go so the panel shows it)
+            atOnce(poseSel);
+            atOnce(copySel);
             poseSel.addEventListener('change', function () { poseSel.blur(); poseAs(t.id, poseSel.value); });
             copySel.addEventListener('change', function () { copySel.blur(); edit({ op: 'facts', thing: id, copies: copySel.value }); });
-            var fits = html('div', undefined, 'fits');
+            var fits = atOnce(html('div', undefined, 'fits'));
             fitRows(t, fits);
             var wears = html('div', undefined, 'row');
             wearItems(t).forEach(function (x) {
@@ -1859,7 +1968,7 @@ function thingPanel(panel, t, opens, close) {
     } else { section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]); }
     //  its model's parts, asked for once they're looked at
     if (!t.figure && t.model && !t.globe && 'partition' !== t.kind) {
-        var partsBox = html('div', undefined, 'partbox'), partsPart = section(PartsName, [partsBox]);
+        var partsBox = atOnce(html('div', undefined, 'partbox')), partsPart = section(PartsName, [partsBox]);
         var fillParts = function () { if (partsPart.open && !partsBox.firstChild) { partRows(t, partsBox); } };
         partsPart.addEventListener('toggle', function () {
             fillParts();

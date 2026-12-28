@@ -992,7 +992,7 @@ export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [
                     const { parts, ...rest } = b;
                     const kept = parts as PartsData | undefined;
                     if (kept && m && kept.of === m.sha256) {
-                        return { ...rest, model: s.looks!.forParts(m), parts: kept.changed };
+                        return { ...rest, model: s.looks!.forParts(m), ...(Object.keys(kept.changed).length ? { parts: kept.changed } : {}), ...(kept.materials ? { materials: kept.materials } : {}) };
                     }
                     return m ? { ...rest, model: m } : rest;
                 })

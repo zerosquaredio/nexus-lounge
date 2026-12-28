@@ -264,7 +264,7 @@ export class Builder {
         let model = null;
         group.traverse(o => {
             const look = o.userData.wornLook;
-            if (!model && look && (look.parts || o.userData.wornUrl === look.url)) {
+            if (!model && look && (look.parts || look.materials || o.userData.wornUrl === look.url)) {
                 model = o;
             }
         });

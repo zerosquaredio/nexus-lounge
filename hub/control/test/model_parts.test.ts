@@ -79,7 +79,7 @@ function made(licence?: string) {
     const world = new World(store.configFor(config));
     const rights = new BuildRights({ store, config, inAny: (p, sets) => sets.some(s => 'person' === s.kind && s.did === p.did), isAdmin: () => false });
     //  drawn as a model 2 units a side, whatever thing it is
-    const model: PartedModel = { sha256: Sha, size: { x: 2, y: 2, z: 2 }, more: 0, parts: [{ n: 3, name: 'Door Frame' }, { n: 4, name: 'handle', under: 3 }, { n: 7, name: 'cat', held: true }], ...(licence ? { licence } : {}) };
+    const model: PartedModel = { sha256: Sha, size: { x: 2, y: 2, z: 2 }, more: 0, materials: [{ m: 0, name: 'Wood', colour: '#ffffff', metal: 0, rough: 1, clear: 0 }, { m: 2, name: 'Wood Trim', colour: '#ffffff', metal: 1, rough: 1, clear: 0 }], parts: [{ n: 3, name: 'Door Frame', of: [0] }, { n: 4, name: 'handle', under: 3, of: [0, 2] }, { n: 7, name: 'cat', held: true }], ...(licence ? { licence } : {}) };
     const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), now: () => now, drafts: new Drafts(registry.db, () => now), partsOf: () => model, nameOf: () => '@ana' });
     world.enter(Ana);
     const edit = (op: Record<string, unknown>): Promise<EditReply> => building.edit(Ana, op);

@@ -5,7 +5,8 @@ holds, its dev tool and the inspector opened on any object, and avatars that are
 objects like any other: copied, left standing in the air, edited, and put on like
 a suit of clothes.
 
-Status: steps 1 to 3 are live (2026-12-28); §5's step 1 is live too (parts); the rest
+Status: steps 1 to 3 are live (2026-12-28); §5's step 1 is live too (parts), its
+step 2 (materials) built, on the test hub; the rest
 is proposed.
 
 ## 1. What Resonite does
@@ -276,3 +277,24 @@ under the pointer, and again what that's on. Typed: `/part THING PART up 0.2`.
 Later, for this step: another model's part put on (a visor, a hat); a part pulled out as a thing
 of its own; a part dragged by handles in 3D; the parts of a standing avatar; several parts at
 once; what's solid of a thing following its parts (its box stays as it was).
+
+### Step 2 as built, 2026-12-28 (space 1.60; not live yet)
+
+A part's **Material**, under Parts: its colour, metal, rough, clear, glow and brightness; for one
+with a picture, whether that's seen through the colour, kept only as light and dark, or left
+off. Ready ones to put on: chrome, gold, copper, glass, neon, matte, glossy. Changed on the
+part alone or on all made of it; copied from one part and pasted on another, on any thing.
+Typed: `/material THING MATERIAL glow teal 3`, or `/part THING PART chrome`.
+
+- **Kept** with the parts, by each material's place in the file's list. A part's own takes the
+  place of the material's everywhere; it begins as that is.
+- **Low**: the light copy made for changed parts keeps the file's materials too.
+- **Cost**: the view makes shaders for what's new. One material is a pause of about 80 ms here;
+  20 at once on the Lucky Cat, 0.2 to 0.5 s.
+- **Mended with it**: the panel wasn't shown again after a change made at once (Parts, Avatar),
+  as if something typed were waiting to be saved.
+
+Later, for this step: another picture put on, or one moved and sized; a material dropped on a part
+in 3D; glass that bends what's behind it, at High; those shaders made ready before a visitor
+sees the thing; a part whose file gives it no material; ready ones a place's builders save;
+the parts and materials of a standing avatar.

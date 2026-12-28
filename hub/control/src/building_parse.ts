@@ -223,6 +223,14 @@ export class BuildingParse {
                 const parts = this.b.parts.typed(found.thing, found.rest, t);
                 return 'said' in parts ? (parts as EditReply) : { op: 'facts', thing: found.thing.id, parts };
             }
+            case 'material': {
+                //  /material THING MATERIAL chrome|colour red|glow teal 3...:
+                //  one of its model's materials, wherever it has it
+                const whole = rest ? this.b.findThing(did, place.id, rest) : null;
+                const found = whole ? { thing: whole, rest: '' } : this.b.thingAndRest(did, place.id, rest);
+                const materials = this.b.parts.materialTyped(found?.thing ?? null, found?.rest ?? '', t);
+                return 'said' in materials ? (materials as EditReply) : { op: 'facts', thing: found!.thing.id, materials };
+            }
             case 'pose': {
                 //  /pose THING floppy|stand|sit...: a standing avatar's
                 const found = this.b.thingAndRest(did, place.id, rest);

@@ -20,9 +20,27 @@ export interface ModelPart {
     //  it, or something on it, is held by the model's bones: it may only be
     //  hidden
     held?: true;
+    //  the materials it's made of, by their places in the file's
+    of?: number[];
+}
+//  A material of its, as its file has it
+export interface ModelMaterial {
+    //  its place in the file's materials
+    m: number;
+    name: string;
+    colour: string;
+    metal: number;
+    rough: number;
+    clear: number;
+    glow?: string;
+    bright?: number;
+    //  its colour comes of a picture
+    pictured?: true;
 }
 export interface ModelParts {
     parts: ModelPart[];
+    //  those its parts are made of
+    materials: ModelMaterial[];
     //  how many more there are than are listed
     more: number;
     //  the model's own size, in its units
@@ -34,7 +52,14 @@ interface Gltf {
     scenes?: { nodes?: number[] }[];
     nodes?: { name?: unknown; mesh?: number; skin?: number; children?: number[] }[];
     meshes?: { name?: unknown; primitives?: { material?: number }[] }[];
-    materials?: { name?: unknown }[];
+    materials?: {
+        name?: unknown;
+        alphaMode?: string;
+        emissiveFactor?: number[];
+        emissiveTexture?: unknown;
+        pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: unknown; metallicFactor?: number; roughnessFactor?: number };
+        extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number } };
+    }[];
 }
 
 //  names that say nothing of what a part is, as tools give them
@@ -52,8 +77,57 @@ const nameOf = (v: unknown): string =>
               .slice(0, MaxName)
         : '';
 
+//  |c|, light as a file has it, as people write a colour
+const hexOf = (c: number[]): string =>
+    `#${[0, 1, 2]
+        .map(i => {
+            const v = Math.min(1, Math.max(0, Number(c[i]) || 0));
+            return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))
+                .toString(16)
+                .padStart(2, '0');
+        })
+        .join('')}`;
+const share = (v: unknown, none: number): number => ('number' === typeof v ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : none);
+
+//  The materials |used| of |j|'s, each by a name of its own
+function materialsOf(j: Gltf, used: Set<number>): ModelMaterial[] {
+    const out = [...used]
+        .sort((a, b) => a - b)
+        .map((m): ModelMaterial => {
+            const x = j.materials![m]!;
+            const p = x.pbrMetallicRoughness ?? {};
+            const glow = Array.isArray(x.emissiveFactor) && x.emissiveFactor.some(v => v > 0) ? x.emissiveFactor : null;
+            return {
+                m,
+                name: nameOf(x.name) || 'material',
+                colour: hexOf(Array.isArray(p.baseColorFactor) ? p.baseColorFactor : [1, 1, 1]),
+                metal: share(p.metallicFactor, 1),
+                rough: share(p.roughnessFactor, 1),
+                clear: 'BLEND' === x.alphaMode ? Math.round((1 - share(p.baseColorFactor?.[3], 1)) * 100) / 100 : 0,
+                ...(glow ? { glow: hexOf(glow), bright: Number(x.extensions?.KHR_materials_emissive_strength?.emissiveStrength) || 1 } : {}),
+                ...(p.baseColorTexture ? { pictured: true as const } : {}),
+            };
+        });
+    distinct(out);
+    return out;
+}
+
+//  Each of |list| given a name of its own
+function distinct(list: { name: string }[]): void {
+    const used = new Set<string>();
+    for (const p of list) {
+        const base = p.name || 'part';
+        let name = base;
+        for (let k = 2; used.has(name.toLowerCase()); k++) {
+            name = `${base} ${k}`;
+        }
+        used.add(name.toLowerCase());
+        p.name = name;
+    }
+}
+
 export function readParts(glb: Buffer): ModelParts {
-    const none: ModelParts = { parts: [], more: 0, size: null };
+    const none: ModelParts = { parts: [], materials: [], more: 0, size: null };
     let j: Gltf;
     try {
         j = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))) as Gltf;
@@ -96,6 +170,13 @@ export function readParts(glb: Buffer): ModelParts {
         const said = nameOf(j.materials?.[j.meshes?.[nodes[i]!.mesh ?? -1]?.primitives?.[0]?.material ?? -1]?.name);
         return Nothing.test(said) ? '' : said;
     };
+    //  those it's made of
+    const used = new Set<number>();
+    const madeOf = (i: number): number[] => {
+        const all = (j.meshes?.[nodes[i]!.mesh ?? -1]?.primitives ?? []).map(p => p?.material ?? -1).filter(m => !!j.materials?.[m]);
+        all.forEach(m => used.add(m));
+        return [...new Set(all)];
+    };
     const parts: ModelPart[] = [];
     let more = 0;
     const listed = new Set<number>();
@@ -131,22 +212,13 @@ export function readParts(glb: Buffer): ModelParts {
         if (parts.length >= MaxParts) {
             more++;
         } else {
-            parts.push({ n: i, name: name || stuff(i), ...(undefined !== under ? { under } : {}), ...(held.has(i) ? { held: true as const } : {}) });
+            const of = madeOf(i);
+            parts.push({ n: i, name: name || stuff(i), ...(undefined !== under ? { under } : {}), ...(held.has(i) ? { held: true as const } : {}), ...(of.length ? { of } : {}) });
         }
         todo.push(...on.map((c): [number, number] => [c, i]));
     }
-    //  each by a name of its own
-    const used = new Set<string>();
-    for (const p of parts) {
-        const base = p.name || 'part';
-        let name = base;
-        for (let k = 2; used.has(name.toLowerCase()); k++) {
-            name = `${base} ${k}`;
-        }
-        used.add(name.toLowerCase());
-        p.name = name;
-    }
-    return { parts, more, size: modelSize(glb) };
+    distinct(parts);
+    return { parts, materials: materialsOf(j, used), more, size: modelSize(glb) };
 }
 
 //  The parts of the model kept at |path|; null where it can't be read

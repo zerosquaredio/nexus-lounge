@@ -9,6 +9,7 @@ import { holdPose, Limp } from './figure_pose.js';
 import { colourParts } from './look_colours.js';
 import { applyOptions, readOptions } from './look_options.js';
 import { anotherOf, avatarClips, fetchGlb, fitArms, freeModel, plainGlass, plainMetal, restingPose, sharedArmFit } from './model_load.js';
+import { applyMaterials } from './model_materials.js';
 import { applyParts, markNodes } from './model_parts.js';
 import { WakeNear, Waker } from './model_wake.js';
 import { DetailNames, fit, flipFrame, isLook, LookHeights, lookUrl, triangles } from './space_common.js';
@@ -517,6 +518,10 @@ export class Wearing {
         //  the rest stays as large as it was
         if (look && look.parts) {
             applyParts(model, look.parts);
+        }
+        if (look && (look.parts || look.materials) && applyMaterials(model, look.materials, look.parts)) {
+            plainGlass(model, !this.v.draws().glass);
+            plainMetal(model, !this.v.draws().lit);
         }
         if (clickAs) {
             model.userData = { ...clickAs, shared: !vrm };

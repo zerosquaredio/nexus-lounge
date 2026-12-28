@@ -207,7 +207,8 @@ export class HubCuts {
     }
 
     private keyOf(source: string, level: CopyLevel, target: CutTarget): string {
-        return `${source}:${level}:${target.triangles}:${target.textureSide}:${target.drawCalls}`;
+        //  (those with parts: made again since their materials are kept too)
+        return `${source}:${level}:${target.triangles}:${target.textureSide}:${target.drawCalls}${target.keepParts ? ':2' : ''}`;
     }
 
     //  The hub's lighter copy of the served model |source| (whose bytes

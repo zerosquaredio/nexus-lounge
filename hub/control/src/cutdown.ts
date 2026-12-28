@@ -46,7 +46,7 @@ export interface CutTarget {
     //  go into the library, which takes no KTX2, not for the hub's own copy
     keepPictures?: boolean;
     //  its nodes left each in its place in the file, none merged, so parts of
-    //  it can still be told apart (building_parts.ts)
+    //  it can still be told apart (building_parts.ts), and its materials too
     keepParts?: boolean;
 }
 
@@ -924,7 +924,8 @@ export function glowOf(p: Pixels): [number, number, number] | null {
 }
 
 //  What nothing uses any more, let go, so it isn't written
-function prune(doc: Document): void {
+//  (|materials|: those kept, so each stays in its place)
+function prune(doc: Document, materials = false): void {
     const root = doc.getRoot();
     const unused = (p: { listParents(): { propertyType: string }[] }) => p.listParents().every(q => 'Root' === q.propertyType);
     for (const m of root.listMeshes()) {
@@ -936,7 +937,7 @@ function prune(doc: Document): void {
         }
     }
     for (const m of root.listMaterials()) {
-        if (unused(m)) {
+        if (!materials && unused(m)) {
             m.dispose();
         }
     }
@@ -983,7 +984,9 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         skinRiders(doc, bones);
     }
     //  plain colours onto the vertices first, so the simplifier weighs them
-    foldColours(doc);
+    if (!target.keepParts) {
+        foldColours(doc);
+    }
     if (target.place && trianglesBefore > target.triangles) {
         await thinPlace(doc, target.triangles);
     } else if (trianglesBefore > target.triangles) {
@@ -1026,7 +1029,7 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     if (!target.keepParts) {
         mergeParts(doc);
     }
-    prune(doc);
+    prune(doc, target.keepParts);
     packVertices(doc);
 
     let textures = 0;

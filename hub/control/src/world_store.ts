@@ -80,7 +80,7 @@ export interface KitData {
     openings?: { at: number; width: number; height: number; sill?: number }[];
     //  what of it stops walking: its whole size box, or parts of it
     //  its model's parts changed (building_parts.ts)
-    parts?: { of: string; changed: Record<string, unknown> };
+    parts?: { of: string; changed: Record<string, unknown>; materials?: Record<string, unknown> };
     solid?: true | { at: { x: number; z: number }; size: { x: number; z: number } }[];
     //  who may carry it and where it may go (build_building.md §10)
     carry?: { by: string; leaves: string | string[] };

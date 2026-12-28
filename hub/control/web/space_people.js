@@ -292,7 +292,7 @@ export class People {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.v.build.on), t.size, t.front, t.tilt, t.openings, this.v.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.v.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.figure ? [t.figure.pose, t.model && t.model.heightCm, t.model && t.model.options, t.figure.colours] : 0, t.parts || 0, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.v.detail || 'debug' === this.v.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.v.build.on), t.size, t.front, t.tilt, t.openings, this.v.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.v.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.figure ? [t.figure.pose, t.model && t.model.heightCm, t.model && t.model.options, t.figure.colours] : 0, t.parts || 0, t.materials || 0, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.v.detail || 'debug' === this.v.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -420,7 +420,7 @@ export class People {
                         //  drawn as its pieces, not worn
                         parts.forEach(p => (p.userData = { kind: 'built', id: t.id }));
                     } else {
-                        this.v.wearing.wear(worn, t.figure && t.model ? { ...t.model, pose: t.figure.pose, colours: t.figure.colours } : t.parts && t.model ? { ...t.model, parts: t.parts } : t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
+                        this.v.wearing.wear(worn, t.figure && t.model ? { ...t.model, pose: t.figure.pose, colours: t.figure.colours } : (t.parts || t.materials) && t.model ? { ...t.model, parts: t.parts, materials: t.materials } : t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
                     }
                     //  a game it holds (H49): the set on its top
                     if (t.game) {

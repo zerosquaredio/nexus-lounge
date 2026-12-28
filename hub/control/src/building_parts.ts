@@ -1,4 +1,5 @@
-//  A thing's model changed part by part where it stands (build_inspect.md §5):
+//  A thing's model changed where it stands (build_inspect.md §5), its
+//  materials (building_materials.ts) and part by part:
 //  each hidden, taken off, moved, turned or sized. The model's file isn't
 //  touched: the thing keeps a list of what's changed, so it can all be put
 //  back as made, and nothing new is stored. The views draw it
@@ -7,7 +8,8 @@
 import type { Building } from './building.ts';
 import { type EditOp, type EditReply, KindSizes } from './building_ops.ts';
 import { cap, norm, replier, type T, title, unquote } from './building_text.ts';
-import type { ModelPart, ModelParts } from './model_parts.ts';
+import { type MaterialAsk, type MaterialChanges, materialsAsked, materialTyped, materialWith, materialWords, Ready } from './building_materials.ts';
+import type { ModelMaterial, ModelPart, ModelParts } from './model_parts.ts';
 import { withArticle } from './placement.ts';
 import type { Instance } from './world_store.ts';
 
@@ -30,17 +32,21 @@ export interface PartChange {
     at?: Three;
     turn?: Three;
     size?: number;
+    //  the materials it's made of, on it alone, by their places in the file's
+    materials?: MaterialChanges;
 }
 //  As a thing keeps it: the model it's of (by hash: another model's parts are
 //  others), and each part's changes by its place in the file's nodes
 export interface PartsData {
     of: string;
     changed: Record<string, PartChange>;
+    //  its materials, wherever it has them
+    materials?: MaterialChanges;
 }
 
 //  As asked for: each field put in place of what it was, null taking it away
 //  (|at| in metres as the thing is drawn); null in place of all of them
-export type PartAsk = { hide?: boolean; gone?: boolean; at?: Three | null; turn?: Three | null; size?: number | null } | null;
+export type PartAsk = { hide?: boolean; gone?: boolean; at?: Three | null; turn?: Three | null; size?: number | null; materials?: Record<string, MaterialAsk> | null } | null;
 
 //  The model a thing is drawn as, for its parts
 export interface PartedModel extends ModelParts {
@@ -54,11 +60,17 @@ export interface Parting {
     thing: string;
     parts: ModelPart[];
     more: number;
+    //  the materials they're made of, and the ready ones there are
+    materials: ModelMaterial[];
+    ready: string[];
     //  metres one of the file's units is drawn as
     per: number;
 }
 
-export const partsOf = (data: Record<string, unknown>): PartsData | null => (data.parts && Object.keys((data.parts as PartsData).changed ?? {}).length ? (data.parts as PartsData) : null);
+export const partsOf = (data: Record<string, unknown>): PartsData | null => {
+    const kept = data.parts as PartsData | undefined;
+    return kept && (Object.keys(kept.changed ?? {}).length || Object.keys(kept.materials ?? {}).length) ? kept : null;
+};
 
 const three = (v: unknown, most: number): v is Three => Array.isArray(v) && 3 === v.length && v.every(n => 'number' === typeof n && Number.isFinite(n) && Math.abs(n) <= most);
 
@@ -82,10 +94,11 @@ export function partsAsked(given: unknown): Record<string, PartAsk> | null {
             'object' !== typeof a ||
             Array.isArray(a) ||
             !Object.keys(a).length ||
-            !Object.keys(a).every(k => ['hide', 'gone', 'at', 'turn', 'size'].includes(k)) ||
+            !Object.keys(a).every(k => ['hide', 'gone', 'at', 'turn', 'size', 'materials'].includes(k)) ||
             ['hide', 'gone'].some(k => k in a && 'boolean' !== typeof a[k]) ||
             ('at' in a && null !== a.at && !three(a.at, 1000)) ||
             ('turn' in a && null !== a.turn && !three(a.turn, 3600)) ||
+            ('materials' in a && null !== a.materials && !materialsAsked(a.materials, false)) ||
             ('size' in a && null !== a.size && !('number' === typeof a.size && Number.isFinite(a.size) && a.size > 0))
         ) {
             return null;
@@ -115,8 +128,30 @@ export class BuildingParts {
         return (m && Math.min(box.x / (m.x || 1), box.y / (m.y || 1), box.z / (m.z || 1))) || 1;
     }
 
-    //  |asked| put into |data|; why not, if it can't be
-    change(thing: Instance, asked: Record<string, PartAsk>, data: Record<string, unknown>, t: T): EditReply | null {
+    //  |asks| done to |was|, each of a material there is (|has|), one new to it
+    //  begun as it is |over| all; or why not
+    private dressed(was: MaterialChanges | undefined, asks: Record<string, MaterialAsk>, has: number[], t: T, over?: MaterialChanges): MaterialChanges | EditReply {
+        const r = replier(t);
+        const out: MaterialChanges = 'all' in asks ? {} : { ...was };
+        for (const [m, ask] of Object.entries(asks)) {
+            if ('all' === m) {
+                continue;
+            }
+            if (!has.includes(Number(m))) {
+                return r('build.material.unknown', { material: m });
+            }
+            const c = materialWith(out[m] ?? over?.[m], ask);
+            if (c && 'unknown' in c) {
+                return r('build.material.word', { word: c.unknown, ready: Object.keys(Ready).join(', ') });
+            }
+            c ? (out[m] = c) : delete out[m];
+        }
+        return out;
+    }
+
+    //  |asked| of its parts, and |stuff| of its materials, put into |data|;
+    //  why not, if it can't be
+    change(thing: Instance, asked: Record<string, PartAsk>, stuff: Record<string, MaterialAsk>, data: Record<string, unknown>, t: T): EditReply | null {
         const r = replier(t);
         const the = cap(withArticle(title(thing), 'the'));
         const model = this.modelOf(thing);
@@ -124,7 +159,7 @@ export class BuildingParts {
             return r('build.part.none', { thing: the });
         }
         //  a licence with no derivatives lets nothing of it be changed
-        if (/\bND\b|no[ -]?deriv/i.test(model.licence ?? '') && !Object.values(asked).every(a => null === a)) {
+        if (/\bND\b|no[ -]?deriv/i.test(model.licence ?? '') && ![...Object.values(asked), ...Object.values(stuff)].every(a => null === a)) {
             return r('build.part.licence', { thing: the, licence: model.licence! });
         }
         const was = partsOf(data);
@@ -169,6 +204,13 @@ export class BuildingParts {
                 }
                 null !== a.size && 1 !== a.size ? (c.size = fine(a.size)) : delete c.size;
             }
+            if (undefined !== a.materials) {
+                const worn = a.materials ? this.dressed(c.materials, a.materials, part.of ?? [], t, was?.of === model.sha256 ? was.materials : undefined) : {};
+                if ('said' in worn) {
+                    return worn as EditReply;
+                }
+                Object.keys(worn).length ? (c.materials = worn as MaterialChanges) : delete c.materials;
+            }
             if (Object.keys(c).length) {
                 changed[n] = c;
             } else {
@@ -178,8 +220,13 @@ export class BuildingParts {
         if (Object.keys(changed).length > MaxChanged) {
             return r('build.part.many', { most: MaxChanged });
         }
-        if (Object.keys(changed).length) {
-            data.parts = { of: model.sha256, changed } satisfies PartsData;
+        const materials = this.dressed(was?.of === model.sha256 ? was.materials : undefined, stuff, model.materials.map(m => m.m), t);
+        if ('said' in materials) {
+            return materials as EditReply;
+        }
+        const dressed = Object.keys(materials).length ? { materials: materials as MaterialChanges } : {};
+        if (Object.keys(changed).length || dressed.materials) {
+            data.parts = { of: model.sha256, changed, ...dressed } satisfies PartsData;
         } else {
             delete data.parts;
         }
@@ -187,11 +234,15 @@ export class BuildingParts {
     }
 
     //  What was |asked| of |after|, in words
-    changed(asked: Record<string, PartAsk>, after: Instance, t: T): string {
-        if ('all' in asked) {
-            return t('build.part.all');
-        }
+    changed(asked: Record<string, PartAsk>, stuff: Record<string, MaterialAsk>, after: Instance, t: T): string {
         const model = this.modelOf(after);
+        const named = (m: string): string => model?.materials.find(x => String(x.m) === m)?.name ?? m;
+        const parts = 'all' in asked ? t('build.part.all') : this.partWords(asked, model, named, t);
+        const materials = 'all' in stuff ? t('build.material.all') : Object.entries(stuff).map(([m, a]) => `${named(m)}: ${materialWords(a, t)}`).join('; ');
+        return [parts, materials].filter(Boolean).join('; ');
+    }
+
+    private partWords(asked: Record<string, PartAsk>, model: PartedModel | null, named: (m: string) => string, t: T): string {
         return Object.entries(asked)
             .map(([n, a]) => {
                 const what = !a
@@ -202,6 +253,8 @@ export class BuildingParts {
                           undefined !== a.at && t('build.part.moved'),
                           undefined !== a.turn && t('build.part.turned'),
                           undefined !== a.size && t('build.part.sized', { times: a.size ?? 1 }),
+                          null === a.materials && t('build.material.all'),
+                          ...Object.entries(a.materials ?? {}).map(([m, ask]) => `${named(m)} ${materialWords(ask, t)}`),
                       ].filter(Boolean);
                 return `${model?.parts.find(p => String(p.n) === n)?.name ?? n}: ${what.join(', ')}`;
             })
@@ -222,8 +275,39 @@ export class BuildingParts {
         const gone = partsOf(thing.data)?.changed ?? {};
         const names = model.parts.filter(p => !gone[p.n]?.gone).map(p => p.name);
         const more = model.more + Math.max(0, names.length - 40);
-        const parting: Parting = { thing: thing.id, parts: model.parts, more: model.more, per: this.per(thing, model) };
+        const parting: Parting = { thing: thing.id, parts: model.parts, more: model.more, materials: model.materials, ready: Object.keys(Ready), per: this.per(thing, model) };
         return { ...r('build.part.parting', { thing: the, parts: `${names.slice(0, 40).join(', ')}${more ? ` ${t('build.part.more', { count: more })}` : ''}` }), parting };
+    }
+
+    //  The one of |list| that |words| begin with by name ("in quotes" where it
+    //  needs them), and what's after it
+    private named<P extends { name: string }>(list: P[], words: string): [P, string] | null {
+        const quoted = /^"([^"]+)"\s*([\s\S]*)$/.exec(words.trim());
+        const text = (quoted ? quoted[1]! : words).trim().toLowerCase();
+        const one = list.filter(p => (quoted ? text === p.name.toLowerCase() : text.startsWith(`${p.name.toLowerCase()} `))).sort((a, b) => b.name.length - a.name.length)[0];
+        return one ? [one, (quoted ? quoted[2]! : words.trim().slice(one.name.length)).trim().toLowerCase()] : null;
+    }
+
+    //  "/material THING MATERIAL WORDS" as typed; alone, what it has
+    materialTyped(thing: Instance | null, words: string, t: T): Record<string, MaterialAsk> | EditReply {
+        const r = replier(t);
+        if (!thing) {
+            return r('build.usage.material', { ready: Object.keys(Ready).join(', ') });
+        }
+        const model = this.modelOf(thing);
+        const the = cap(withArticle(title(thing), 'the'));
+        if (!model?.materials.length) {
+            return r('build.part.none', { thing: the });
+        }
+        if (!words.trim()) {
+            return r('build.material.list', { thing: the, materials: model.materials.map(m => m.name).join(', '), ready: Object.keys(Ready).join(', ') });
+        }
+        if (/^(as made|own)$/i.test(words.trim())) {
+            return { all: null };
+        }
+        const at = this.named(model.materials, words);
+        const ask = at && materialTyped(at[1]);
+        return !at ? r('build.material.unknown', { material: unquote(words.trim()) }) : undefined === ask ? r('build.usage.material', { ready: Object.keys(Ready).join(', ') }) : { [at[0].m]: ask };
     }
 
     //  "/part THING PART WORDS" as typed: |words|, the part and what to do
@@ -237,15 +321,11 @@ export class BuildingParts {
         if (!model?.parts.length) {
             return replier(t)('build.part.none', { thing: cap(withArticle(title(thing), 'the')) });
         }
-        const quoted = /^"([^"]+)"\s*([\s\S]*)$/.exec(words.trim());
-        const text = (quoted ? quoted[1]! : words).trim().toLowerCase();
-        const part = model.parts
-            .filter(p => (quoted ? text === p.name.toLowerCase() : text.startsWith(`${p.name.toLowerCase()} `)))
-            .sort((a, b) => b.name.length - a.name.length)[0];
-        if (!part) {
+        const at0 = this.named(model.parts, words);
+        if (!at0) {
             return replier(t)('build.part.unknown', { thing: cap(withArticle(title(thing), 'the')), part: unquote(words.trim()) });
         }
-        const what = (quoted ? quoted[2]! : words.trim().slice(part.name.length)).trim().toLowerCase();
+        const [part, what] = at0;
         const n = String(part.n);
         if (made.test(what)) {
             return { [n]: null };
@@ -256,7 +336,9 @@ export class BuildingParts {
         }
         const m = /^(up|down|left|right|forward|back|turn|size)\s+(-?\d*\.?\d+)\s*(m|metres|°|degrees|times)?$/.exec(what);
         if (!m) {
-            return usage;
+            //  what it's made of, on it alone
+            const ask = part.of && materialTyped(what);
+            return ask ? { [n]: { materials: Object.fromEntries(part.of!.map(k => [k, ask])) } } : usage;
         }
         const by = Number(m[2]);
         const kept = partsOf(thing.data);

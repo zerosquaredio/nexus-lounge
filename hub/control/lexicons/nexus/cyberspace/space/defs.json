@@ -1301,7 +1301,11 @@
         },
         "parts": {
           "type": "unknown",
-          "description": "The parts of its model changed (1.59): {part: change}, each part by its place in the file's list of nodes, and what's changed of it: hide or gone, true, not drawn, nor what's on it; at, [right, up, forward], moved so far in the file's own units, right being the model's own (-x: a model faces +z); turn, [leaning forward, turning right, leaning right], in degrees, turning first; size, times as large; turned and sized about the middle of what it fills as made. The rest of it is drawn as large as if nothing were changed. The lighter model it comes with, if any, has the same nodes."
+          "description": "The parts of its model changed (1.59): {part: change}, each part by its place in the file's list of nodes, and what's changed of it: hide or gone, true, not drawn, nor what's on it; at, [right, up, forward], moved so far in the file's own units, right being the model's own (-x: a model faces +z); turn, [leaning forward, turning right, leaning right], in degrees, turning first; size, times as large; turned and sized about the middle of what it fills as made. The rest of it is drawn as large as if nothing were changed. The lighter model it comes with, if any, has the same nodes. materials, those of the part alone, as the thing's materials, in place of them (1.60)."
+        },
+        "materials": {
+          "type": "unknown",
+          "description": "The materials of its model changed (1.60): {material: change}, each by its place in the file's list of materials, everywhere the model has it, and any of colour, #rrggbb, put on as how says: tint, or left out, in place of the file's own colour, its picture times it; paint, times how light its picture is there; plain, its picture left off; metal and rough, 0 to 1, in place of the file's and of its picture for them; clear, 0 solid to 1 not seen; glow, #rrggbb, where it glows, or all of it if the file doesn't say; bright, 0 not at all to 5. What's left out is as made. The lighter model it comes with, if any, has the same materials."
         },
         "figure": {
           "type": "unknown",

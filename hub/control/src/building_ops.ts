@@ -5,6 +5,7 @@
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
 import type { FigureInfo, Fitting } from './building_figures.ts';
+import { type MaterialAsk, type MaterialChanges, materialsAsked } from './building_materials.ts';
 import { type PartAsk, type PartChange, type Parting, partsAsked, type PartsData } from './building_parts.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
@@ -49,6 +50,7 @@ export const Commands = [
     'shape',
     'solid',
     'part',
+    'material',
     'pose',
     'copies',
     'fit',
@@ -286,6 +288,8 @@ export interface EditOp {
     fit?: Fit;
     //  its model's parts changed (building_parts.ts), by their places in it
     parts?: Record<string, PartAsk>;
+    //  and its materials, by theirs, wherever it has them (building_materials.ts)
+    materials?: Record<string, MaterialAsk>;
     //  for wear: what one wore left in its place
     swap?: boolean;
     //  step 10a: for facts, who may carry it and where it may go; for
@@ -649,7 +653,7 @@ export const MaxKits = 500;
 export const MaxKitSizes = 8;
 export const SizeNameRe = /^[a-z][a-z0-9-]{0,23}$/;
 //  what an instance of a kit says to have none of what its kit has
-export const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], openings: [], carry: { by: 'none', leaves: 'home' }, changes: {}, reacts: [], parts: { of: '', changed: {} } };
+export const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], openings: [], carry: { by: 'none', leaves: 'home' }, changes: {}, reacts: [], parts: { of: '', changed: {} }, materials: {} };
 export const isBuilt = (i: Instance) => i.type.startsWith('kind:') || i.type.startsWith('kit:');
 
 //  A kit as views are told of it (space.building's kits)
@@ -863,6 +867,13 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op.parts = parts;
     }
+    if (undefined !== m.materials) {
+        const materials = materialsAsked(m.materials);
+        if (!materials) {
+            return 'materials';
+        }
+        op.materials = materials;
+    }
     if (undefined !== m.size) {
         const a = m.size as Record<string, unknown> | null;
         if (!a || 'object' !== typeof a || !num(a.x, 1000) || !num(a.y, 1000) || !num(a.z, 1000) || [a.x, a.y, a.z].some(v => (v as number) <= 0)) {
@@ -1037,6 +1048,7 @@ export interface BuiltEntity {
     //  its model's parts changed (building_parts.ts): as it keeps them, till
     //  the live model knows which model it's drawn as; then those changed
     parts?: PartsData | Record<string, PartChange>;
+    materials?: MaterialChanges;
     //  the look it wears (looks' LookRef): the hub's for its kind, for now
     model?: unknown;
     //  step 10e: its reactions, and how it flies

@@ -180,7 +180,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  look's colours)
         //  1.59: a thing's model changed part by part (facts' parts, the parting
         //  edit, a thing's parts)
-        version: '1.59',
+        //  1.60: a thing's model's materials changed (facts' materials, and those
+        //  of its parts; a thing's materials; parting's materials and ready)
+        version: '1.60',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

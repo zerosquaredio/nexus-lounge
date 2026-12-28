@@ -1,0 +1,152 @@
+//  A model's materials changed where it stands (build_inspect.md §5, step 2),
+//  everywhere it has one or on a single part (building_parts.ts keeps them):
+//  its colour, how metallic, rough, clear and bright it is. The model's file
+//  isn't touched; the views draw it (web/model_materials.js).
+
+import { colourName, colourOf } from './building_ops.ts';
+import type { T } from './building_text.ts';
+
+//  How a colour is put on: tint, its picture seen through the colour; paint,
+//  only how light and dark its picture is kept; plain, its pictures left off
+export const Hows = ['tint', 'paint', 'plain'] as const;
+
+//  What's changed of one; what isn't here is as made
+export interface MaterialChange {
+    colour?: string;
+    how?: (typeof Hows)[number];
+    metal?: number;
+    rough?: number;
+    //  0, solid, to 1, not seen at all
+    clear?: number;
+    //  the colour it glows, and how brightly (0: not at all)
+    glow?: string;
+    bright?: number;
+}
+export type MaterialChanges = Record<string, MaterialChange>;
+
+//  As asked: each field in place of what it was, null as made; |ready|, one of
+//  the ready ones first, in place of all; null in place of the lot, as made
+export type MaterialAsk = { ready?: string; colour?: string | null; how?: string | null; metal?: number | null; rough?: number | null; clear?: number | null; glow?: string | null; bright?: number | null } | null;
+
+export const MaxBright = 5;
+const Most = { metal: 1, rough: 1, clear: 1, bright: MaxBright } as const;
+const Numbers = ['metal', 'rough', 'clear', 'bright'] as const;
+
+export const Ready: Record<string, MaterialChange> = {
+    chrome: { colour: '#e6e8ec', how: 'plain', metal: 1, rough: 0.06 },
+    gold: { colour: '#ffc356', how: 'plain', metal: 1, rough: 0.2 },
+    copper: { colour: '#e08a5a', how: 'plain', metal: 1, rough: 0.28 },
+    glass: { colour: '#cfe6ee', how: 'plain', metal: 0, rough: 0.05, clear: 0.75 },
+    neon: { colour: '#141018', how: 'plain', metal: 0, rough: 0.6, glow: '#ff2bd6', bright: 2 },
+    matte: { metal: 0, rough: 0.95 },
+    glossy: { metal: 0, rough: 0.12 },
+};
+
+const AskKeys = ['ready', 'colour', 'how', 'metal', 'rough', 'clear', 'glow', 'bright'];
+const MaxMaterials = 64;
+
+//  |given| as materials to change, or null: by each one's place in the file,
+//  or, where |all| may be said, all: null
+export function materialsAsked(given: unknown, all = true): Record<string, MaterialAsk> | null {
+    if (!given || 'object' !== typeof given || Array.isArray(given)) {
+        return null;
+    }
+    const entries = Object.entries(given);
+    const word = (v: unknown): boolean => 'string' === typeof v && v.length > 0 && v.length <= 40;
+    const good = ([m, c]: [string, unknown]): boolean => {
+        if (null === c) {
+            return /^\d{1,4}$/.test(m) || (all && 'all' === m);
+        }
+        const a = c as Record<string, unknown>;
+        return (
+            /^\d{1,4}$/.test(m) &&
+            'object' === typeof a &&
+            !Array.isArray(a) &&
+            Object.keys(a).length > 0 &&
+            Object.keys(a).every(k => AskKeys.includes(k)) &&
+            (!('ready' in a) || word(a.ready)) &&
+            ['colour', 'glow', 'how'].every(k => !(k in a) || null === a[k] || word(a[k])) &&
+            (null === (a.how ?? null) || (Hows as readonly unknown[]).includes(a.how)) &&
+            Numbers.every(k => !(k in a) || null === a[k] || ('number' === typeof a[k] && Number.isFinite(a[k]) && (a[k] as number) >= 0 && (a[k] as number) <= Most[k]))
+        );
+    };
+    return entries.length && entries.length <= MaxMaterials && entries.every(good) ? (Object.fromEntries(entries) as Record<string, MaterialAsk>) : null;
+}
+
+//  |was| with |ask| done to it: none where nothing's then changed; or the word
+//  that isn't a colour or a ready one
+export function materialWith(was: MaterialChange | undefined, ask: MaterialAsk): MaterialChange | { unknown: string } | null {
+    if (!ask) {
+        return null;
+    }
+    const ready = undefined === ask.ready ? null : ask.ready.toLowerCase();
+    if (null !== ready && !Object.hasOwn(Ready, ready)) {
+        return { unknown: ask.ready! };
+    }
+    const c: MaterialChange = { ...(ready ? Ready[ready] : was) };
+    for (const k of ['colour', 'glow'] as const) {
+        const said = ask[k];
+        if (null === said) {
+            delete c[k];
+        } else if (undefined !== said) {
+            const hex = colourOf(said);
+            if (!hex) {
+                return { unknown: said };
+            }
+            c[k] = hex;
+        }
+    }
+    if (undefined !== ask.how) {
+        null !== ask.how ? (c.how = ask.how as MaterialChange['how']) : delete c.how;
+    }
+    for (const k of Numbers) {
+        const v = ask[k];
+        if (undefined !== v) {
+            null !== v ? (c[k] = Math.round(v * 100) / 100) : delete c[k];
+        }
+    }
+    return Object.keys(c).length ? c : null;
+}
+
+//  What was |ask|ed of one, in words
+export function materialWords(ask: MaterialAsk, t: T): string {
+    if (!ask) {
+        return t('build.part.made');
+    }
+    const said = (k: string, v: string | number | null): string => t(`build.material.${k}`, { value: null === v ? t('build.part.made') : v });
+    return [
+        ask.ready,
+        undefined !== ask.colour && said('colour', ask.colour && colourName(colourOf(ask.colour) ?? ask.colour)),
+        undefined !== ask.how && t(`build.material.how.${ask.how ?? 'tint'}`),
+        undefined !== ask.glow && said('glow', ask.glow && colourName(colourOf(ask.glow) ?? ask.glow)),
+        ...Numbers.map(k => undefined !== ask[k] && said(k, ask[k]!)),
+    ]
+        .filter(Boolean)
+        .join(', ');
+}
+
+//  What's typed to be done to one: "chrome", "colour red", "metal 0.8", "glow
+//  teal 3", "plain", "as made"; undefined if it's none of those
+export function materialTyped(what: string): MaterialAsk | undefined {
+    const words = what.trim().toLowerCase();
+    const own = /^(as made|own|none)$/;
+    if (own.test(words)) {
+        return null;
+    }
+    if (Object.hasOwn(Ready, words)) {
+        return { ready: words };
+    }
+    if ((Hows as readonly string[]).includes(words)) {
+        return { how: words };
+    }
+    let m = /^(metal|rough|clear|bright) (\d*\.?\d+|as made)$/.exec(words);
+    if (m) {
+        return { [m[1]!]: own.test(m[2]!) ? null : Number(m[2]) };
+    }
+    m = /^glow (.+?)(?: (\d*\.?\d+))?$/.exec(words);
+    if (m) {
+        return 'off' === m[1] ? { bright: 0 } : own.test(m[1]!) ? { glow: null, bright: null } : { glow: m[1]!, ...(m[2] ? { bright: Number(m[2]) } : {}) };
+    }
+    m = /^colou?r (.+)$/.exec(words);
+    return m ? { colour: own.test(m[1]!) ? null : m[1]! } : undefined;
+}

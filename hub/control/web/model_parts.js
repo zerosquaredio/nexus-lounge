@@ -8,8 +8,8 @@ import { Box3, Euler, Group, LineBasicMaterial, LineSegments, BoxGeometry, Edges
 
 const rad = d => (d * Math.PI) / 180;
 
-//  Each node of a model just read (GLTFLoader's |gltf|) told its place in its
-//  file, which its copies keep
+//  Each node and material of a model just read (GLTFLoader's |gltf|) told its
+//  place in its file, which their copies keep
 export function markNodes(gltf) {
     const known = gltf.parser && gltf.parser.associations;
     if (!known || !gltf.scene) {
@@ -19,6 +19,12 @@ export function markNodes(gltf) {
         const at = known.get(o);
         if (at && Number.isInteger(at.nodes)) {
             o.userData.hubNode = at.nodes;
+        }
+        for (const m of o.material ? [o.material].flat() : []) {
+            const its = known.get(m);
+            if (its && Number.isInteger(its.materials)) {
+                m.userData.hubMaterial = its.materials;
+            }
         }
     });
 }

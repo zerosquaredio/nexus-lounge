@@ -84,7 +84,7 @@
         },
         "parting": {
           "type": "unknown",
-          "description": "In answer to parting (1.59): {thing, parts, more, per}: its model's parts, each {n, name, under, held}: its place in the file's list of nodes, its name, the part it's on where it's on one, and held, true where the model's bones hold it; how many more there are than are listed; and the metres one of the file's units is drawn as."
+          "description": "In answer to parting (1.59): {thing, parts, more, per}: its model's parts, each {n, name, under, held}: its place in the file's list of nodes, its name, the part it's on where it's on one, and held, true where the model's bones hold it; how many more there are than are listed; and the metres one of the file's units is drawn as. (1.60) of, on a part, the materials it's made of; materials, each {m, name, colour, metal, rough, clear, glow, bright, pictured}, its place in the file's list and how it is as made, pictured where its colour comes of a picture; ready, the names of the ready ones."
         },
         "kits": {
           "type": "array",

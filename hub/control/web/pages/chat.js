@@ -628,7 +628,7 @@
             if (thing && 'built' === thing.type) {
                 system((thing.draft ? '(draft) ' : '') + thing.said);
                 if (thing.description) { system(thing.description); }
-                modelCredit('Its model', thing.model, thing.parts ? 'some of its parts changed here' : '');
+                modelCredit('Its model', thing.model, thing.parts || thing.materials ? 'some of it changed here' : '');
                 //  a globe with satellites (H50 step 3): day and night now,
                 //  and where the space stations are, in the hub's words
                 if (thing.globe && thing.orbits) { liveSend('build', { text: '/orbits' }); }
