@@ -6,14 +6,6 @@ around them, and where the fix belongs. When one is fixed, move it to
 
 ## Open
 
-### A hub test file fails now and then with nothing said
-
-*Seen 2026-12-28, cause not known.* In two of five full runs one test file
-(`node_files`, then `admin_page`) failed as a whole after about half a second,
-with no test named and no error. Each passes on its own, and 36 runs of the two
-under load all passed. If it comes back: run the suite with
-`--test-reporter=tap`, which gives the file's exit code.
-
 ### In Chrome, typing stops working after using enig-term's "Open this link?" dialog
 
 *Found 2026-11-25 (first as "the main menu is slow", then as "no keys after
@@ -110,6 +102,9 @@ error was captured yet: the next time, run
 `npm test 2>&1 | grep -B5 -A30 "^✖ test"` to keep it.
 
 **Workaround.** Run the failed file alone, then the suite again.
+
+*Again 2026-12-28:* `node_files`, then `admin_page`, in two of five full
+runs; 36 runs of the two alone under load all passed.
 
 ### Some of the fork's prompt tests fail at random
 
