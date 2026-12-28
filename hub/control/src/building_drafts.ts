@@ -74,7 +74,7 @@ export class BuildingDrafts {
             const had = Object.keys(draft.places ?? {}).length > 0;
             drafts.remove(did, place.id);
             this.b.kits.dropKits(did, place.id);
-            this.b.undos.delete(`${did} draft`);
+            this.b.undoing.dropDraft(draft);
             if (had) {
                 this.b.reload();
             }
@@ -148,7 +148,7 @@ export class BuildingDrafts {
             }
             drafts.remove(lead, place.id);
             this.b.kits.publishKits(lead, place.id);
-            this.b.undos.delete(`${did} draft`);
+            this.b.undoing.dropDraft(draft);
             this.b.deps.changed?.();
             return r('draft.publish.same', { place: place.title });
         }
@@ -232,7 +232,7 @@ export class BuildingDrafts {
         } else {
             drafts.remove(lead, place.id);
         }
-        this.b.undos.delete(`${did} draft`);
+        this.b.undoing.dropDraft(draft);
         //  (its own places go from the drafts and come back real: anyone in
         //  one stays; only one renamed, its id taken meanwhile by an
         //  admin's import, puts them back where it was dug from)
@@ -290,6 +290,7 @@ export class BuildingDrafts {
             draft.over = [...(draft.over ?? []), ...this.othersSince(draft, did)];
         }
         draft.edits++;
+        this.b.undoing.touched(did, new DraftSpace(this.b.store, draft));
         this.b.deps.drafts!.save(lead, draft);
         this.b.deps.changed?.();
         return r(`draft.keep.${which}`, { name });

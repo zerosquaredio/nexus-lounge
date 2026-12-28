@@ -115,11 +115,23 @@
           "items": { "type": "string", "maxLength": 40 },
           "description": "The game servers a thing may be, for facts' serves (1.51)."
         },
+        "undoing": {
+          "type": "ref",
+          "ref": "#undoing",
+          "description": "What undo and redo would do here (1.54). Told again with each change's answer (space.edited), not by this message alone."
+        },
         "uploads": {
           "type": "ref",
           "ref": "#uploadRoom",
           "description": "What they may upload of their own looks, where the hub takes them (1.12): sent as POST /space/library/upload, the file as the body."
         }
+      }
+    },
+    "undoing": {
+      "type": "object",
+      "properties": {
+        "undo": { "type": "string", "maxLength": 300, "description": "The change undo would take back, in the builder's language: moving the lamp. Left out where there is none." },
+        "redo": { "type": "string", "maxLength": 300, "description": "The change redo would do again. Left out where there is none." }
       }
     },
     "uploadRoom": {

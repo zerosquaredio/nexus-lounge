@@ -131,7 +131,7 @@ export class BuildingGroup {
     }
 
     private done(did: string, place: Place, things: { before: Instance | null; id: string }[], reply: EditReply): EditReply {
-        this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, things });
+        this.b.undoing.remember(did, { place: place.id, things });
         this.b.deps.changed?.();
         return reply;
     }

@@ -4,6 +4,7 @@
 
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
+import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
 import type { Piece } from './physics.ts';
 import type { Kind } from './placement.ts';
@@ -81,6 +82,7 @@ export const Commands = [
     'houserules',
     'agree',
     'undo',
+    'redo',
     'history',
     'draft',
     'publish',
@@ -94,7 +96,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-export const Changes = new Set(['make', 'clone', 'group', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
+export const Changes = new Set(['make', 'clone', 'group', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'redo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
 //  the commands about drafts themselves
 export const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
@@ -130,6 +132,7 @@ export const EditOps = [
     'houserules',
     'agree',
     'undo',
+    'redo',
     'draft',
     'publish',
     'conflicts',
@@ -653,6 +656,8 @@ export interface EditReply {
     kits?: KitInfo[];
     //  to gates: those waiting for one's yes, or one's own
     asks?: AskInfo[];
+    //  to a change, in build mode: what may be taken back or done again now
+    undoing?: Undoing;
 }
 
 //  An edit as sent, checked field by field: the edit, or what's wrong

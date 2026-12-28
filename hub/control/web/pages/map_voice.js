@@ -235,47 +235,99 @@ function expressed(m) {
     }
     if (!threeD && state) { draw(); }
 }
-//  The wheel: |name| in its middle and rings of choices round it, each ring
-//  {r, items}, |r| how far out in hundredths of its width; a choice {icon,
-//  label, words (shown under its icon), kind, stays, does}, the wheel left
-//  open after one that |stays|. At |at| (a point on the screen) where given,
-//  else in the middle of the view
+//  The wheel (drawn as Resonite's is, build_inspect.md §1): wedges in a ring one
+//  sees through, |name| in the middle, or what's pointed at. Each of |rings|
+//  {from, to, items} goes from and to so far out, in ems; a choice {icon,
+//  label (said in the middle), words (outside it), state (how it stands, under
+//  its words), kind (its edge: makes, moves, danger), off (why it can't be
+//  chosen now), stays, does}, the wheel left open after one that |stays|. At
+//  |at| (a point on the screen) where given, else in the middle of the view
+var Ring = { from: 3.2, to: 6 }, wheelAt = null, wheelAgain = null;
+function wedge(from, to, a, half) {
+    //  (a gap as wide all along it: less of the turn the farther out)
+    var p = function (r, side) { var t = a + side * (half - 0.12 / r); return (r * Math.cos(t)).toFixed(3) + ' ' + (r * Math.sin(t)).toFixed(3); };
+    return 'M' + p(from, -1) + 'L' + p(to, -1) + 'A' + to + ' ' + to + ' 0 0 1 ' + p(to, 1) + 'L' + p(from, 1) + 'A' + from + ' ' + from + ' 0 0 0 ' + p(from, -1) + 'Z';
+}
+function wheelButton(ring, x, i, middle) {
+    var half = Math.PI / Math.max(ring.items.length, 3), a = i / ring.items.length * Math.PI * 2 - Math.PI / 2, r = (ring.from + ring.to) / 2;
+    var b = document.createElement('button'), cos = Math.cos(a), sin = Math.sin(a);
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.setAttribute('aria-label', x.label + (x.state ? ': ' + x.state : '') + (x.off ? '. ' + x.off : ''));
+    if (x.off) { b.setAttribute('aria-disabled', 'true'); }
+    b.className = x.kind || '';
+    b.style.left = r * cos + 'em';
+    b.style.top = r * sin + 'em';
+    //  its wedge, drawn about the wheel's middle
+    var ns = 'http://www.w3.org/2000/svg', art = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+    art.setAttribute('viewBox', '0 0 1 1');
+    art.setAttribute('aria-hidden', 'true');
+    art.style.left = 1.2 - r * cos + 'em';
+    art.style.top = 1.2 - r * sin + 'em';
+    path.setAttribute('d', wedge(ring.from, ring.to, a, half));
+    art.appendChild(path);
+    b.appendChild(art);
+    b.appendChild(html('span', x.icon, 'icon'));
+    if (x.words) {
+        //  its words outside it: from its right on the right, to its left on
+        //  the left, over or under it at the top and the bottom
+        var w = html('span', x.words, 'words'), out = ring.to + 0.35 - r, side = Math.abs(cos) < 0.2 ? -50 : cos > 0 ? 0 : -100;
+        if (x.state) { w.appendChild(html('small', x.state)); }
+        w.style.textAlign = side === -50 ? 'center' : side ? 'right' : 'left';
+        //  (its own ems are smaller)
+        w.style.left = (1.2 + out * cos) / 0.8 + 'em';
+        w.style.top = (1.2 + out * sin) / 0.8 + 'em';
+        w.style.transform = 'translate(' + side + '%, ' + (-50 + 50 * sin) + '%)';
+        b.appendChild(w);
+    }
+    //  pointed at: said in the middle, large
+    var tell = function () {
+        middle.textContent = '';
+        middle.appendChild(html('b', x.icon));
+        middle.appendChild(html('span', x.off || x.label));
+    };
+    b.addEventListener('pointerenter', tell);
+    b.addEventListener('focus', function () { if (b.matches(':focus-visible')) { tell(); } });
+    b.addEventListener('click', function () {
+        if (x.off) { return; }
+        if (!x.stays) { closeWheel(); }
+        x.does();
+    });
+    return b;
+}
 function showWheel(name, rings, from, at) {
     if (!inWorld()) { return; }
+    var wide = 2 * rings[0].from - 0.4, last = rings[rings.length - 1], worded = last.items.some(function (x) { return x.words; });
     wheel.textContent = '';
     wheel.setAttribute('aria-label', name);
-    var middle = document.createElement('span');
-    middle.className = 'hub';
-    middle.textContent = name;
+    wheelAgain = null;
+    var middle = html('span', name, 'hub'), rest = function () { middle.textContent = name; };
+    middle.style.width = middle.style.height = wide / 0.75 + 'em';
     wheel.appendChild(middle);
     rings.forEach(function (ring) {
         ring.items.forEach(function (x, i) {
-            var a = (i / ring.items.length) * Math.PI * 2 - Math.PI / 2, b = document.createElement('button');
-            b.type = 'button';
-            b.setAttribute('role', 'menuitem');
-            b.setAttribute('aria-label', x.label);
-            b.title = x.label;
-            b.style.left = (50 + ring.r * Math.cos(a)) + '%';
-            b.style.top = (50 + ring.r * Math.sin(a)) + '%';
-            b.textContent = x.icon;
-            if (x.words) {
-                b.className = 'worded' + (x.kind ? ' ' + x.kind : '');
-                b.appendChild(html('span', x.words));
-            }
-            b.addEventListener('click', function () {
-                if (!x.stays) { closeWheel(); }
-                x.does();
-            });
+            var b = wheelButton(ring, x, i, middle);
+            b.addEventListener('pointerleave', rest);
             wheel.appendChild(b);
         });
     });
     wheelFrom = from || null;
+    wheelAt = at || null;
     wheel.hidden = false;
-    var box = wheel.parentNode.getBoundingClientRect(), half = wheel.offsetWidth / 2;
-    var within = function (v, most) { return Math.max(half, Math.min(most - half, v)) + 'px'; };
-    wheel.style.left = at ? within(at.x - box.left, box.width) : '';
-    wheel.style.top = at ? within(at.y - box.top, box.height) : '';
+    //  kept whole within the view, its words too where there's room
+    var box = wheel.parentNode.getBoundingClientRect(), em = parseFloat(getComputedStyle(wheel).fontSize);
+    var within = function (v, most, reach) { return Math.max(Math.min(reach * em, most / 2), Math.min(most - Math.min(reach * em, most / 2), v)) + 'px'; };
+    wheel.style.left = at ? within(at.x - box.left, box.width, last.to + (worded ? 6 : 0.5)) : '';
+    wheel.style.top = at ? within(at.y - box.top, box.height, last.to + (worded ? 2.5 : 0.5)) : '';
     wheel.querySelector('button').focus({ preventScroll: true });
+}
+//  What it shows having changed while it's open (an Undo, say): shown again
+function refreshWheel() {
+    if (wheel.hidden || !wheelAgain) { return; }
+    var n = [].slice.call(wheel.querySelectorAll('button')).indexOf(document.activeElement), again = wheelAgain;
+    again(wheelFrom, wheelAt);
+    var b = wheel.querySelectorAll('button')[n];
+    if (b) { b.focus({ preventScroll: true }); }
 }
 wheel.addEventListener('keydown', function (e) {
     var items = [].slice.call(wheel.querySelectorAll('button')), at = items.indexOf(document.activeElement);
@@ -306,18 +358,18 @@ function ownWheel(from, at) {
     facesWheel(from, at);
 }
 //  As many choices as fit round it; the rest on another, a step on
-var WheelFits = 9;
+var WheelFits = 12;
 function showItems(name, items, from, at) {
     var more = items.length > WheelFits, now = more ? items.slice(0, WheelFits - 1) : items;
     if (more) {
         now = now.concat([{ icon: '…', label: 'More', words: 'More', stays: true, does: function () { showItems(name, items.slice(WheelFits - 1), from, at); } }]);
     }
-    showWheel(name, [{ r: 35, items: now }], from, at);
+    showWheel(name, [{ from: Ring.from, to: Ring.to, items: now }], from, at);
 }
 function facesWheel(from, at) {
     showWheel('Faces and emoji (R)', [
-        { r: 21, items: FaceList.map(function (f) { return { icon: f[1], label: f[2], does: function () { express({ face: f[0] }); } }; }) },
-        { r: 41, items: EmojiList.map(function (em) { return { icon: em, label: 'Emoji ' + em, does: function () { express({ emoji: em }); } }; }) },
+        { from: 2.4, to: 4.9, items: FaceList.map(function (f) { return { icon: f[1], label: f[2], does: function () { express({ face: f[0] }); } }; }) },
+        { from: 5.2, to: 7.8, items: EmojiList.map(function (em) { return { icon: em, label: 'Emoji ' + em, does: function () { express({ emoji: em }); } }; }) },
     ], from, at);
 }
 function wheelOn(id, from, at) {
@@ -348,11 +400,11 @@ function toolChoices(o) {
         : 'trace' === o.tool ? [aim('〰', 'Trace', 'Show what something is connected to, or hide it again', { trace: true })] : [];
 }
 function wiresItem(id) {
-    return { icon: '〰', label: 'Show what it’s connected to, or hide it again (in your view)', words: 'Wires', does: function () { useAim = { trace: true }; useOn(id); } };
+    return { icon: '〰', label: 'Show what it’s connected to, or hide it again (in your view)', words: 'Wires', state: view3d.traced().indexOf(id) >= 0 ? 'shown' : 'hidden', does: function () { useAim = { trace: true }; useOn(id); } };
 }
 function withThing(o) {
     var built = 'built' === o.type, tid = o.id.replace(/^built:/, ''), items = [], seat = mySeat();
-    var add = function (icon, words, label, does) { items.push({ icon: icon, words: words, label: label, does: does }); };
+    var add = function (icon, words, label, does, kind) { items.push({ icon: icon, words: words, label: label, does: does, kind: kind }); };
     var tell = function (op) { return function () { edit({ op: op, thing: tid }, sitSaid); }; };
     if (canAct()) { items = ownChoices(o); }
     if (built && canAct()) {
@@ -361,9 +413,9 @@ function withThing(o) {
         if (o.arcade) { add('🎮', 'Play', 'Play ' + o.arcade.title, function () { openArcade(o.id); }); }
         if (casting) { add('📺', 'Watch', 'Watch what’s on it', function () { openArcade(casting.id); }); }
         if (o.terminal) { add('🗄', 'Open', 'Open what it serves', function () { openTerminal(o.id, 'files'); }); }
-        if (o.takes) { add('🌀', 'Go in', 'To ' + o.takes.title, function () { send('go', { exit: o.id }); }); }
+        if (o.takes) { add('🌀', 'Go in', 'To ' + o.takes.title, function () { send('go', { exit: o.id }); }, 'moves'); }
         if (seat && seat.thing === tid) { add('🧍', 'Stand up', 'Stand up', standUp); }
-        else if ((o.seats || []).length && !o.heldBy) { add('🪑', 'Sit', 'Sit on it (walking over first)', function () { sitOn(o.id); }); }
+        else if ((o.seats || []).length && !o.heldBy) { add('🪑', 'Sit', 'Sit on it (walking over first)', function () { sitOn(o.id); }, 'moves'); }
         if (by) { add('✋', by.label, by.tip, tell('touch')); }
         if (o.heldBy === you) {
             add('⤓', 'Put down', 'Put it down where you stand', tell('drop'));
@@ -371,7 +423,7 @@ function withThing(o) {
         } else if (o.carry && !o.heldBy) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
     }
     add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { openObject(o.id, true); });
-    if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }); }
+    if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }, 'moves'); }
     if (threeD && view3d && view3d.trace) { items.push(wiresItem(o.id)); }
     if (built && buildAvail && 'full' !== buildAvail.mode && window.hubMap.here()) {
         add('🔧', 'Change', 'Build mode, with this selected', function () { edit({ op: 'mode', on: true }, function (r) { if (r.ok) { select(o.id); } else { setStatus(String(r.said || '')); } }); });
@@ -394,6 +446,7 @@ function closeWheel() {
     wheel.hidden = true;
     if (wheelFrom && wheelFrom.focus) { wheelFrom.focus(); }
     wheelFrom = null;
+    wheelAgain = null;
 }
 //  (a choice that opens another wheel is gone by the time its click gets here)
 document.addEventListener('click', function (e) { if (!wheel.hidden && e.target.isConnected && !wheel.contains(e.target) && e.target !== byId('face-open')) { closeWheel(); } });

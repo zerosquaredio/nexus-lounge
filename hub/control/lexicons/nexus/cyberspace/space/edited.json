@@ -55,6 +55,11 @@
           "type": "ref",
           "ref": "#build"
         },
+        "undoing": {
+          "type": "ref",
+          "ref": "nexus.cyberspace.space.building#undoing",
+          "description": "To a change, in build mode: what undo and redo would do now (1.54)."
+        },
         "asks": {
           "type": "array",
           "maxLength": 200,

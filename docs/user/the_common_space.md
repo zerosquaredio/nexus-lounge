@@ -300,7 +300,7 @@ On the hub, `/art NAME` also shares a piece of the hub's art.
 
 In the hub's own places, a place's owners, and the builders they name,
 can build, on the map or from the chat page. Each change is in the place
-for everyone at once; Undo (or `/undo`) takes your changes back, one at a
+for everyone at once; Undo (or `/undo`) takes your changes back (and Redo, or `/redo`, does them again), one at a
 time. Anyone else can build too, in a draft that only they see until a
 builder of the place publishes it. A board's own rooms are built by its
 sysop, from the board.
@@ -431,7 +431,7 @@ straight into the place, or into a draft. The bar is in groups:
   spot to rename or remove it.
 - **New exit**: click near the wall where its door goes, then name the
   way out and the new place beyond it.
-- At the end: **Undo** and **Done building** (back to walking); in a draft, **Share**, **Team**, **Publish**,
+- At the end: **Undo**, **Redo** and **Done building** (back to walking); in a draft, **Share**, **Team**, **Publish**,
   **Discard**, and **Conflicts** when there are any.
 
 Click a thing to select it, and a panel under the map sets it, in parts
@@ -452,17 +452,23 @@ on a phone.
 ### The wheel, copying and inspecting
 
 While you build, press **R** for the wheel, or right-click a thing (on a
-phone, hold your finger on it) to open it there. With a thing selected it has:
+phone, hold your finger on it) to open it there. It's a ring you can see through:
+point at a choice and the middle says what it does. A coloured edge shows its sort
+(green makes something, amber moves, red takes away), and a choice that can't be made
+just now is greyed. With a thing selected it has:
 
 - **Copy**: another like it, beside it, already selected so you can drag it
   where you want it. It keeps everything set on the first and takes the next
   number ("lamp 2"). **Ctrl+D** does the same, and so does `/clone lamp`.
-- **Turn**, either way by 15°: the wheel stays open, so press it again to turn further.
+- **Turn left** and **Turn right**, by 15°: the wheel stays open, so press it again to turn further.
 - **To floor**: stands it on the floor where it is.
 - **Inspect**: opens its panel at **Everything about it**: its id, its model and
   who made it, how many triangles it's drawn with, what it's wired to, and every
   setting the hub keeps for it. You change them in the parts above that.
-- **Undo** (also **Ctrl+Z**) and **Remove**.
+- **Add…**: something new here.
+- **Undo** (also **Ctrl+Z**) and **Redo** (**Ctrl+Shift+Z** or **Ctrl+Y**), each saying
+  what it would undo or do again: "moving lamp". Both are in the build bar too.
+- **Select more** and **Remove**.
 
 With nothing selected, the wheel has what you can add. Outside build mode, R is
 still your faces and emoji.
@@ -749,7 +755,7 @@ commands work in a board's door.
 | `/shape here octagon` | the place's shape: `rectangle` (four walls), `octagon` (its corners cut at 45°: eight walls, north, northeast, east and so on round), `round` (a circle, or an oval if the place isn't square, its wall in four arcs named as a rectangle's) `round 8` (in eight arcs, named as an octagon's), or `sphere` / `sphere 8` (a ball as wide as the place, for square places: weightless, no floor, float anywhere in it; under gravity, a glass floor across its middle). Gates and signs go on any wall. Also **Shape** in build mode's **Floor & walls** |
 | `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
 | `/builders @ana.example group:keepers` | (owners) who may build here |
-| `/undo`, `/history` | take back your last change here; this place's last changes |
+| `/undo`, `/redo`, `/history` | take back your last change here; do it again; this place's last changes |
 | `/draft` | start a draft of this place: what you build now only you see, until you `/publish` it (`/discard` throws it away) |
 | `/publish` | make your draft real for everyone, merged with what others changed meanwhile (below) |
 | `/conflicts`, `/keep mine bench`, `/keep theirs bench`, `/keep both bench` | what in your draft clashes with others' changes, and settling each |

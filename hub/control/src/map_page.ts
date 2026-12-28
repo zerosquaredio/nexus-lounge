@@ -72,16 +72,25 @@ ${RoomSoundCss}
 .world.no-text .world-main { grid-template-columns: minmax(0, 1fr); }
 .world.no-text .world-side { display: none; }
 .world-view { min-width: 0; position: relative; }
-.face-wheel { position: absolute; z-index: 40; left: 50%; top: 50%; width: 19rem; height: 19rem; margin: -9.5rem 0 0 -9.5rem; border-radius: 50%;
-  background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.build-bar button[aria-disabled=true] { opacity: .5; }
+.face-wheel { position: absolute; z-index: 40; left: 50%; top: 50%; width: 0; height: 0; font-size: 1rem; }
 .face-wheel[hidden] { display: none; }
-.face-wheel button { position: absolute; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; padding: 0; border-radius: 50%;
-  font-size: 1.5rem; line-height: 1; background: var(--bg); border: 1px solid var(--line); }
-.face-wheel button:hover, .face-wheel button:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); }
-.face-wheel button.worded { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; width: 4.4rem; height: 4.4rem; margin: -2.2rem 0 0 -2.2rem; font-size: 1.4rem; }
-.face-wheel button.worded span { font-size: .72rem; line-height: 1.05; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.face-wheel button.danger { border-color: var(--danger, #c0392b); }
-.face-wheel .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--t-xs); color: var(--dim); text-align: center; width: 6rem; pointer-events: none; }
+.face-wheel button { position: absolute; width: 2.4em; height: 2.4em; margin: -1.2em 0 0 -1.2em; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg); font-size: 1em; line-height: 1; outline: none; }
+.face-wheel button svg { position: absolute; overflow: visible; width: 1em; height: 1em; pointer-events: none; }
+.face-wheel button path { pointer-events: auto; cursor: pointer; fill: color-mix(in srgb, var(--bg) 82%, transparent); stroke: var(--edge, var(--dim)); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: transform .08s; }
+.face-wheel button:hover path, .face-wheel button:focus-visible path { fill: var(--surface); stroke-width: 3px; transform: scale(1.07); }
+.face-wheel button:focus-visible path { stroke: var(--accent); }
+.face-wheel button .icon { position: relative; font-size: 1.5em; pointer-events: none; }
+.face-wheel button .words { position: absolute; width: max-content; max-width: 7em; padding: .15em .4em; border-radius: .4em; font-size: .8em; line-height: 1.15; overflow-wrap: anywhere; background: color-mix(in srgb, var(--bg) 92%, transparent); }
+.face-wheel button .words small { display: block; font-size: .85em; color: var(--dim); }
+.face-wheel button.makes { --edge: var(--ok); }
+.face-wheel button.moves { --edge: var(--caution); }
+.face-wheel button.danger { --edge: var(--danger); }
+.face-wheel button[aria-disabled=true] .icon, .face-wheel button[aria-disabled=true] .words { opacity: .55; }
+.face-wheel button[aria-disabled=true] { --edge: var(--line); }
+.face-wheel .hub { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; padding: .5em; overflow: hidden; font-size: .75em; line-height: 1.15; text-align: center; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--line); pointer-events: none; }
+.face-wheel .hub b { font-size: 1.9em; font-weight: normal; line-height: 1.1; }
+@media (prefers-reduced-motion: reduce) { .face-wheel button path { transition: none; } }
 .world:not(.full):not(:fullscreen) .map-stage .map { max-height: 78vh; }
 /* beside the view: as tall as it, scrolling within (height 0 so it never
    sets the row's height itself) */
@@ -501,7 +510,7 @@ ${opts.menu ?? ''}</div></details>
 <span class="bgroup" role="group" aria-labelledby="bg-add"><span class="blabel" id="bg-add">Add</span><span id="build-kinds" class="tools"></span></span>
 <span class="bgroup" id="build-gear-group" role="group" aria-labelledby="bg-gear" hidden><span class="blabel" id="bg-gear">Tools</span><span id="build-gear" class="tools"></span></span>
 <span class="bgroup" role="group" aria-labelledby="bg-change"><span class="blabel" id="bg-change">Change</span><span id="build-tools" class="tools"></span></span>
-<span class="bgroup bend"><button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
+<span class="bgroup bend"><button type="button" id="build-undo">Undo</button><button type="button" id="build-redo">Redo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
 <button type="button" id="build-share" hidden>Share</button><button type="button" id="build-team" hidden>Team</button><button type="button" id="build-publish" hidden>Publish</button>
 <button type="button" id="build-discard" class="danger" hidden>Discard</button><button type="button" id="build-done" class="primary" title="Leave build mode: clicks walk again">Done building</button></span>
 </div>

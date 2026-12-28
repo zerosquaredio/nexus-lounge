@@ -146,6 +146,7 @@ const Done = new Set([
     'build.builders',
     'build.moderators',
     'build.undone',
+    'build.redone',
     'build.mode',
     'build.mode.off',
     'draft.list',

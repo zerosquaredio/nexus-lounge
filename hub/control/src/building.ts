@@ -46,6 +46,7 @@ import {
 import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
 import { BuildingGroup } from './building_group.ts';
+import { BuildingUndo, type Undoing } from './building_undo.ts';
 import { BuildingKits } from './building_kits.ts';
 import { BuildingDrafts } from './building_drafts.ts';
 import { BuildingCarry } from './building_carry.ts';
@@ -108,7 +109,6 @@ export async function applyEdits(building: Building, edits: ApplyEdit[]): Promis
 //  ---- tools and colours (step 10d, §10.9)
 
 //  edits a builder can take back, newest last
-const UndoDepth = 20;
 
 export interface BuildingDeps {
     config: HubConfig;
@@ -176,6 +176,8 @@ export interface BuildingState {
     mayPublish?: boolean;
     why?: string;
     said?: string;
+    //  what they may take back or do again here, in words
+    undoing?: Undoing;
     //  the kits they may make here (step 5c), for the palette
     kits?: KitInfo[];
     //  the library of named looks (looks step c), for the panel's Look
@@ -189,19 +191,6 @@ export interface BuildingState {
     asks?: AskInfo[];
 }
 
-interface Undo {
-    place: string;
-    //  the versions of the places it touched, just after it
-    versions: Record<string, number>;
-    //  what to put back: the hub's places as they were, or a thing; and a
-    //  kit as it was (none: one made by it, taken away)
-    places?: unknown[];
-    thing?: { before: Instance | null; id: string };
-    //  or several at once (building_group.ts)
-    things?: { before: Instance | null; id: string }[];
-    kit?: { before: Kit | null; id: string };
-}
-
 export class Building {
     //  its parts (building_*.ts), each with its own state; the rest of the hub
     //  asks Building, and what a part needs of another it asks through it
@@ -213,12 +202,12 @@ export class Building {
     readonly parsing = new BuildingParse(this);
     readonly applying = new BuildingApply(this);
     readonly grouping = new BuildingGroup(this);
+    readonly undoing = new BuildingUndo(this);
 
     deps: BuildingDeps;
     now: () => number;
     edits = new Limiter(Infinity, 60_000, () => this.now());
     last = new Map<string, string>();
-    undos = new Map<string, Undo[]>();
     //  runs of edits not yet told to the room: by builder, place and draft
     private runs = new Map<string, { count: number; gen: number }>();
     //  those in build mode, with what their views were last told
@@ -307,13 +296,13 @@ export class Building {
         const found = this.drafts.draftFor(did, root.id);
         if (found) {
             const clashes = mergeDraft(this.store, found.data).clashes.length;
-            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did) };
+            const more = { undoing: this.undoing.undoing(did, real.id, found.data, t), ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did) };
             return found.owner === did
                 ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
                 : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
-            return { on: true, mode: 'live', place, ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did), said: t('build.mode.live', { place: root.title }) };
+            return { on: true, mode: 'live', place, undoing: this.undoing.undoing(did, real.id, null, t), ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did), said: t('build.mode.live', { place: root.title }) };
         }
         if (!this.deps.drafts) {
             return none;
@@ -366,7 +355,8 @@ export class Building {
         if (undefined === last) {
             return;
         }
-        const now = JSON.stringify(this.buildingOf(did));
+        //  (each edit's answer says what may be taken back: not all this again)
+        const now = JSON.stringify({ ...this.buildingOf(did), undoing: undefined });
         if (now === last) {
             return;
         }
@@ -681,7 +671,7 @@ export class Building {
                 this.ranEdit(did, real.id, root.title, real.owner ? null : (this.drafts.draftFor(did, root.id)?.owner ?? null));
             }
         }
-        return done;
+        return done.ok && Changes.has(name) && this.modes.has(did) ? { ...done, undoing: this.buildingOf(did, lang).undoing ?? {} } : done;
     }
 
     //  One more edit in a run; the room told when none follows for a while
@@ -986,7 +976,7 @@ export class Building {
                 this.loose.set({ ...l, play: { ...l.play, attrs } });
             }
         }
-        this.remember(did, { place: placeId, versions: { [placeId]: this.sp.versionOf(placeId) }, thing: { before: raw, id: thing.id } });
+        this.undoing.remember(did, { place: placeId, things: [{ before: raw, id: thing.id }] });
         this.last.set(did, thing.id);
         this.deps.changed?.();
         return this.kits.resolve(after);
@@ -1145,21 +1135,20 @@ export class Building {
     //  the world at once
     async changePlaces(did: string, place: Place, edit: (raw: Record<string, unknown>) => Record<string, unknown>, note: string): Promise<void> {
         const raws = this.sp.rawPlaces() as Record<string, unknown>[];
-        await this.setPlaces(did, place.id, raws.map(r => (r.id === place.id ? edit(r) : r)), note, [place.id]);
+        await this.setPlaces(did, place.id, raws.map(r => (r.id === place.id ? edit(r) : r)), note);
     }
 
-    async setPlaces(did: string, placeId: string, next: unknown[], note: string, touched: string[]): Promise<void> {
-        const before = this.sp.rawPlaces();
+    async setPlaces(did: string, placeId: string, next: unknown[], note: string): Promise<void> {
+        const byId = (raws: unknown[]) => new Map((raws as Record<string, unknown>[]).map(r => [String(r.id), r]));
+        const [was, now] = [byId(this.sp.rawPlaces()), byId(next)];
         //  checked as hub.json's were: it throws saying why not
         this.sp.importPlaces(this.deps.config, next, did, note);
         if (this.sp === this.store) {
             this.reload();
         }
-        const versions: Record<string, number> = {};
-        for (const p of touched) {
-            versions[p] = this.sp.versionOf(p);
-        }
-        this.remember(did, { place: placeId, versions, places: before });
+        //  (only the places it changed are put back: others may be changed since)
+        const touched = [...new Set([...was.keys(), ...now.keys()])].filter(id => stableKey(was.get(id)) !== stableKey(now.get(id)));
+        this.undoing.remember(did, { place: placeId, places: touched.map(id => ({ id, before: was.get(id) ?? null })) });
     }
 
     //  The world made again from the store's places
@@ -1220,64 +1209,6 @@ export class Building {
     //  draft of it (or one shared with them), where their draft puts them
     ownExits(did: string, placeId: string): OwnExit[] {
         return this.drafts.ownExits(did, placeId);
-    }
-
-    //  ---- undo
-
-    //  a builder's undoing, apart for their drafts
-    private undoKey(did: string): string {
-        return this.sp === this.store ? did : `${did} draft`;
-    }
-
-    remember(did: string, u: Undo): void {
-        const key = this.undoKey(did);
-        const list = [...(this.undos.get(key) ?? []), u].slice(-UndoDepth);
-        this.undos.set(key, list);
-    }
-
-    undo(did: string, place: Place, t: T): EditReply {
-        const r = replier(t);
-        const key = this.undoKey(did);
-        const list = this.undos.get(key) ?? [];
-        const at = list.map(u => u.place).lastIndexOf(place.id);
-        if (at < 0) {
-            return r('build.undo.none');
-        }
-        const u = list[at]!;
-        for (const [p, v] of Object.entries(u.versions)) {
-            //  in the world: refused once someone else changed the place
-            //  since (one's own later edits, folded or not, are undone first);
-            //  in a draft, once anyone did, as its own versions don't say who
-            const since = this.sp === this.store ? this.store.history(p).some(x => x.version > v && x.by !== did) : this.sp.versionOf(p) !== v;
-            if (since) {
-                return r('build.undo.since', { place: place.title });
-            }
-        }
-        if (u.places) {
-            this.sp.importPlaces(this.deps.config, u.places, did, 'undone');
-            if (this.sp === this.store) {
-                this.reload();
-            }
-        } else if (u.thing || u.things) {
-            for (const was of u.things ?? [u.thing!]) {
-                if (was.before) {
-                    this.sp.restore(was.before, did, 'undone');
-                } else {
-                    this.sp.removeId(was.id, did, 'undone');
-                }
-            }
-            this.deps.changed?.();
-        }
-        if (u.kit) {
-            if (u.kit.before) {
-                this.store.restoreKit(u.kit.before);
-            } else {
-                this.store.removeKit(u.kit.id);
-            }
-            this.deps.changed?.();
-        }
-        this.undos.set(key, list.filter((_, i) => i !== at));
-        return r('build.undone', { place: place.title });
     }
 
     //  What's built in a place that stops walking (World.blocksIn): each

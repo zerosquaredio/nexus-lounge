@@ -417,6 +417,94 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(store.byId('i1'));
     });
 
+    it('does again what was taken back, one at a time, till something new is changed, and says what each would do', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'mode', on: true });
+        const go = (op: Record<string, unknown>) => building.edit(Ana, op);
+        const x = () => (store.byId('i1')?.data.at as { x: number } | undefined)?.x;
+        assert.deepEqual(building.buildingOf(Ana).undoing, {});
+        assert.deepEqual((await go({ op: 'make', kind: 'seat', title: 'stool', at: { x: 0, z: 0 } })).undoing, { undo: 'making stool' });
+        assert.deepEqual((await go({ op: 'move', thing: 'i1', at: { x: 1, z: 0 } })).undoing, { undo: 'moving stool' });
+        const back = await go({ op: 'undo' });
+        assert.deepEqual([back.said, back.undoing, x()], ['Undone: moving stool.', { undo: 'making stool', redo: 'moving stool' }, 0]);
+        assert.deepEqual((await go({ op: 'undo' })).undoing, { redo: 'making stool' });
+        assert.equal(x(), undefined);
+        assert.equal((await go({ op: 'undo' })).code, 'build.undo.none');
+        assert.deepEqual([(await go({ op: 'redo' })).code, x()], ['build.redone', 0]);
+        assert.match(await building.say(Ana, '/redo'), /Done again: moving stool/);
+        assert.equal(x(), 1);
+        assert.equal((await go({ op: 'redo' })).code, 'build.redo.none');
+        assert.deepEqual((await go({ op: 'move', thing: 'i1', facing: 90 })).undoing, { undo: 'turning stool' });
+        await go({ op: 'undo' });
+        //  something new: what was taken back can't be done again
+        await go({ op: 'undo' });
+        assert.deepEqual((await go({ op: 'set', thing: 'i1', title: 'bench' })).undoing, { undo: 'changing bench' });
+        assert.equal((await go({ op: 'redo' })).code, 'build.redo.none');
+        //  several, and removing
+        await go({ op: 'make', kind: 'seat', title: 'chair', at: { x: 2, z: 0 } });
+        assert.deepEqual((await go({ op: 'group', act: 'remove', things: ['i1', 'i2'] })).undoing, { undo: 'removing 2 things' });
+        await go({ op: 'undo' });
+        assert.equal(store.instances('garden').length, 2);
+        await go({ op: 'redo' });
+        assert.equal(store.instances('garden').length, 0);
+        await go({ op: 'undo' });
+        //  not over what someone else has changed since
+        store.update('i1', 'garden', { ...store.byId('i1')!.data, description: 'Oak.' }, Ben, 'described');
+        assert.equal((await go({ op: 'redo' })).code, 'build.redo.since');
+        assert.equal(store.byId('i1')!.data.description, 'Oak.');
+    });
+
+    it("takes back a place's own change, and does it again, leaving other places as they are now", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/size here 12 by 9', 'en-gb', 'metric');
+        const config = building.deps.config;
+        const raws = store.rawPlaces() as Record<string, unknown>[];
+        const other = raws.find(r => 'garden' !== r.id)!;
+        store.importPlaces(config, raws.map(r => (r === other ? { ...r, description: 'Changed since.' } : r)), Ben, 'described');
+        const now = () => (store.rawPlaces() as Record<string, unknown>[]).find(r => r.id === other.id)!.description;
+        assert.match(await building.say(Ana, '/undo'), /Undone: changing the place/);
+        assert.notDeepEqual(world.place('garden')!.size, { x: 12, z: 9 });
+        assert.equal(now(), 'Changed since.');
+        await building.say(Ana, '/redo');
+        assert.deepEqual(world.place('garden')!.size, { x: 12, z: 9 });
+        assert.equal(now(), 'Changed since.');
+        //  a place dug: gone, and back, with its door
+        await building.say(Ana, '/dig east "The Shed" 5 by 4');
+        await building.say(Ana, '/undo');
+        assert.ok(!world.place('shed') && !world.place('garden')!.exits.some(e => 'shed' === e.to));
+        await building.say(Ana, '/redo');
+        assert.ok(world.place('shed') && world.place('garden')!.exits.some(e => 'shed' === e.to));
+    });
+
+    it('takes back and does again several changes in a draft, but not over another builder of it', async () => {
+        const { building, world } = made();
+        for (const who of [Ana, Ben]) {
+            world.enter(who);
+            world.go(who, 'north');
+        }
+        const code = async (who: string, line: string) => (await building.edit(who, { op: line })).code;
+        const at = (who: string) => building.overlay(who, { entities: [], presence: [], groups: [], links: [] }).entities.filter(e => 'built' === e.type).map(e => (e as unknown as { at: { x: number } }).at.x);
+        await building.say(Ana, '/draft');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'stool', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'move', thing: 'd1', at: { x: 1, z: 0 } });
+        await building.edit(Ana, { op: 'move', thing: 'd1', at: { x: 2, z: 0 } });
+        assert.deepEqual([await code(Ana, 'undo'), await code(Ana, 'undo'), at(Ana)], ['build.undone', 'build.undone', [0]]);
+        assert.deepEqual([await code(Ana, 'undo'), at(Ana)], ['build.undone', []]);
+        assert.deepEqual([await code(Ana, 'redo'), await code(Ana, 'redo'), at(Ana)], ['build.redone', 'build.redone', [1]]);
+        await building.say(Ana, `/team ${Ben}`);
+        assert.equal((await building.edit(Ben, { op: 'move', thing: 'd1', at: { x: -2, z: 0 } })).ok, true);
+        assert.deepEqual([await code(Ana, 'undo'), await code(Ana, 'redo'), at(Ana)], ['build.undo.since', 'build.redo.since', [-2]]);
+        //  Ben may take back his own
+        assert.deepEqual([await code(Ben, 'undo'), at(Ana)], ['build.undone', [1]]);
+        //  the draft thrown away: nothing of it is left to take back
+        await building.say(Ana, '/discard');
+        assert.equal(await code(Ana, 'undo'), 'build.undo.none');
+    });
+
     it("tells the room one line when a run of edits ends, a draft's only to its team, and a publish at once", async () => {
         const { building, world, told, quiet } = made();
         world.enter(Ana);
@@ -1866,7 +1954,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.53', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.54', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });
@@ -1878,7 +1966,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'clone', 'group', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'clone', 'group', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'redo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light, partition or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

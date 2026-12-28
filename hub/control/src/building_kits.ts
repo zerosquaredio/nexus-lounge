@@ -224,7 +224,7 @@ export class BuildingKits {
             }
             const { sizes: _, ...rest } = kit.data;
             this.b.store.updateKit(kit.id, { data: Object.keys(sizes).length ? { ...rest, sizes } : rest });
-            this.b.remember(did, { place: place.id, versions: {}, kit: { before: kit, id: kit.id } });
+            this.b.undoing.remember(did, { place: place.id, kit: { before: kit, id: kit.id } });
             this.b.deps.changed?.();
             const s = sizes[size];
             return op.remove ? r('build.kit.unsized', { kit: name, size }) : r('build.kit.sized', { kit: name, size, x: s!.x, y: s!.y, z: s!.z });
@@ -292,7 +292,7 @@ export class BuildingKits {
             own.sized = d.sized;
         }
         this.b.sp.restore({ ...raw, type, data: own }, did, `${kit ? 'kit changed' : 'kit made'}: ${name}`);
-        this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: raw, id: raw.id }, kit: { before: kit, id: made.id } });
+        this.b.undoing.remember(did, { place: place.id, things: [{ before: raw, id: raw.id }], kit: { before: kit, id: made.id } });
         this.b.last.set(did, thing.id);
         this.b.deps.changed?.();
         if (kit) {
@@ -325,9 +325,7 @@ export class BuildingKits {
         }
         this.b.store.removeKit(kit.id);
         //  undoing an edit that made or changed it can't bring it back
-        for (const [k, list] of this.b.undos) {
-            this.b.undos.set(k, list.filter(u => u.kit?.id !== kit.id));
-        }
+        this.b.undoing.dropKit(kit.id);
         this.b.deps.changed?.();
         return replier(t)('build.kit.removed', { kit: kit.name, count: made.length });
     }

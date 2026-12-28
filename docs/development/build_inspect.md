@@ -96,8 +96,13 @@ there; the owner's screenshots show it (2026-12-27).
    screenshots; was: pinning the panel over the view).
    1. The wheel: wedges in a ring one can see through, words outside, a coloured edge by
       sort, the one pointed at shown in the middle; switches that say how they stand;
-      Undo saying what it undoes; what can't be done now greyed.
-   2. **Redo**, which we don't have (Ctrl+Shift+Z).
+      Undo saying what it undoes; what can't be done now greyed. *Built on the test hub*
+      (`wheelButton`, `showWheel` in `map_voice.js`): up to twelve on one ring. Switches
+      so far: Select more, and Wires in 3D.
+   2. **Redo** (Ctrl+Shift+Z, Ctrl+Y, `/redo`). *Built on the test hub* (space 1.54,
+      `building_undo.ts`): taking back and doing again are one step, each way. With it,
+      two faults of Undo put right: in a draft only the last change could be taken
+      back; and taking back a place's own change put every other place's back too.
    3. The panel, in 3D, standing beside its thing: the same panel, seen by oneself
       only, closed by its cross. It behaves as a thing does (the owner's, 2026-12-27):
       grabbed with the right button and carried about the room, nearer and farther with

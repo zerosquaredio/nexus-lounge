@@ -194,8 +194,7 @@ export class BuildingGates {
                     const { gates: _, ...without } = x;
                     return kept.length ? { ...x, gates: kept } : without;
                 }),
-                `gate ${gate.name} to ${gate.to.place} removed`,
-                touched
+                `gate ${gate.name} to ${gate.to.place} removed`
             );
             return r('build.gate.removed', { title: cap(withArticle(gate.title, 'the')), place: farTitle });
         }
@@ -260,8 +259,7 @@ export class BuildingGates {
                     }),
                 };
             }),
-            `gate ${gate.name} ${op.at ? 'moved' : 'changed'}`,
-            through ? touched : [place.id]
+            `gate ${gate.name} ${op.at ? 'moved' : 'changed'}`
         );
         const the = cap(withArticle(next.title, 'the'));
         return op.at ? r('build.gate.moved', { title: the, wall: next.wall }) : r('build.gate.changed', { title: the });
@@ -304,7 +302,7 @@ export class BuildingGates {
         if (!pair) {
             return r('build.gate.noRoom', { place: far.title });
         }
-        await this.b.setPlaces(did, ask ? far.id : place.id, pair.raws, `gate ${near.name} from ${place.id} to ${far.id}${ask ? `, asked by ${ask.by}` : ''}`, [...new Set([place.id, far.id])]);
+        await this.b.setPlaces(did, ask ? far.id : place.id, pair.raws, `gate ${near.name} from ${place.id} to ${far.id}${ask ? `, asked by ${ask.by}` : ''}`);
         const code = ask ? 'build.gates.accepted' : 'build.gate.made';
         return r(pair.small ? `${code}.small` : code, { from: place.title, place: far.title, name: near.name });
     }

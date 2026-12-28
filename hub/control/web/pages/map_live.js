@@ -14,6 +14,8 @@ function heard(message) {
             //  status line is off the screen): a refusal never silent
             if (building.on) { lastSaid = { text: clip(String(message.said || ''), 300), ok: !!message.ok, at: Date.now() }; showBuild(); }
         }
+        //  what may be taken back now, after a change
+        if (message.undoing) { building.undoing = message.undoing; showUndoing(); }
         if (then) { then(message); }
         if (!message.ok && state) { draw(); }
         return true;
@@ -26,6 +28,7 @@ function heard(message) {
         if (was !== !!building.on) { setStatus(building.on ? 'Building' : 'Live'); }
         if (!building.on) { statusZone = null; }
         showBuild();
+        showUndoing();
         if (selected || !building.on) { fillPanel(); }
         if (state) { draw(); }
         return true;

@@ -181,7 +181,10 @@ export class BuildingApply {
             return r('build.mayNot', { place: placeName });
         }
         if ('undo' === name) {
-            return this.b.undo(did, place, t);
+            return this.b.undoing.step('back', did, place, t);
+        }
+        if ('redo' === name) {
+            return this.b.undoing.step('again', did, place, t);
         }
         //  every edit counts against the minute's limit
         if (HubActor !== did && this.b.edits.full(did, limits.editsPerMinute)) {
@@ -290,7 +293,7 @@ export class BuildingApply {
                           did,
                           `made ${name} (${kind})`
                       );
-                this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }] });
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
                 return r('build.made', { thing: cap(withArticle(name, 'a')), id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
@@ -332,7 +335,7 @@ export class BuildingApply {
                 }
                 const name = nextTitle(title(thing), this.b.thingsIn(place.id).map(title));
                 const made = this.b.kits.resolve(this.b.sp.add(type, place.id, { ...own, title: name, at, facing, by: did }, did, `made ${name} (a copy of ${title(thing)})`));
-                this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }] });
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
                 return r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
@@ -955,7 +958,7 @@ export class BuildingApply {
                 if (this.b.sp === this.b.store) {
                     this.b.loose.forget(thing.id);
                 }
-                this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: raw, id: thing.id } });
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: raw, id: thing.id }] });
                 this.b.deps.changed?.();
                 return r('build.removed', { thing: the(thing) });
             }
@@ -1048,8 +1051,7 @@ export class BuildingApply {
                         const spots = !op.remove && p.id === place.id ? { ...others, [key]: [round(at.x), round(at.z)] } : others;
                         return Object.keys(spots).length ? { ...without, spots } : without;
                     }),
-                    op.remove ? `board ${name} let go` : `board ${name} fixed`,
-                    [...new Set([place.id, ...had])]
+                    op.remove ? `board ${name} let go` : `board ${name} fixed`
                 );
                 return op.remove ? r('build.board.loose', { name }) : r('build.board.fixed', { name, place: placeName });
             }
@@ -1213,8 +1215,7 @@ export class BuildingApply {
                         ),
                         dug,
                     ],
-                    `dug ${way} to ${id}`,
-                    [place.id, id]
+                    `dug ${way} to ${id}`
                 );
                 return r('build.dug', { way, title: titleText, x: sx, z: sz }, [id]);
             }
@@ -1272,8 +1273,7 @@ export class BuildingApply {
                                 ...(Object.keys(spots).length ? { spots } : {}),
                             };
                         }),
-                    `undug ${way}: ${there.id}`,
-                    [place.id]
+                    `undug ${way}: ${there.id}`
                 );
                 return r('build.undug', { way, place: title });
             }
@@ -1320,8 +1320,7 @@ export class BuildingApply {
                             }
                             return x;
                         }),
-                        `exit ${exitName} renamed ${to}`,
-                        [place.id, ...(fromBack && !own ? [String(fromBack.id)] : [])]
+                        `exit ${exitName} renamed ${to}`
                     );
                     return r('build.exit.renamed', { name: exitName, to });
                 }
@@ -1338,8 +1337,7 @@ export class BuildingApply {
                         did,
                         place.id,
                         raws.map(r => (r.id === place.id ? { ...r, exits: [...((r.exits ?? []) as unknown[]), { name: exitName, to: to.id, ...(back ? { back } : {}) }] } : r)),
-                        `exit ${exitName} to ${to.id}`,
-                        [place.id, to.id]
+                        `exit ${exitName} to ${to.id}`
                     );
                     return r('build.exit.added', { name: exitName, to: to.title });
                 }
@@ -1371,8 +1369,7 @@ export class BuildingApply {
                         }
                         return r;
                     }),
-                    `exit ${exitName} removed`,
-                    [place.id]
+                    `exit ${exitName} removed`
                 );
                 return r('build.exit.removed', { name: exitName });
             }

@@ -619,7 +619,8 @@ function armedName() {
 }
 buildBtn.addEventListener('click', function () { edit({ op: 'mode', on: true }); });
 byId('build-done').addEventListener('click', function () { edit({ op: 'mode', on: false }); });
-byId('build-undo').addEventListener('click', function () { edit({ op: 'undo' }); });
+byId('build-undo').addEventListener('click', undoLast);
+byId('build-redo').addEventListener('click', redoLast);
 byId('build-publish').addEventListener('click', function () { edit({ op: 'publish' }); });
 //  A question in the bar: the names asked for, in fields a phone's
 //  keyboard doesn't correct (a pop-up's would), inside the map's frame
@@ -784,6 +785,26 @@ function turnThing(id, by) {
     if (t) { edit({ op: 'move', thing: id.replace(/^built:/, ''), facing: ((t.facing || 0) + by + 360) % 360 }); }
 }
 function undoLast() { edit({ op: 'undo' }); }
+function redoLast() { edit({ op: 'redo' }); }
+//  What Undo and Redo would do now, as the hub says: on their buttons, and on
+//  the wheel, greyed where there's nothing
+function undoItems() {
+    var u = building.undoing || {};
+    return [
+        { icon: '↶', label: 'Take back your last change', words: 'Undo', state: u.undo, off: u.undo ? '' : 'Nothing to undo', stays: true, does: undoLast },
+        { icon: '↷', label: 'Do again what you took back', words: 'Redo', state: u.redo, off: u.redo ? '' : 'Nothing to redo', stays: true, does: redoLast },
+    ];
+}
+function showUndoing() {
+    var u = building.undoing || {};
+    [['build-undo', u.undo, 'Undo'], ['build-redo', u.redo, 'Redo']].forEach(function (x) {
+        var b = byId(x[0]);
+        //  (still pressed to: the hub says there's nothing, and keeps the focus)
+        b.setAttribute('aria-disabled', x[1] ? 'false' : 'true');
+        b.title = x[1] ? x[2] + ' ' + x[1] : 'Nothing to ' + x[2].toLowerCase();
+    });
+    refreshWheel();
+}
 function removeThing(id) { edit({ op: 'remove', thing: id.replace(/^built:/, '') }); select(null); }
 //  its panel, open at everything there is to say of it
 function inspect(id) {
@@ -870,54 +891,56 @@ function groupPanel(ids) {
     buildPanel.appendChild(row);
 }
 function openBuildWheel(from, at) {
-    var ids = picked();
+    var ids = picked(), t = selected && state && state.entities.get(selected);
+    var more = { icon: '⊕', label: picking ? 'Stop adding things' : 'Then click each thing to add it (or Shift-click)', words: 'Select more', state: picking ? 'on' : 'off', does: function () { pickMore(!picking); } };
+    var add = { icon: '＋', label: 'Something new here', words: 'Add…', kind: 'makes', stays: true, does: function () { openAddWheel(from, at); } };
+    var name, items;
     if (ids.length > 1) {
-        showWheel(ids.length + ' things', [{ r: 35, items: [
-            { icon: '⧉', label: 'Copy them all, beside them', words: 'Copy', does: copyAll },
-            { icon: '⟳', label: 'Turn them 15° to the right, round their middle', words: 'Turn', stays: true, does: function () { turnAll(15); } },
-            { icon: '⊕', label: picking ? 'Done selecting' : 'Select more: then click each', words: picking ? 'Done' : 'Select more', does: function () { pickMore(!picking); } },
+        name = ids.length + ' things';
+        items = [
+            { icon: '⧉', label: 'Others like them, beside them', words: 'Copy', kind: 'makes', does: copyAll },
+            { icon: '⟳', label: '15° to the right, round their middle', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnAll(15); } },
+            add, more,
             { icon: '✕', label: 'Take them all away (Undo brings them back)', words: 'Remove', kind: 'danger', does: removeAll },
-            { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast },
-            { icon: '⟲', label: 'Turn them 15° to the left, round their middle', words: 'Turn', stays: true, does: function () { turnAll(-15); } },
-        ] }], from, at);
+        ].concat(undoItems(), [{ icon: '⟲', label: '15° to the left, round their middle', words: 'Turn left', kind: 'moves', stays: true, does: function () { turnAll(-15); } }]);
+    } else if (t && 'built' === t.type) {
+        var turns = 'light' !== t.kind, floor = !!(t.at && t.at.y);
+        name = t.title || t.kind;
+        items = [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }]
+            .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
+                { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
+                add, more,
+                { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
+            ], undoItems(), [{ icon: '⤓', label: 'Stand it on the floor', words: 'To floor', kind: 'moves', off: floor ? '' : 'It’s on the floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } }],
+            turns ? [{ icon: '⟲', label: '15° to the left', words: 'Turn left', kind: 'moves', stays: true, does: function () { turnThing(t.id, -15); } }] : []);
+    } else {
+        openAddWheel(from, at);
         return;
     }
-    var t = selected && state && state.entities.get(selected), undo = { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast };
-    if (t && 'built' === t.type) {
-        var items = [
-            { icon: '⧉', label: 'Copy it: another like it, beside it', words: 'Copy', does: function () { copyThing(t.id); } },
-            { icon: '⟳', label: 'Turn it 15° to the right', words: 'Turn', stays: true, does: function () { turnThing(t.id, 15); } },
-            { icon: 'ℹ', label: 'Inspect it: all there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
-            { icon: '⤓', label: 'Stand it on the floor', words: 'To floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } },
-            { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
-            undo,
-            { icon: '⊕', label: 'Select more with it: then click each (or Shift-click)', words: 'Select more', does: function () { pickMore(true); } },
-            { icon: '⟲', label: 'Turn it 15° to the left', words: 'Turn', stays: true, does: function () { turnThing(t.id, -15); } },
-        ];
-        showWheel(t.title || t.kind, [{ r: 35, items: 'light' === t.kind ? items.filter(function (x) { return 'Turn' !== x.words; }) : items }], from, at);
-        return;
-    }
-    openAddWheel(from, at);
+    showItems(name, items, from, at);
+    wheelAgain = openBuildWheel;
 }
 //  What there is to add here
 function openAddWheel(from, at) {
     if ('full' === building.mode || !building.mode) { setStatus(building.said || 'You can’t build here.'); return; }
     var Icons = { seat: '🪑', sign: '🪧', light: '💡', partition: '🧱', decoration: '📦' };
-    showWheel('Add', [{ r: 35, items: kinds.filter(function (k) { return 'tool' !== k; }).map(function (k) {
-        return { icon: Icons[k] || '＋', label: 'Add a ' + k + ': then click where it goes', words: k.charAt(0).toUpperCase() + k.slice(1), does: function () {
+    showItems('Add', kinds.filter(function (k) { return 'tool' !== k; }).map(function (k) {
+        return { icon: Icons[k] || '＋', label: 'A ' + k + ': then click where it goes', words: k.charAt(0).toUpperCase() + k.slice(1), kind: 'makes', does: function () {
             armed = k;
             showBuild();
             setStatus('Click the floor where the ' + armedName() + ' goes.');
             focusView();
         } };
-    }).concat([{ icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast }]) }], from, at);
+    }).concat(undoItems()), from, at);
+    wheelAgain = openAddWheel;
 }
 //  Copying and undoing by the keys everything else has, on the view
 function buildKeys(e) {
-    if (!building.on || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) { return; }
+    if (!building.on || !(e.ctrlKey || e.metaKey) || e.altKey || (e.shiftKey && 'KeyZ' !== e.code)) { return; }
     var t = e.target;
     if (!t || !(t === svg || 'CANVAS' === t.tagName || wheel.contains(t))) { return; }
     if ('KeyD' === e.code && selected && 0 === selected.indexOf('built:')) { e.preventDefault(); if (!e.repeat) { if (picked().length > 1) { copyAll(); } else { copyThing(selected); } } }
+    else if ('KeyY' === e.code || ('KeyZ' === e.code && e.shiftKey)) { e.preventDefault(); redoLast(); }
     else if ('KeyZ' === e.code) { e.preventDefault(); undoLast(); }
 }
 document.addEventListener('keydown', buildKeys);
