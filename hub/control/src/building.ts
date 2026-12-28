@@ -34,7 +34,8 @@ import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
-import type { Arcade } from './arcade.ts';
+import { HubServerId } from './game_server.ts';
+import type { Arcade, Savers, Terminal } from './arcade.ts';
 import { globeParts } from './model_files.ts';
 import {
     type Anchor, type AskInfo, type BuiltEntity, type Carry, type CarryBy, CarryOps, Changes, checkOp,
@@ -84,7 +85,7 @@ export async function applyEdits(building: Building, edits: ApplyEdit[]): Promis
             world.move(HubActor, at, null, HubActor);
         }
         //  a thing by its title
-        for (const key of ['thing', 'casts']) {
+        for (const key of ['thing', 'casts', 'server']) {
             const name = op[key];
             if ('string' === typeof name && !/^i\d+$/.test(name)) {
                 op[key] = building.thingNamed(at, name) ?? name;
@@ -435,7 +436,40 @@ export class Building {
             }
             out.push(e);
         }
+        //  each screen given what's cast to it: the terminal played at now,
+        //  where several cast to one
+        const screens = new Map(out.filter(e => 'cast' === e.screen).map(e => [e.id, e]));
+        for (const t of out) {
+            const s = screens.get(t.arcade?.casts ?? '');
+            if (s && s.zone === t.zone && (!s.input || t.arcade!.busy)) {
+                s.input = t.id;
+            }
+        }
         return out;
+    }
+
+    //  A game's terminal as its builder set it (arcade.ts), by its id in the
+    //  live model
+    terminalOf(id: string): Terminal | null {
+        const raw = this.store.byId(id.replace(/^built:/, ''));
+        const i = raw && this.kits.resolve(raw);
+        return i && isBuilt(i) && 'string' === typeof i.data.arcade ? this.terminalSet(i) : null;
+    }
+    private terminalSet(i: Instance): Terminal {
+        const d = i.data;
+        const thing = `built:${i.id}`;
+        const named = 'string' === typeof d.server ? this.sp.byId(d.server) : null;
+        const serves = named && this.kits.resolve(named).data.serves;
+        return {
+            thing,
+            game: String(d.arcade),
+            server: undefined === d.server ? HubServerId : 'string' === typeof serves ? serves : null,
+            ...(serves ? { serverThing: `built:${named!.id}` } : {}),
+            //  (one a builder names is its place's: no other's is reached by it)
+            slot: 'string' === typeof d.slot ? `${i.place}/${d.slot}` : thing,
+            casts: undefined !== d.casts ? `built:${d.casts}` : null,
+            ...('string' === typeof d.saves ? { saves: d.saves as (typeof Savers)[number] } : {}),
+        };
     }
 
     //  |i| as it is now, away from home: in the place it lies in, or its
@@ -505,8 +539,9 @@ export class Building {
             ...('radio' === i.data.player ? this.carrying.playerOf(i.id) : {}),
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as (typeof Screens)[number] } : {}),
             ...('string' === typeof i.data.arcade && this.deps.arcade
-                ? { arcade: this.deps.arcade.view(`built:${i.id}`, i.data.arcade, undefined !== i.data.casts ? `built:${i.data.casts}` : null) }
+                ? { arcade: this.deps.arcade.view(this.terminalSet(i)) }
                 : {}),
+            ...('string' === typeof i.data.serves && this.deps.arcade?.servers.has(i.data.serves) ? { serves: { server: i.data.serves, games: this.deps.arcade.titles(i.data.serves) } } : {}),
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
             ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) ? { globe: i.data.globe } : {}),
             ...('raised' === i.data.heights ? { heights: 'raised' as const } : {}),

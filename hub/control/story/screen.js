@@ -59,6 +59,16 @@ function status() {
     at('score').textContent = s.time ?? `Score: ${s.score}   Turns: ${s.turns}`;
 }
 
+//  What's on the screen, to be shown again and on a wall: not the note that
+//  one goes on, or there'd be one more each time
+function shownNow() {
+    let shown = [...said.children].filter(d => 'note' !== d.className).map(d => [d.className, d.firstChild?.data ?? '']);
+    while (shown.length > 1 && JSON.stringify(shown).length > MostKept) {
+        shown = shown.slice(1);
+    }
+    return shown;
+}
+
 //  On till it wants a line; |from|: what was typed, to begin the view at
 function go(from) {
     let ended;
@@ -80,13 +90,10 @@ function go(from) {
     if (over) {
         show('[Press Enter to begin again.]');
         localStorage.removeItem(Now);
+        window.gameText?.say(shownNow());
     } else {
-        //  (not the note that one goes on, or there'd be one more each time)
-        let shown = [...said.children].filter(d => 'note' !== d.className).map(d => [d.className, d.firstChild?.data ?? '']);
-        while (shown.length > 1 && JSON.stringify(shown).length > MostKept) {
-            shown = shown.slice(1);
-        }
-        localStorage.setItem(Now, JSON.stringify({ state: machine.state(), shown }));
+        localStorage.setItem(Now, JSON.stringify({ state: machine.state() }));
+        window.gameText?.say(shownNow());
     }
     status();
     scroll(from);
@@ -161,7 +168,8 @@ machine = new Machine(new Uint8Array(await (await fetch(about.story)).arrayBuffe
 const was = kept(Now);
 try {
     if (was?.state && machine.take(was.state)) {
-        was.shown.forEach(([kind, text, by]) => show(String(text), 'typed' === kind ? kind : '', by ? String(by) : ''));
+        //  (kept with the state itself, before it was told apart)
+        (was.shown ?? window.gameText?.was ?? []).forEach(([kind, text, by]) => show(String(text), 'typed' === kind ? kind : '', by ? String(by) : ''));
         show('[The story goes on from here. RESTART begins again.]\n\n', 'note');
     }
 } catch (e) {

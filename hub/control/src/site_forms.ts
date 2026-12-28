@@ -128,7 +128,7 @@ export function makeForms(site: SiteContext) {
             return arcadeKeep(res, who, 'yes' === form.get('away'));
         }
         if (ArcadeStoryPath === path) {
-            return arcadeStory(res, who, form.get('thing') ?? '', form.get('kept') ?? '');
+            return arcadeStory(res, who, form.get('thing') ?? '', form.get('kept') ?? '', form.get('text'));
         }
         if ('/space/arcade/stop' === path) {
             return arcadeStop(res, who, form.get('thing') ?? '', form.get('mine') ?? '');

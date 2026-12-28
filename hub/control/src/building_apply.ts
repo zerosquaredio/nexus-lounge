@@ -3,6 +3,7 @@
 
 import { type Opening, openingsOf, openingWords } from '../web/partition.js';
 import { isSphere, outlineOf, type Shape as RoomShape, Shapes as RoomShapes } from '../web/room_shape.js';
+import { Savers, SlotNames } from './arcade.ts';
 import { Building, HubActor } from './building.ts';
 import {
     type Anchor, cableOf, type CarryBy, colourName, colourOf, Colours, type EditReply, GameIds, Globes, isBuilt,
@@ -355,7 +356,7 @@ export class BuildingApply {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
-                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.arcade || undefined !== op.casts || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
+                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.arcade || undefined !== op.casts || undefined !== op.server || undefined !== op.slot || undefined !== op.saves || undefined !== op.serves || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 const cable = undefined !== op.cable;
                 const takes = undefined !== op.takes || undefined !== op.taken;
@@ -553,7 +554,7 @@ export class BuildingApply {
                     const g = op.arcade.trim().toLowerCase();
                     if (!g || 'none' === g) {
                         delete data.arcade;
-                    } else if (!this.b.deps.arcade?.game(g)) {
+                    } else if (!this.b.deps.arcade?.names().includes(g)) {
                         return r('build.arcade.unknown', { game: op.arcade, games: this.b.deps.arcade?.names().join(', ') || 'none' });
                     } else {
                         data.arcade = g;
@@ -568,6 +569,50 @@ export class BuildingApply {
                         return r('build.thing.unknown', { name: to });
                     } else {
                         data.casts = screen.id;
+                    }
+                }
+                //  the server it is; the one a terminal uses, and how
+                if (undefined !== op.serves) {
+                    const s = op.serves.trim().toLowerCase();
+                    if (!s || 'none' === s) {
+                        delete data.serves;
+                    } else if (!this.b.deps.arcade?.servers.has(s)) {
+                        return r('build.serves.unknown', { server: op.serves, servers: [...(this.b.deps.arcade?.servers.keys() ?? [])].join(', ') || 'none' });
+                    } else {
+                        data.serves = s;
+                    }
+                }
+                if (undefined !== op.server) {
+                    const to = op.server.trim();
+                    const server = to && 'none' !== to.toLowerCase() ? thingOf(to) : null;
+                    if (!to || 'none' === to.toLowerCase()) {
+                        delete data.server;
+                    } else if (!server) {
+                        return r('build.thing.unknown', { name: to });
+                    } else if ('string' !== typeof server.data.serves) {
+                        return r('build.server.not', { thing: the(server) });
+                    } else {
+                        data.server = server.id;
+                    }
+                }
+                if (undefined !== op.slot) {
+                    const s = op.slot.trim().toLowerCase();
+                    if (!s || 'none' === s) {
+                        delete data.slot;
+                    } else if (!SlotNames.test(s)) {
+                        return r('build.slot.bad', { slot: op.slot });
+                    } else {
+                        data.slot = s;
+                    }
+                }
+                if (undefined !== op.saves) {
+                    const s = op.saves.trim().toLowerCase();
+                    if (!s || 'none' === s) {
+                        delete data.saves;
+                    } else if (!(Savers as readonly string[]).includes(s)) {
+                        return r('build.saves.unknown', { saves: op.saves });
+                    } else {
+                        data.saves = s;
                     }
                 }
                 if (undefined !== op.globe) {

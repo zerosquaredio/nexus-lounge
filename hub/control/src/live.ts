@@ -466,6 +466,21 @@ export function linksOf(entities: Entity[]): Link[] {
             });
         }
     }
+    //  a game server to the terminals it serves, and itself to its node
+    //  (build_arcade_parts.md)
+    for (const e of entities) {
+        const x = e as { id: string; type: string; zone?: string | null; serves?: unknown; arcade?: { server?: string; busy?: true } };
+        if ('built' !== x.type || !x.zone) {
+            continue;
+        }
+        if (x.serves) {
+            terminals.push({ id: x.id, zone: x.zone, terminal: [] });
+        }
+        const from = x.arcade?.server;
+        if (from && entities.some(s => s.id === from && (s as { zone?: string | null }).zone === x.zone)) {
+            links.push({ id: `link:${x.id}:served`, from, to: x.id, kind: 'serve', zone: x.zone, node: 'hub', of: 'hub', ...(x.arcade!.busy ? { streaming: true } : {}) });
+        }
+    }
     for (const t of terminals) {
         const nodes = 'all' === t.terminal ? [...(inRoom.get(t.zone) ?? [])].sort() : t.terminal;
         const opens = nodes.length ? nodes : ['hub'];
@@ -992,6 +1007,25 @@ function standingItem(id: string, zone: string, at: Standing) {
     };
 }
 
+//  A terminal without the names of those someone muted: who plays, and who
+//  typed what
+function withoutMuted(e: BuiltEntity, muted: ReadonlySet<string>): BuiltEntity {
+    const a = e.arcade!;
+    const theirs = (a.whose ?? []).map(w => !!w && muted.has(w));
+    const plays = muted.has(a.player ?? '');
+    if (!plays && !theirs.includes(true)) {
+        return e;
+    }
+    return {
+        ...e,
+        arcade: {
+            ...a,
+            ...(plays ? { player: undefined } : {}),
+            ...(a.lines ? { lines: a.lines.map((l, i): typeof l => (theirs[i] ? [l[0], l[1]] : l)), whose: a.whose!.map((w, i) => (theirs[i] ? null : w)) } : {}),
+        },
+    };
+}
+
 //  The state without the people a viewer muted
 export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut: boolean | ((zone: string) => boolean) = true): LiveState {
     //  boards' rooms not open (build_board_places.md): for admins alone,
@@ -1012,8 +1046,8 @@ export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut
                 'zone' === e.type && shut.size
                     ? { ...e, exits: (e as ZoneEntity).exits.filter(x => !shut.has(x.to)) }
                     : //  a terminal someone muted plays at: in use, and no more
-                      'built' === e.type && muted.has((e as BuiltEntity).arcade?.player ?? '')
-                      ? { ...e, arcade: { ...(e as BuiltEntity).arcade!, player: undefined } }
+                      'built' === e.type && (e as BuiltEntity).arcade
+                      ? withoutMuted(e as BuiltEntity, muted)
                       : e
             ),
         presence: state.presence.filter(p => !muted.has(p.person) && !shut.has(p.place)),
@@ -1488,7 +1522,7 @@ export class Live {
             kept.set(l.from, times);
         }
         this.changed = kept;
-        return { ...next, links: next.links.map(l => ({ ...l, busy: l.streaming ? 4 : 'cast' === l.kind ? 0 : busyOf(kept.get(l.from)?.length ?? 0) })) };
+        return { ...next, links: next.links.map(l => ({ ...l, busy: l.streaming ? 4 : 'cast' === l.kind || 'serve' === l.kind ? 0 : busyOf(kept.get(l.from)?.length ?? 0) })) };
     }
 
     //  What a viewer tells the hub: { "$type": "<nsid>.at", "place": "leaf:<name>" | null }

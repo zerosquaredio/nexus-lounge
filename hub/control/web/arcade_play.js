@@ -86,8 +86,9 @@ const post = (path, body = '') =>
     );
 
 //  The game's frame, and its pictures as they come: |options|: onFrame(bitmap),
-//  onRate(fps, quiet), and for the room's own game kept, its saves so far, and
-//  onSave(kept); any other's are kept here, in the player's browser
+//  onRate(fps, quiet), and for the room's own game kept and text, its saves and
+//  what it has said so far, and onSave(kept, text); any other's are kept here,
+//  in the player's browser
 class GameFrame {
     constructor(game, options) {
         this.key = `hub-game-saved:${game.game}`;
@@ -100,22 +101,24 @@ class GameFrame {
         frame.setAttribute('allow', 'fullscreen; gamepad; autoplay');
         frame.setAttribute('referrerpolicy', 'no-referrer');
         let kept = options.kept || {};
+        let text = options.text;
         if (!options.kept) {
             try {
                 kept = JSON.parse(localStorage.getItem(this.key) || '{}');
+                text = JSON.parse(localStorage.getItem(`${this.key}:text`) || 'null');
             } catch {
                 //  none kept
             }
         }
-        this.name(frame, kept);
+        this.name(frame, kept, text);
         frame.src = game.url;
         frame.addEventListener('load', () => this.loaded());
         this.frame = frame;
     }
 
     //  what its page is told before any script of it runs (hub_game.js)
-    name(frame, kept) {
-        frame.name = JSON.stringify({ kept, wall: !!this.options.wall, you: this.options.you });
+    name(frame, kept, text) {
+        frame.name = JSON.stringify({ kept, text, wall: !!this.options.wall, you: this.options.you });
     }
 
     loaded() {
@@ -170,14 +173,18 @@ class GameFrame {
             this.options.onRate(fps, Number(m.quiet) || 0);
         } else if ('save' === m.type) {
             try {
-                const text = JSON.stringify(m.kept || {});
-                if (text.length <= 64 * 1024) {
+                const kept = JSON.stringify(m.kept || {});
+                const text = Array.isArray(m.text) ? JSON.stringify(m.text) : null;
+                if (kept.length + (text?.length ?? 0) <= 64 * 1024) {
                     if (this.options.kept) {
-                        this.options.onSave(text);
+                        this.options.onSave(kept, text);
                     } else {
-                        localStorage.setItem(this.key, text);
+                        localStorage.setItem(this.key, kept);
+                        if (text) {
+                            localStorage.setItem(`${this.key}:text`, text);
+                        }
                     }
-                    this.name(this.frame, m.kept);
+                    this.name(this.frame, m.kept, m.text);
                 }
             } catch {
                 //  not kept
@@ -312,13 +319,13 @@ export async function playAt(thing, options) {
         said.textContent = `${got.game.title} · ${rate ? `${rate} frames a second · ` : ''}${Says[state]}`;
     };
     const game = new GameFrame(got.game, {
-        ...(got.kept ? { kept: got.kept, you: got.you } : {}),
+        ...(got.kept ? { kept: got.kept, text: got.text, you: got.you } : {}),
         wall: !!got.casts,
         finest: () => 'on' === state && !!cast?.finest(),
         //  (one after another, so the last typed is the last kept)
-        onSave: text => {
+        onSave: (kept, text) => {
             sending = sending
-                .then(() => post('/space/arcade/story', new URLSearchParams({ thing, kept: text })))
+                .then(() => post('/space/arcade/story', new URLSearchParams({ thing, kept, ...(text ? { text } : {}) })))
                 .then(j => {
                     if (!j.playing) {
                         stop(Taken);

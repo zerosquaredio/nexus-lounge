@@ -395,6 +395,27 @@
           "maxLength": 40,
           "description": "For facts: the game played at the thing, one of the hub's by its name, or none (1.47)."
         },
+        "serves": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "For facts: makes the thing a game server, which terminals are given their games and saves from: hub, the hub's own, or none (1.50)."
+        },
+        "server": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "For facts: the thing a terminal's games and saves come from, one that serves, or none: the hub's own (1.50)."
+        },
+        "slot": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "For facts: the name a terminal's saves are kept under, so that two in a place given the same one share a game: letters, digits and hyphens, or none, its own (1.50)."
+        },
+        "saves": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": ["room", "own", "none"],
+          "description": "For facts: whose the saves of a game played by turns are: the room's, the next player going on from the last, each player's own, or none, the room's where the terminal casts (1.50)."
+        },
         "casts": {
           "type": "string",
           "maxLength": 200,

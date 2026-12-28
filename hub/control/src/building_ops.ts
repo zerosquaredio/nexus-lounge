@@ -305,6 +305,15 @@ export interface EditOp {
     //  name, or none), and the thing whose screen it's cast to (or none)
     arcade?: string;
     casts?: string;
+    //  and the terminal's server, a thing that serves (or none: the hub's);
+    //  the slot its saves are kept under, by name (or none: its own); and
+    //  whose they are (room, own; none, the room's where it casts)
+    server?: string;
+    slot?: string;
+    saves?: string;
+    //  for facts: the game server the thing is (hub, or none): what the
+    //  terminals that name it are served from
+    serves?: string;
     //  for facts: the game it holds (chess in 3D, H49): a board's
     //  chessboard object by its id, drawn on its top at its size, played
     //  by those standing by it (or none)
@@ -668,6 +677,10 @@ export function checkOp(raw: unknown): EditOp | string {
         ['screen', 16],
         ['arcade', 40],
         ['casts', 200],
+        ['server', 200],
+        ['slot', 40],
+        ['saves', 8],
+        ['serves', 40],
         ['game', 760],
         ['globe', 16],
         ['plays', 760],
@@ -924,6 +937,10 @@ export interface BuiltEntity {
     screen?: (typeof Screens)[number];
     //  the game played at it, who plays now, and where it's cast (arcade.ts)
     arcade?: ArcadeView;
+    //  what its screen (cast) shows: the terminal whose game is cast to it
+    input?: string;
+    //  the game server it is, and the games on it
+    serves?: { server: string; games: string[] };
     //  the game it holds: a board's chessboard, by its object id (H49)
     game?: string;
     //  the globe it is (H50), and the satellites' orbits it shows, where

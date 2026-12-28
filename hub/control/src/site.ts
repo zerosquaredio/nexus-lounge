@@ -54,7 +54,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { NodeHolds } from './node_holds.ts';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
-import { Arcade, loadHubGames, MostStory, Stories } from './arcade.ts';
+import { Arcade, loadHubGames, MostStory } from './arcade.ts';
+import { HubServer } from './game_server.ts';
 import { SweepMs, type Voice } from './voice.ts';
 import { isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type SpeechVoice, type VoiceWords } from './voice_words.ts';
@@ -329,8 +330,6 @@ export function createSite(deps: SiteDeps): Site {
     if (config.space.enabled) {
         loadHubGames(views, deps.gamesDir);
     }
-    const arcade = new Arcade(views, now);
-    const stories = new Stories(registry.db);
     for (const problem of strings.problems) {
         log(`languages: ${problem}`);
     }
@@ -340,6 +339,10 @@ export function createSite(deps: SiteDeps): Site {
     //  saving themes, apart: one tries colours a few times (step 5)
     const themeLimit = new Limiter(60, 60 * 60 * 1000, now);
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
+    const arcade = new Arcade([new HubServer(views, registry.db)], now, did => {
+        const handle = profiles?.get(did)?.handle;
+        return handle ? `@${handle.replace(/^@/, '')}` : null;
+    });
     //  people's own themes, their choices and boards' (design pass step 5)
     const themes = new Themes(registry.db, () => new Date(now()));
     //  voices of one's own (build_voice.md §2e, decision 4.4): Kokoro voice
@@ -566,7 +569,6 @@ export function createSite(deps: SiteDeps): Site {
         get everyoneData() { return everyoneData; },
         get setSoundBan() { return setSoundBan; },
         get arcade() { return arcade; },
-        get stories() { return stories; },
         get standsIn() { return standsIn; },
         get arcadePlay() { return arcadePlay; },
         get arcadeKeep() { return arcadeKeep; },
@@ -837,7 +839,7 @@ export function createSite(deps: SiteDeps): Site {
         const stations = stationsNow().get(zone) ?? [];
         const screens = screensNow().get(zone) ?? [];
         const things = [...(building?.entities() ?? []), ...((liveObjects?.entities() ?? []) as unknown as Entity[])].filter(e => (e as { zone?: string }).zone === zone);
-        const links = linksOf([{ id: zone, type: 'zone', stations, screens } as unknown as Entity, ...(things as unknown as Entity[])]).filter(l => 'cast' !== l.kind);
+        const links = linksOf([{ id: zone, type: 'zone', stations, screens } as unknown as Entity, ...(things as unknown as Entity[])]).filter(l => 'cast' !== l.kind && 'serve' !== l.kind);
         if (!links.length && !stations.length && !screens.length) {
             return '';
         }

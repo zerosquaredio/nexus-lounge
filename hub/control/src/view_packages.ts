@@ -67,6 +67,8 @@ export interface ViewManifest {
     //  a game played by turns, that saves as it goes (a story): at a
     //  terminal that casts it's the room's own (arcade.ts)
     turns?: true;
+    //  a game's own colour (#rrggbb), for its words on a wall
+    colour?: string;
     //  a page theme for the hub's controls around it while it's in use
     //  (decision 6): its colours for the page's slots, fonts and art, as a
     //  theme someone makes on /me/theme; checked as theirs are (viewTheme)
@@ -146,7 +148,7 @@ export function readGameManifest(raw: unknown, files: Set<string>): { manifest: 
     if (picture && (!files.has(picture) || !typeOfFile(picture)?.startsWith('image/'))) {
         return { problem: `its picture, ${picture}, isn't a picture in the package` };
     }
-    return { manifest: { name: got.name, ...aboutOf(got.m), entry: got.entry, view: [], runtime: [], acts: [], ...(picture ? { picture } : {}), ...(true === got.m.turns ? { turns: true as const } : {}) } };
+    return { manifest: { name: got.name, ...aboutOf(got.m), entry: got.entry, view: [], runtime: [], acts: [], ...(picture ? { picture } : {}), ...(true === got.m.turns ? { turns: true as const } : {}), ...(/^#[0-9a-f]{6}$/i.test(String(got.m.colour)) ? { colour: String(got.m.colour) } : {}) } };
 }
 
 //  A manifest read and checked against the package's |files|: the manifest,

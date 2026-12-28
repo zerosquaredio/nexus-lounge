@@ -1,7 +1,9 @@
 //  What's cast to a place's screens (src/arcade.ts), for the 3D view: a
-//  built thing whose screen is "cast" shows what's played at the terminal
-//  that casts to it, as it's played, and the game's still picture while
-//  nobody does; the terminal's own screen shows the same.
+//  built thing whose screen is "cast" shows what comes out of the terminal
+//  that is its input: the picture of what's played there, as it's played;
+//  else the last of what was said, as text, where it's a game of words the
+//  room keeps; else the game's still picture. The terminal's own screen shows
+//  the same.
 //
 //  The moving pictures come through the hub's voice server, in the place's
 //  room of screens: joined only while someone plays there, and only the
@@ -10,6 +12,7 @@
 //  Detail. Who plays where is the hub's word (the live model), never the
 //  sender's.
 
+import { TextScreen } from './space_screens.js';
 import { SRGBColorSpace, TextureLoader, Vector3, VideoTexture } from '../vendor/three/build/three.module.js';
 
 //  how many move at once, by Detail, and whether the large picture is ever
@@ -32,22 +35,17 @@ export class Casts {
         this.tried = -Infinity;
         this.joining = false;
         this.stills = new Map();
+        //  by terminal: its words, drawn
+        this.texts = new Map();
         //  by who casts (cast:DID): { pub, video, texture }
         this.moving = new Map();
         this.chosen = -Infinity;
     }
 
-    //  The terminal whose game |item| shows, if any does
+    //  The terminal whose game |item| shows, if any does: itself, or its input
     static terminalOf(item, entities) {
-        if (item.arcade) {
-            return item;
-        }
-        for (const e of entities.values()) {
-            if ('built' === e.type && e.arcade && e.arcade.casts === item.id && e.zone === item.zone) {
-                return e;
-            }
-        }
-        return null;
+        const t = item.arcade ? item : entities.get(item.input);
+        return t?.arcade ? t : null;
     }
 
     static identity(terminal) {
@@ -71,7 +69,18 @@ export class Casts {
     //  What |terminal|'s screens show now
     textureFor(terminal) {
         const m = this.moving.get(Casts.identity(terminal));
-        return m?.texture && m.video.readyState >= 2 ? m.texture : this.still(terminal?.arcade.picture);
+        return m?.texture && m.video.readyState >= 2 ? m.texture : terminal?.arcade.lines ? this.words(terminal) : this.still(terminal?.arcade.picture);
+    }
+
+    //  What was said at |terminal|, drawn again as it changes
+    words({ id, arcade }) {
+        let t = this.texts.get(id);
+        if (!t) {
+            t = new TextScreen();
+            this.texts.set(id, t);
+        }
+        t.show({ title: arcade.title, note: arcade.busy ? 'being played now' : 'walk up and play on', colour: arcade.colour, lines: arcade.lines });
+        return t.texture;
     }
 
     //  Each frame: |shows|, the screens drawn now ({ terminal, object }),
@@ -173,6 +182,8 @@ export class Casts {
         this.leave();
         this.stills.forEach(t => t.dispose());
         this.stills.clear();
+        this.texts.forEach(t => t.dispose());
+        this.texts.clear();
     }
 }
 

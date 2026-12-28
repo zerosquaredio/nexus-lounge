@@ -1980,7 +1980,8 @@ class View3D {
         }
         //  the short way round
         const by = Math.atan2(Math.sin(want - r.y), Math.cos(want - r.y));
-        if (this.still) {
+        //  (one just drawn, or drawn anew, faces its way from the start)
+        if (this.still || !was) {
             r.y = want;
             return;
         }

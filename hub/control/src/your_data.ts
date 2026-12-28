@@ -219,6 +219,6 @@ export class YourData {
         }
         //  lines they typed in a room's own story stay, no longer theirs
         //  (story_lines.ts)
-        this.db.prepare("UPDATE arcade_story SET kept = replace(kept, ?, '') WHERE instr(kept, ?)").run(did, did);
+        this.db.prepare("UPDATE game_save SET lines = replace(lines, ?, '') WHERE instr(lines, ?)").run(did, did);
     }
 }

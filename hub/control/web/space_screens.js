@@ -433,6 +433,103 @@ export function screenParts(root) {
     return out;
 }
 
+//  Words on a screen (the arcade's walls): a title and a note along the top,
+//  and under it the last of |lines| ([kind, text, by]) that fit, wrapped, in
+//  one colour, as an old terminal's; a typed line bright, with who typed it.
+//  Drawn only when what it shows changes, sharp enough to read across a hall
+const TextInk = '#00ff9f';
+export class TextScreen {
+    constructor(width = 1280, height = 720, size = 30) {
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.ctx = this.canvas.getContext('2d');
+        this.size = size;
+        this.texture = new CanvasTexture(this.canvas);
+        this.texture.colorSpace = SRGBColorSpace;
+        this.texture.flipY = false;
+        this.shown = null;
+    }
+
+    show(what) {
+        const key = JSON.stringify(what);
+        if (key === this.shown) {
+            return;
+        }
+        this.shown = key;
+        const { canvas, ctx, size } = this;
+        const { title, note, lines } = what;
+        const ink = /^#[0-9a-f]{6}$/i.test(what.colour || '') ? what.colour : TextInk;
+        const font = weight => `${weight} ${size}px ui-monospace, Consolas, Menlo, "DejaVu Sans Mono", monospace`;
+        const step = Math.round(size * 1.35);
+        const edge = size * 1.2;
+        const bar = Math.round(size * 1.8);
+        ctx.fillStyle = '#050a08';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        //  (a line under the title, no bright bar: its glow would drown it)
+        ctx.fillStyle = ink;
+        ctx.fillRect(edge, bar - 3, canvas.width - 2 * edge, 3);
+        ctx.textBaseline = 'middle';
+        ctx.font = font(700);
+        ctx.fillText(title || '', edge, bar / 2);
+        ctx.textAlign = 'right';
+        ctx.fillText(note || '', canvas.width - edge, bar / 2);
+        ctx.textAlign = 'left';
+        ctx.font = font(400);
+        const across = Math.floor((canvas.width - 2 * edge) / ctx.measureText('m').width);
+        const rows = wrapLines(lines || [], across);
+        const fit = Math.floor((canvas.height - bar - size) / step);
+        rows.slice(-fit).forEach((r, i) => {
+            const y = bar + size * 0.6 + (i + 0.5) * step;
+            ctx.font = font(r.typed ? 700 : 400);
+            ctx.fillText(r.text, edge, y);
+            if (r.by) {
+                const x = edge + ctx.measureText(`${r.text} `).width;
+                ctx.font = font(400);
+                ctx.globalAlpha = 0.6;
+                ctx.fillText(r.by, x, y);
+                ctx.globalAlpha = 1;
+            }
+        });
+        this.texture.needsUpdate = true;
+    }
+
+    dispose() {
+        this.texture.dispose();
+    }
+}
+
+//  |lines| as rows no more than |across| letters long, an empty one between
+//  what's said and the next typed line: { text, typed, by }
+export function wrapLines(lines, across) {
+    const rows = [];
+    for (const [kind, said, by] of lines) {
+        const typed = 'typed' === kind;
+        if (typed && rows.length && rows[rows.length - 1].text) {
+            rows.push({ text: '' });
+        }
+        for (const line of said.replace(/^\n+|\s+$/g, '').split('\n')) {
+            let row = '';
+            for (const word of line.split(' ')) {
+                let w = word;
+                if (row && row.length + 1 + w.length > across) {
+                    rows.push({ text: row, typed });
+                    row = '';
+                }
+                for (; w.length > across; w = w.slice(across)) {
+                    rows.push({ text: w.slice(0, across), typed });
+                }
+                row = row ? `${row} ${w}` : w;
+            }
+            rows.push({ text: row, typed });
+        }
+        if (typed && by) {
+            rows[rows.length - 1].by = by;
+        }
+    }
+    return rows;
+}
+
 //  |parts| showing |screen|, each on a material of its own (the model's are
 //  shared with others wearing it), lit by itself. A |screen| with a |glow|
 //  under 1 shows a picture rather than light: only its own colours, the

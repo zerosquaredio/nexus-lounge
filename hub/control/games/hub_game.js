@@ -7,7 +7,9 @@
 //    to the page    frame { bitmap }        the picture, at the size and rate asked
 //                   rate  { fps, quiet }    how the game itself runs, each second,
 //                                           and for how many the player did nothing
-//                   save  { kept }          what it put in localStorage
+//                   save  { kept, text }    what it put in localStorage, and what
+//                                           it has said, where it's a game of
+//                                           words: lines, [kind, words]
 //    from the page  size  { width, height, fps }   and on: false for no pictures
 //                   taken                   the last frame is drawn: send another
 //                   pause { on }            the player stepped away, or is back
@@ -21,7 +23,10 @@
 //  Frames are left out, never queued, when anything after is slower.
 //
 //  A sandboxed frame has no localStorage: it's given one here, kept by the
-//  page for the player, in their own browser.
+//  page for the player, in their own browser, or on the game's server where
+//  it's the room's own. A game of words tells what it says by
+//  gameText.say(lines), for screens to show as text; gameText.was is what had
+//  been said when it was left.
 
 (() => {
     'use strict';
@@ -77,6 +82,7 @@
     const MostKept = 64 * 1024;
     //  (and whether it's shown on a wall, for a page of words to be larger)
     let kept = new Map();
+    let said = null;
     try {
         const told = JSON.parse(window.name || '{}');
         document.documentElement.toggleAttribute('data-wall', !!told.wall);
@@ -85,6 +91,7 @@
             document.documentElement.dataset.you = told.you;
         }
         kept = new Map(Object.entries(told.kept || {}));
+        said = Array.isArray(told.text) ? told.text : null;
     } catch {
         //  nothing kept
     }
@@ -95,9 +102,16 @@
         saving = setTimeout(() => {
             const all = Object.fromEntries(kept);
             if (port && JSON.stringify(all).length <= MostKept) {
-                port.postMessage({ type: 'save', kept: all });
+                port.postMessage({ type: 'save', kept: all, ...(said ? { text: said } : {}) });
             }
         }, 300);
+    };
+    window.gameText = {
+        was: said || [],
+        say: lines => {
+            said = lines;
+            save();
+        },
     };
     const storage = {
         getItem: k => (kept.has(String(k)) ? kept.get(String(k)) : null),

@@ -5,11 +5,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { Arcade, AwayMs, LapseMs, loadHubGames, MostStory, savesOf, TurnMs } from '../src/arcade.ts';
+import { Arcade, AwayMs, LapseMs, loadHubGames, MostStory, savesOf, type Terminal, TurnMs } from '../src/arcade.ts';
+import { HubServer, savesFromStories } from '../src/game_server.ts';
 import { BuildRights } from '../src/build_rights.ts';
 import { applyEdits, Building, HubActor } from '../src/building.ts';
 import { cableOf } from '../src/building_ops.ts';
-import { hideMuted, type LiveState } from '../src/live.ts';
+import { hideMuted, linksOf, type LiveState } from '../src/live.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
@@ -64,7 +65,7 @@ function building(config: ReturnType<typeof settings>, store: WorldStore) {
     const world = new World(store.configFor(config));
     world.later = (_ms, fn) => fn();
     const rights = new BuildRights({ store, config, inAny: () => false, isAdmin: did => did === HubActor });
-    return new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn(), arcade: new Arcade(views()) });
+    return new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn(), arcade: new Arcade([new HubServer(views())]) });
 }
 
 describe("the arcade's games", () => {
@@ -100,14 +101,30 @@ describe("the arcade's games", () => {
 });
 
 describe('a terminal', () => {
+    const at = (thing: string, game = 'neon-drift', more: Partial<Terminal> = {}): Terminal => ({ thing, game, server: 'hub', slot: thing, casts: 'wall', ...more });
+
+    it("keeps the room's own game as its builder says: with its own save, or one it shares, played at one of them at a time", () => {
+        const a = new Arcade([new HubServer(views())], () => 1000);
+        assert.equal(a.shared(at('t1', 'zork-1')), true);
+        assert.equal(a.shared(at('t1', 'zork-1', { casts: null })), false);
+        assert.equal(a.shared(at('t1', 'zork-1', { casts: null, saves: 'room' })), true);
+        assert.equal(a.shared(at('t1', 'zork-1', { saves: 'own' })), false);
+        assert.equal(a.shared(at('t1', 'neon-drift', { saves: 'room' })), false, 'not a game played by turns');
+        assert.equal(a.shared(at('t1', 'zork-1', { server: null })), false);
+        assert.ok(a.take(Ana, at('t1', 'zork-1', { slot: 'arcade/tale' }), 'arcade'));
+        assert.equal(a.take(Ben, at('t2', 'zork-1', { slot: 'arcade/tale' }), 'arcade'), false);
+        assert.equal(a.holder(Ben, at('t2', 'zork-1', { slot: 'arcade/tale' }))!.did, Ana);
+        assert.ok(a.take(Ben, at('t2', 'zork-1'), 'arcade'), 'another save');
+    });
+
     it('is held by one person, who holds one at a time, while their page says so', () => {
         let now = 1000;
-        const a = new Arcade({ games: () => new Map() }, () => now);
-        assert.ok(a.take(Ana, 't1', 'arcade'));
-        assert.equal(a.take(Ben, 't1', 'arcade'), false);
-        assert.ok(a.take(Ana, 't2', 'arcade'));
+        const a = new Arcade([new HubServer(views())], () => now);
+        assert.ok(a.take(Ana, at('t1'), 'arcade'));
+        assert.equal(a.take(Ben, at('t1'), 'arcade'), false);
+        assert.ok(a.take(Ana, at('t2'), 'arcade'));
         assert.equal(a.holding('t1'), null, 'the first let go');
-        assert.ok(a.take(Ben, 't1', 'arcade'));
+        assert.ok(a.take(Ben, at('t1'), 'arcade'));
         now += LapseMs - 1;
         assert.ok(a.keep(Ana));
         now += 1;
@@ -119,33 +136,33 @@ describe('a terminal', () => {
 
     it('waits for one who steps away, then is anyone\'s; the room\'s own passes on once they do nothing for a while', () => {
         let now = 1000;
-        const a = new Arcade({ games: () => new Map() }, () => now);
+        const a = new Arcade([new HubServer(views())], () => now);
         const on = (ms: number, away: boolean) => {
             for (let t = 0; t < ms; t += 15_000) {
                 now += 15_000;
                 a.keep(Ana, away);
             }
         };
-        a.take(Ana, 't1', 'arcade', 'neon-drift');
+        a.take(Ana, at('t1'), 'arcade');
         on(2 * AwayMs, false);
-        assert.equal(a.take(Ben, 't1', 'arcade'), false, 'she plays on');
+        assert.equal(a.take(Ben, at('t1'), 'arcade'), false, 'she plays on');
         on(AwayMs - 15_000, true);
-        assert.equal(a.take(Ben, 't1', 'arcade'), false, 'not away that long');
+        assert.equal(a.take(Ben, at('t1'), 'arcade'), false, 'not away that long');
         a.keep(Ana);
         on(AwayMs, true);
-        assert.equal(a.take(Ben, 't1', 'arcade'), false, 'she had come back, so it is counted anew');
+        assert.equal(a.take(Ben, at('t1'), 'arcade'), false, 'she had come back, so it is counted anew');
         on(15_000, true);
         assert.equal(a.holding('t1')!.did, Ana, 'still hers while nobody asks');
-        assert.ok(a.take(Ben, 't1', 'arcade'));
+        assert.ok(a.take(Ben, at('t1'), 'arcade'));
         assert.equal(a.keep(Ana), false);
 
-        a.take(Ana, 't2', 'arcade', 'zork-1', true);
+        a.take(Ana, at('t2', 'zork-1'), 'arcade');
         on(TurnMs - 15_000, false);
         a.acted(Ana);
         on(TurnMs - 15_000, false);
-        assert.equal(a.take(Ben, 't2', 'arcade', 'zork-1', true), false);
+        assert.equal(a.take(Ben, at('t2', 'zork-1'), 'arcade'), false);
         on(15_000, false);
-        assert.ok(a.take(Ben, 't2', 'arcade', 'zork-1', true));
+        assert.ok(a.take(Ben, at('t2', 'zork-1'), 'arcade'));
     });
 
     it('takes only saves that are names and texts, and not too much', () => {
@@ -166,17 +183,73 @@ describe('a terminal', () => {
         assert.equal(screen.screen, 'cast');
         assert.equal(terminal.arcade!.title, 'Neon Drift');
         assert.equal(terminal.arcade!.casts, screen.id);
+        assert.equal(screen.input, terminal.id, 'the first of two that cast to it');
         assert.match(terminal.arcade!.url!, /\/index\.html$/);
         //  someone who muted who plays sees it's taken, and not by whom
         const state = { entities: [{ ...terminal, arcade: { ...terminal.arcade!, busy: true, player: `person:${Ben}` } }], presence: [], groups: [], links: [] } as unknown as LiveState;
         const seen = hideMuted(state, new Set([`person:${Ben}`])).entities[0] as typeof terminal;
         assert.equal(seen.arcade!.busy, true);
         assert.equal(seen.arcade!.player, undefined);
+        //  and lines they typed, without their name
+        const said = { ...terminal, arcade: { ...terminal.arcade!, lines: [['typed', '>go', '@ben'], ['typed', '>dig', '@ana']], whose: [`person:${Ben}`, `person:${Ana}`] } };
+        const heard = hideMuted({ ...state, entities: [said] } as unknown as LiveState, new Set([`person:${Ben}`])).entities[0] as typeof terminal;
+        assert.deepEqual(heard.arcade!.lines, [['typed', '>go'], ['typed', '>dig', '@ana']]);
+        assert.deepEqual(heard.arcade!.whose, [null, `person:${Ana}`]);
         assert.equal(all.find(e => 'old machine' === e.title)!.arcade!.casts, undefined);
         assert.match((await applyEdits(b, [{ in: 'arcade', op: 'facts', thing: 'terminal', arcade: 'chess' }])).refused!, /neon-drift/);
         assert.match((await applyEdits(b, [{ in: 'arcade', op: 'facts', thing: 'terminal', casts: 'the moon' }])).refused!, /the moon/);
         assert.equal((await applyEdits(b, [{ in: 'arcade', op: 'facts', thing: 'terminal', arcade: 'none', casts: 'none' }])).refused, null);
         assert.equal(b.entities().find(e => 'terminal' === e.title)!.arcade, undefined);
+    });
+});
+
+describe('a game server', () => {
+    it('is a thing its terminals name, wired to them and to its node; one that serves no longer gives them nothing', async () => {
+        const config = settings();
+        const store = new WorldStore(new Registry(':memory:', config.registration).db);
+        const b = building(config, store);
+        assert.equal((await applyEdits(b, Edits)).refused, null);
+        const edit = async (e: object) => (await applyEdits(b, [{ in: 'arcade', ...e }])).refused;
+        assert.equal(await edit({ op: 'make', kind: 'decoration', title: 'server', at: { x: 0, z: 0 } }), null);
+        assert.match((await edit({ op: 'facts', thing: 'terminal', server: 'server' }))!, /serves no games/);
+        assert.match((await edit({ op: 'facts', thing: 'server', serves: 'moon' }))!, /The hub has: hub/);
+        assert.equal(await edit({ op: 'facts', thing: 'server', serves: 'hub' }), null);
+        assert.equal(await edit({ op: 'facts', thing: 'terminal', server: 'server' }), null);
+        const of = (title: string) => b.entities().find(e => title === e.title)!;
+        assert.equal(of('server').serves!.server, 'hub');
+        assert.ok(of('server').serves!.games.includes('Neon Drift'));
+        assert.equal(of('terminal').arcade!.server, of('server').id);
+        const links = linksOf(b.entities() as unknown as Parameters<typeof linksOf>[0]);
+        const served = links.filter(l => 'serve' === l.kind);
+        assert.deepEqual(served.map(l => [l.from, l.to]), [[of('server').id, of('terminal').id]]);
+        assert.ok(links.some(l => 'terminal' === l.kind && l.from === of('server').id && 'hub' === l.nodes![0]));
+        assert.ok(b.terminalOf(of('terminal').id)!.slot.startsWith('built:'));
+        assert.match((await edit({ op: 'facts', thing: 'terminal', slot: 'a b' }))!, /a b/);
+        assert.match((await edit({ op: 'facts', thing: 'terminal', saves: 'mine' }))!, /mine/);
+        assert.equal(await edit({ op: 'facts', thing: 'terminal', slot: 'Tale', saves: 'own' }), null);
+        assert.equal(b.terminalOf(of('terminal').id)!.slot, 'arcade/tale');
+        assert.equal(await edit({ op: 'facts', thing: 'server', serves: 'none' }), null);
+        assert.equal(of('terminal').arcade!.url, undefined);
+        assert.equal(await edit({ op: 'facts', thing: 'terminal', server: 'none' }), null);
+        assert.match(of('terminal').arcade!.url!, /index\.html$/);
+    });
+
+    it('keeps saves by slot and game, and takes over those kept by their terminal before', () => {
+        const db = new Registry(':memory:', settings().registration).db;
+        const s = new HubServer(views(), db);
+        assert.deepEqual(s.read('a', 'zork-1'), { kept: {}, lines: [] });
+        s.write('a', 'zork-1', { kept: { x: '1' }, lines: [['typed', '>go', Ana]] }, 0);
+        s.write('a', 'zork-2', { kept: { x: '2' }, lines: [] }, 0);
+        assert.deepEqual(s.read('a', 'zork-1'), { kept: { x: '1' }, lines: [['typed', '>go', Ana]] });
+        assert.deepEqual(s.lines('a', 'zork-1'), [['typed', '>go', Ana]]);
+        db.exec('CREATE TABLE arcade_story (thing TEXT PRIMARY KEY, game TEXT NOT NULL, kept TEXT NOT NULL, at TEXT NOT NULL)');
+        const old = { 'story-now': JSON.stringify({ state: { pc: 1 }, shown: [['typed', '>dig', Ben]] }), 'story-kept': '{}' };
+        const add = db.prepare('INSERT INTO arcade_story VALUES (?, ?, ?, ?)');
+        add.run('built:i1', 'zork-1', JSON.stringify(old), 'then');
+        add.run('built:i2', 'odd', '{"a":"b"}', 'then');
+        savesFromStories(db);
+        assert.deepEqual(s.read('built:i1', 'zork-1'), { kept: { 'story-now': '{"state":{"pc":1}}', 'story-kept': '{}' }, lines: [['typed', '>dig', Ben]] });
+        assert.deepEqual(s.read('built:i2', 'odd'), { kept: { a: 'b' }, lines: [] });
     });
 });
 
@@ -360,6 +433,12 @@ describe('playing on the running hub', () => {
             assert.equal((await h.post('/space/arcade/stop', 'ana', `mine=${encodeURIComponent(id)}`)).json.stopped, true);
             const next = await h.post('/space/arcade/play', 'ben', thing);
             assert.equal(next.json.kept['story-now'].length, 12_000);
+            //  what it says goes beside it, signed by the hub, and to the wall
+            const said = (lines: object, more = '') => `${kept({ a: 'b' })}&text=${encodeURIComponent(JSON.stringify(lines))}${more}`;
+            assert.equal((await h.post('/space/arcade/story', 'ben', said([['', 'West of House'], ['typed', '>north', Ana]]))).json.playing, true);
+            assert.equal((await h.post('/space/arcade/story', 'ben', said({ not: 'lines' }))).status, 400);
+            assert.equal((await h.post('/space/arcade/story', 'ben', kept({ a: 'c' }))).json.playing, true, 'a page from before');
+            assert.deepEqual((await h.post('/space/arcade/play', 'ben', thing)).json.text, [['', 'West of House'], ['typed', '>north', '@ben.test']]);
             //  a game that isn't the room's own keeps nothing here
             h.stand(Ana, 8, 7);
             const other = `thing=${encodeURIComponent(h.ids.get('old machine')!)}`;

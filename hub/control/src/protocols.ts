@@ -159,7 +159,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  taken; a thing's takes), gone by with go, its id as the exit
         //  1.49: a game stepped away from, played by turns, or the room's
         //  own (a thing's arcade: away, open, turns, shared)
-        version: '1.49',
+        //  1.50: the arcade in parts (build_arcade_parts.md): a thing that is
+        //  a game server (serves), a terminal's server, slot and saves, what
+        //  was said there (arcade's lines), and a screen's input
+        version: '1.50',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -33,6 +33,7 @@ import { fetchPublicJson } from './net.ts';
 import { isDid } from './rules.ts';
 import { PlaceIdRe, World } from './world.ts';
 import { addedGames, Arcade, loadHubGames } from './arcade.ts';
+import { HubServer } from './game_server.ts';
 import { applyEdits, Building, HubActor } from './building.ts';
 import { ViewPackages } from './view_packages.ts';
 import { LocalesDir, Strings } from './strings.ts';
@@ -2196,7 +2197,7 @@ ${Usage}`);
                     world.later = (_ms, fn) => fn();
                     const rights = new BuildRights({ store, config, inAny: () => false, isAdmin: did => did === HubActor });
                     //  the hub's library, for edits that choose a look from it
-                    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn(), arcade: new Arcade(loadHubGames(new ViewPackages({}), addedGames(config.database))), ...libraryOf(hubLooksOf(config)) });
+                    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn(), arcade: new Arcade([new HubServer(loadHubGames(new ViewPackages({}), addedGames(config.database)))]), ...libraryOf(hubLooksOf(config)) });
                     const done = await applyEdits(building, edits as Record<string, unknown>[]);
                     for (const line of done.said) {
                         console.log(plain(line));

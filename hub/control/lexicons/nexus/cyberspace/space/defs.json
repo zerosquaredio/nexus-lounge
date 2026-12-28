@@ -1292,15 +1292,24 @@
           "type": "string",
           "maxLength": 16,
           "knownValues": ["rain", "node", "cast"],
-          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19); cast, what's played at the terminal that casts to it (1.47)."
+          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19); cast, what comes out of the terminal that is its input (1.47)."
         },
         "arcade": {
           "type": "unknown",
-          "description": "The game played at it (1.47): game, its name on the hub, and title; url, its page, run in a sandboxed frame, picture, its still picture, words and credit, where the hub has it; casts, the id of the thing whose screen it's cast to; busy, true while someone plays, and player, their person's id (left out for those who muted them); (1.49) away, true while they've stepped away from it, and open, true where someone else may have it from them now; turns, a game played by turns that saves as it goes, and shared, where it's the room's own: the next player goes on from the last."
+          "description": "The game played at it (1.47): game, its name on the hub, and title; url, its page, run in a sandboxed frame, picture, its still picture, words and credit, where the hub has it; casts, the id of the thing whose screen it's cast to; busy, true while someone plays, and player, their person's id (left out for those who muted them); (1.49) away, true while they've stepped away from it, and open, true where someone else may have it from them now; turns, a game played by turns that saves as it goes, and shared, where it's the room's own: the next player goes on from the last; (1.50) server, the id of the thing its games and saves come from; colour, the game's own; lines, the last of what was said in the room's own, for a screen to show as text with nobody playing, each [kind, text, by]: typed, a player's, with who typed it by name, or what the game said; whose, their person's ids, in step with the lines."
         },
         "solid": {
           "type": "unknown",
           "description": "What of it stops people walking (1.46): true, its whole size box; or a list of its solid parts, each {at: {x, z}, size: {x, z}} in metres in its own frame (x to its right, z ahead). Left out, it is walked through. A view draws its viewer's own steps as stopped by it too."
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "What a screen that shows cast is given (1.50): the id of the terminal whose game is cast to it, the one played at now where several are."
+        },
+        "serves": {
+          "type": "unknown",
+          "description": "It is a game server (1.50), which keeps games and what's saved in them: {server, games}, its name and what its games are called."
         },
         "cable": {
           "type": "string",

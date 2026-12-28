@@ -80,10 +80,30 @@ export function backCorner(group, at, back) {
     return { out: points.length ? far : 0, up };
 }
 
+//  How far out |toward| from |at| the foot of |group|'s model comes: what a
+//  cable along the floor meets
+const FootHeight = 0.3;
+export function footOut(group, at, toward) {
+    const v = new Vector3();
+    let far = 0;
+    group.updateWorldMatrix(true, true);
+    group.traverse(o => {
+        const p = o.isMesh && o.visible !== false && o.geometry.attributes.position;
+        for (let i = 0; i < (p ? p.count : 0); i++) {
+            v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).sub(at);
+            if (v.y < FootHeight) {
+                far = Math.max(far, v.dot(toward));
+            }
+        }
+    });
+    return far;
+}
+
 //  A wire's thickness: thin with packets on it (Medium, High); at Debug
 //  and Low, thicker as it's busier
-//  (a cast's crosses a hall, over people's heads: thicker)
-const radiusOf = (link, packets) => ('cast' === link.kind ? (link.streaming ? 0.022 : 0.014) : packets ? 0.008 : 0.006 + (link.busy || 0) * 0.006);
+//  (a cast's crosses a hall, over people's heads, and a game server's runs
+//  across its floor: thicker)
+const radiusOf = (link, packets) => ('cast' === link.kind || 'serve' === link.kind ? (link.streaming ? 0.022 : 0.014) : packets ? 0.008 : 0.006 + (link.busy || 0) * 0.006);
 
 //  A cable along |points|: straight runs, each corner rounded by a curve
 //  that stays within it (never below the floor it runs on)
@@ -238,8 +258,9 @@ export class Wires {
             this.pulse(w, seconds, packets);
             //  a deck's wire ends at its owner's hip, where a deck would hang
             const cast = 'cast' === w.link.kind && w.toObj;
-            const end = cast ? this.foot(w, seconds) : w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
-            const start = cast ? this.top(w, end, seconds) : this.plug(w, end, seconds);
+            const served = 'serve' === w.link.kind && w.toObj;
+            const end = cast ? this.foot(w, seconds) : served ? this.socket(w, 'to', w.toObj, w.obj, seconds) : w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
+            const start = cast ? this.top(w, end, seconds) : served ? this.socket(w, 'from', w.obj, w.toObj, seconds) : this.plug(w, end, seconds);
             if (!w.ends || w.ends[0].distanceToSquared(start) > 0.0004 || w.ends[1].distanceToSquared(end) > 0.0004) {
                 w.ends = [start.clone(), end.clone()];
                 this.lay(w, start, end, packets);
@@ -328,6 +349,20 @@ export class Wires {
             at.y = w.toBox.min.y;
         }
         return at;
+    }
+
+    //  Where a server's cable leaves it, and goes into its terminal (|end|:
+    //  from, to): low on the side of |obj| facing |other|, found again as its
+    //  model comes or either is moved
+    socket(w, end, obj, other, seconds) {
+        const at = obj.getWorldPosition(new Vector3());
+        const to = other.getWorldPosition(new Vector3()).sub(at).setY(0).normalize();
+        const key = [obj.rotation.y, to.x, to.z].map(v => v.toFixed(3)).join();
+        const was = w.sockets?.[end];
+        if (!was || was.key !== key || (!was.out && seconds - was.at > 1)) {
+            w.sockets = { ...w.sockets, [end]: { key, at: seconds, out: footOut(obj, at, to) } };
+        }
+        return at.addScaledVector(to, Math.max(0, w.sockets[end].out - 0.02)).setY(at.y + 0.05);
     }
 
     //  |w|'s thing's outline about where it is (|at|), measured again until

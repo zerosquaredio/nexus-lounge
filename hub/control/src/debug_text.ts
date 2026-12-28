@@ -177,6 +177,9 @@ export function wireWords(l: Link): string {
     if ('cast' === l.kind) {
         return `what's played, cast to it, ${l.streaming ? 'streaming' : 'nobody playing'}`;
     }
+    if ('serve' === l.kind) {
+        return `its games and saves, from a game server, ${l.streaming ? 'in use' : 'nobody playing'}`;
+    }
     if ('terminal' === l.kind) {
         return `a node terminal opening ${(l.nodes ?? []).join(', ') || 'no node'}`;
     }

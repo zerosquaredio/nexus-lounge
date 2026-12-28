@@ -7,7 +7,7 @@ the games and the saved games, and serves them to the deck. Each has one role,
 and can be copied, have its code changed, and be connected to a store in the
 hub or in someone's node.
 
-Status: proposed; the decisions in §5 are to be agreed. Nothing here is built.
+Status: step 1 is built, on the test hub (2026-12-27); the rest is proposed.
 
 ## 1. The parts
 
@@ -22,6 +22,24 @@ These are the node spec's words (resource_node.md §1.2). A game server is a
 service of a **node**, as radio stations and screens are; the hub's own node
 has the first. A node is unseen, so a server is seen as a thing in the room (a
 rack, say) that is a node terminal to it, or not at all.
+
+### A server is more than games
+
+The owner's, 2026-12-27: the server unit stands for whatever a hub or a node
+runs itself, that a game or an object can't run in the browser or as
+WebAssembly. What a unit offers are **services**, each with its own interface:
+
+| Service | What runs, and where | What a terminal gets |
+|---|---|---|
+| `games` (step 1) | Nothing: packages and saves kept | A package and a save, run by the deck |
+| `database` | A database on the hub or node (SQL behind it) | Named questions and changes its owner wrote, never raw SQL |
+| `streamed game` | A program on the node, on its own graphics card | Its picture and sound out, the player's keys in |
+
+A game says in its manifest which services it needs, and the terminal lets it
+reach those on its own server and nothing else, so the frame still has no
+network. Only a node's owner chooses what their node runs; the hub never sends a
+program to run there. A streamed game's picture is another `picture` output, so
+the deck, the wall and Watch full screen take it as they are.
 
 ## 2. What goes between them
 
@@ -63,6 +81,14 @@ checked. Pictures go through the voice server, which the hub lets each person in
    terminals name a server, a game and a slot; outputs with a kind; a screen has
    an input. The room's Zork then stays on its wall as text while nobody plays.
    What's live is carried over by a migration; its saves with it.
+   *Built:* `src/game_server.ts` (`GameServer`, `HubServer`, the `game_save`
+   table by server, slot and game, schema 57); a terminal's facts `server`,
+   `slot` and `saves` (room or own), a server's `serves`, a screen's `input`
+   (space protocol 1.50). What a game says goes as lines beside its save, signed
+   by the hub, and `TextScreen` draws them. The server is a tower in the
+   arcade's northwest corner, wired to its eight terminals (the Wires button).
+   It isn't in the middle of the room: the camera behind someone at a terminal
+   is there. Two terminals given one slot are played one at a time.
 2. **Copying and changing.** The three shown and set in build mode: a server's
    games, a terminal's server, game, slot, players and screen, a screen's input
    and look. Copying a terminal keeps its settings and gives it a new slot.
@@ -71,6 +97,10 @@ checked. Pictures go through the voice server, which the hub lets each person in
 4. **Changed code.** A game is changed by copying its package. A terminal's or a
    screen's own program is a WebAssembly one, run as live objects' and nodes'
    screens' are (metered, reaching nothing but its input).
+
+5. **Other services** (§1): a database first, on the hub and then a node, for
+   high scores and what outlives a game; then a game streamed from a node's
+   graphics card, one player at a time, tried first on the owner's own.
 
 Then passing the controls, and two players at once, are a terminal's rules, not a
 game's (build_hub_areas.md).
@@ -83,7 +113,7 @@ game's (build_hub_areas.md).
    and with no network, as now.
 2. **A copied terminal** begins a story of its own. Proposed: yes, unless given
    another's slot by name.
-3. **Servers seen.** Proposed: a rack in the arcade's back room or by a wall, wired
+3. **Servers seen.** Agreed (the owner, 2026-12-27), and built: a tower in a corner, wired
    to its terminals, so the netmap shows the whole path.
 4. **A stranger's server keeps saves,** so its owner can read them. Proposed: the
    terminal's panel says whose server it is before one plays.

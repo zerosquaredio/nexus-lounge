@@ -822,19 +822,26 @@ browser; nothing is shared between terminals.
 
 **Zork I, II and III** are stories you type to. Three of the terminals with a
 big screen hold **the room's own story**: it goes on from whoever played last,
-and everyone reads along on the wall. Each line says who typed it. When whoever is typing steps away, or
+and everyone reads along on the wall. With nobody playing, the wall shows how
+far it has got, for the next to walk up and go on. Each line says who typed it. When whoever is typing steps away, or
 types nothing for a minute, press **Take the next turn**. Three of the retro
 machines along the walls have the same stories for you alone. Type what you do and press **Enter**: OPEN MAILBOX,
 NORTH, TAKE LAMP, INVENTORY.
 
 - **Your own story goes on where you left off,** in the same browser; the
-  room's is kept with its terminal. RESTART begins again.
+  room's is kept on the game server. RESTART begins again.
 - **SAVE** keeps one place (the room's story has one for everyone) to come back to, and **RESTORE** goes back to it. A
   second SAVE takes the first one's place.
 - **The up and down arrows** bring back what you typed before; **Page Up**
   and **Page Down** scroll.
 - **On a phone,** tap the text to bring up the keyboard.
 - The retro machines have no screen on the wall, so nobody can watch there.
+
+**The game server** is the lit tower in the corner to the left as you come in.
+It holds the games and the room's saved stories, and hands them to the
+terminals. Press **Wires** to see how it all joins up: from the server to each
+terminal, and from each terminal to its screen. Click the tower to read which
+games are on it.
 
 ## The cable, and where you plug in
 

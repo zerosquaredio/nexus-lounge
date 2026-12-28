@@ -249,6 +249,10 @@ function openObject(id, settings) {
     //  a globe with satellites (H50 step 3): the Earth flat, the
     //  stations over it
     if ('built' === o.type && o.globe && o.orbits) { groundTrack(panel, o); }
+    //  a game server: what's on it
+    if ('built' === o.type && o.serves) {
+        panel.insertBefore(html('p', 'A game server. It holds the games and the room\u2019s saved games, and the terminals here are served from it: ' + (o.serves.games.join(', ') || 'no games yet') + '.'), shown.forms);
+    }
     //  one not connected: what it needs
     if ('built' === o.type && o.globe && !o.orbits) {
         panel.insertBefore(html('p', o.node ? 'Its data input is connected, but no satellites have come yet.' : 'Its data input isn\u2019t connected, so it shows no satellites. Its builders connect it to a source of orbits: in build mode, Wiring, Data input (or /connect ' + o.title + ' to hub).', 'dim'), shown.forms);
@@ -679,7 +683,7 @@ function openTerminal(id, tab) {
                     var ids = [];
                     ds.forEach(function (d) { ids = ids.concat(d.ids || [d.node]); });
                     var rows = [];
-                    state.links.forEach(function (l) { if (l.zone === o.zone && 'terminal' !== l.kind && ids.indexOf(l.node) >= 0) { rows.push(l); } });
+                    state.links.forEach(function (l) { if (l.zone === o.zone && 'terminal' !== l.kind && 'serve' !== l.kind && ids.indexOf(l.node) >= 0) { rows.push(l); } });
                     if (!rows.length) { into.appendChild(html('p', 'Nothing here is driven by its nodes.')); return; }
                     var t = table(['Thing', 'Node', 'Its wire', 'Its program']);
                     rows.forEach(function (l) {
@@ -711,9 +715,8 @@ function openTerminal(id, tab) {
 var gamePlaying = null, gameAt = null, gameWatched = null;
 //  the terminal whose game shows on the screen |o|, if any's does
 function castingTo(o) {
-    var found = null;
-    state.entities.forEach(function (e) { if ('built' === e.type && e.arcade && e.arcade.casts === o.id && e.zone === o.zone) { found = e; } });
-    return found;
+    var found = o.input && state.entities.get(o.input);
+    return found && found.arcade ? found : null;
 }
 //  the thing one is using now: the game one plays at, else what's open in
 //  the interface window, else in the side panel (building it isn't using it)
@@ -872,7 +875,7 @@ function updateIface() {
     while (into.firstChild) { into.removeChild(into.firstChild); }
     state.links.forEach(function (l) {
         //  (a seat's link to its game is no node's)
-        if (l.zone !== shown.iface || 'seat' === l.kind || 'cast' === l.kind) { return; }
+        if (l.zone !== shown.iface || 'seat' === l.kind || 'cast' === l.kind || 'serve' === l.kind) { return; }
         var thing = state.entities.get(l.from);
         var name = thing ? (thing.title || nameOf(thing)) : l.from;
         var line = 'terminal' === l.kind ? name + ' (a node terminal)' : name + ': ' + Busy[l.busy || 0];

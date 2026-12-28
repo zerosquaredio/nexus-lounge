@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { KeptStatements } from './kept_statements.ts';
 import { HubError } from './errors.ts';
+import { savesFromStories } from './game_server.ts';
 import { hashToken, newToken, tokenMatches } from './tokens.ts';
 import { HubNames, isDid, nameProblem } from './rules.ts';
 import { plain } from './input.ts';
@@ -81,7 +82,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 56;
+const SchemaVersion = 57;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -710,12 +711,16 @@ CREATE TABLE IF NOT EXISTS theme_board (
 --  decision 4.4): a Kokoro voice from their node or a board's, served to
 --  those who hear them; where it came from, its name, and whether this
 --  hub's admin stopped it
--- what the room's own game at an arcade's terminal has saved (arcade.ts)
-CREATE TABLE IF NOT EXISTS arcade_story (
-    thing TEXT PRIMARY KEY,
+-- what games have saved on their server (game_server.ts): under the slot a
+-- terminal gave, with what they said as lines of text beside it
+CREATE TABLE IF NOT EXISTS game_save (
+    server TEXT NOT NULL,
+    slot TEXT NOT NULL,
     game TEXT NOT NULL,
     kept TEXT NOT NULL,
-    at TEXT NOT NULL
+    lines TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (server, slot, game)
 );
 CREATE TABLE IF NOT EXISTS voice_file (
     sha256     TEXT PRIMARY KEY,
@@ -985,6 +990,11 @@ export class Registry {
         const banCols = this.db.prepare('PRAGMA table_info(sound_ban)').all() as { name: string }[];
         if (!banCols.some(c => 'kind' === c.name)) {
             this.db.exec("ALTER TABLE sound_ban ADD COLUMN kind TEXT NOT NULL DEFAULT 'sound'");
+        }
+        //  games' saves, by server and slot (schema 57)
+        if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'arcade_story'").get()) {
+            savesFromStories(this.db);
+            this.db.exec('DROP TABLE arcade_story');
         }
         this.dropKindChecks();
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);

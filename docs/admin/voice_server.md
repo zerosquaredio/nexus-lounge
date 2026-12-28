@@ -361,9 +361,22 @@ given its game by a file of edits (`hubctl world apply`): its `arcade` fact
 names the game's folder, and `casts` the thing whose `screen` is `cast`.
 Without `casts` it can be played but not watched.
 
+**A game server and its terminals** are set the same way, by facts:
+
+| Fact | On | What it says |
+|---|---|---|
+| `serves` | the server | `hub`: the hub's games and saves (the one there is so far), or `none` |
+| `server` | a terminal | the thing it's served from, by its title. Left out, the hub's, with no wire drawn |
+| `slot` | a terminal | the name its saves are kept under in this place: two given the same one share a story, one player at a time. Left out, its own |
+| `saves` | a terminal | `room`, everyone goes on with one game, or `own`, each player's in their browser. Left out, `room` where it casts |
+
+If the thing named as `server` is taken away or serves nothing, its terminals
+have no game until they name another, or `none`.
+
 A game whose `game.json` says `"turns": true` saves as it goes and is played by
-turns. At a terminal that casts, it's the room's own: its saves (at most 24 KB)
-are kept in the hub's database with the terminal, and the next player goes on from them. The
+turns. At a terminal that casts, it's the room's own: its saves (at most 24 KB,
+with the last of what was said) are kept in the hub's database, in `game_save`,
+and the next player goes on from them. The wall shows those words while nobody plays. The
 others wait for a player who steps away, for five minutes.
 
 **Stories to type to** (Zork and others of its kind) need no page of their own:

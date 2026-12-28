@@ -94,6 +94,9 @@ export function wireWords(link) {
     if ('cast' === link.kind) {
         return 'cast' + (link.streaming ? ', streaming' : '');
     }
+    if ('serve' === link.kind) {
+        return 'games and saves' + (link.streaming ? ', in use' : '');
+    }
     if ('terminal' === link.kind) {
         return 'terminal: ' + linkNodes(link).join(', ');
     }
