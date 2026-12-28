@@ -42,7 +42,8 @@ there; the owner's screenshots show it (2026-12-27).
   Undo would undo ("Grab Objects"). What can't be done now is greyed, not gone (Redo).
   The wedge pointed at grows, and its picture shows in the middle.
 - **The inspector stands in the world** beside the avatar, upright and at an angle, and
-  stays while one looks about, with a pin and a cross. The tree is on the left (a tick
+  stays while one looks about, with a pin and a cross. It is an object too: grabbed (right-click) and moved
+  about like any other (the owner's, 2026-12-27). The tree is on the left (a tick
   on each part), the chosen part's fields on the right, with Reset for place, turn and
   size, Jump To, Bring To, and copy and delete on each component.
 - **An avatar is held like anything else:** its parent goes from "Users" to "Holder".
@@ -98,11 +99,13 @@ there; the owner's screenshots show it (2026-12-27).
       Undo saying what it undoes; what can't be done now greyed.
    2. **Redo**, which we don't have (Ctrl+Shift+Z).
    3. The panel, in 3D, standing beside its thing: the same panel, seen by oneself
-      only, moved by its top edge, closed by its cross. A pin keeps it when something
+      only, closed by its cross. It behaves as a thing does (the owner's, 2026-12-27):
+      grabbed with the right button and carried about the room, nearer and farther with
+      the mouse wheel, and left where it's let go. A pin keeps it when something
       else is selected, so two can be compared, and a setting copied across. On the flat
       map and on phones it stays where it is now.
    4. Jump to it, bring it to me, and reset its place, turn and size, in the panel.
-   Later: showing one's panel to others in the room; drawn in the scene itself for VR,
+   Later: the panel a real thing of the room, that others see and may be handed; drawn in the scene itself for VR,
    where a page's own fields can't be shown.
 6. **Avatars as things** (§4).
 
