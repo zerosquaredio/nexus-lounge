@@ -11,6 +11,7 @@ import { facingFrom, featuresOf, findFeature, placeByRule, whereWords } from '..
 import { Registry } from '../src/registry.ts';
 import { point } from '../src/space.ts';
 import { LocalesDir, Strings } from '../src/strings.ts';
+import { Throwing } from '../src/throwing.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 import { Drafts } from '../src/drafts.ts';
@@ -1139,6 +1140,48 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal((await building.edit(Ana, { op: 'throw', pitch: 'up' } as never)).code, 'edit.bad');
     });
 
+    it('throws among what stands there (throwing.ts): onto a table, lying as it fell, for every view', async () => {
+        const { building, world, quiet } = made();
+        const engine = new Throwing(world);
+        building.deps.throws = { engine, shapes: { get: () => null, want: async () => {} }, model: () => null };
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'table', at: { x: 0, z: -2 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 2.4, y: 0.8, z: 2 } });
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'book', at: { x: 0, z: 2 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i2', size: { x: 0.2, y: 0.3, z: 0.06 } });
+        await building.say(Ana, '/carry book any to the hub');
+        world.walk(Ana, 0, 2);
+        await building.say(Ana, '/take book');
+        quiet();
+        await engine.ready();
+        const start = Date.now();
+        building.now = () => start;
+        const e = () => building.entities('en').find(x => 'built:i2' === x.id)!;
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'throw', at: { x: 0, z: -2 } })), [true, 'carry.thrown']);
+        assert.ok(e().flight!.every(p => 4 === p.turn?.length), 'each piece says how it is turned');
+        assert.deepEqual(e().turned, { mid: 0.15, half: 0.15 });
+        const l = building.loose.get('i2')!;
+        building.now = () => l.since + 1;
+        assert.ok(Math.abs(e().at.y! - 0.8) < 0.02 && Math.hypot(e().at.x, e().at.z + 2) < 1.2, `on the table: ${JSON.stringify(e().at)}`);
+        const lies = e().turned!;
+        assert.ok(lies.turn && lies.mid < 0.16, `it fell over: ${JSON.stringify(lies)}`);
+        //  as it's seen as it lands
+        const end = l.play!.legs!.at(-1)!.pieces.at(-1)!;
+        assert.deepEqual(end.turn, lies.turn);
+        assert.ok(Math.abs(end.at.y + 0.15 - (e().at.y! + lies.mid)) < 0.006);
+        //  picked up, it's upright in one's hand
+        world.walk(Ana, e().at.x, e().at.z);
+        await building.say(Ana, '/take book');
+        quiet();
+        assert.ok(e().heldBy && !e().turned);
+        //  a paper plane still glides by formula
+        await building.edit(Ana, { op: 'facts', thing: 'i2', lift: 0.6, drift: 1 } as never);
+        building.now = () => start + 120_000;
+        assert.ok((await building.edit(Ana, { op: 'throw', facing: 0 })).ok);
+        assert.ok(e().flight && !e().turned);
+    });
+
     it('resets a place (10c): now by its owners, every so many hours, or once it has been empty a while; what is held stays held', async () => {
         const { building, world, store, quiet } = made();
         world.enter(Ana);
@@ -1973,7 +2016,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.60', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.61', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition', 'figure']);
     });

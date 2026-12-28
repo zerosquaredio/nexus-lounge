@@ -34,6 +34,7 @@ import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
 import { BuildingFigures, type FigureLooks } from './building_figures.ts';
 import { BuildingParts, type PartedModel, partsOf } from './building_parts.ts';
+import { BuildingThrows, type Throws } from './building_throws.ts';
 import type { Wearing } from './profiles.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
@@ -147,6 +148,8 @@ export interface BuildingDeps {
     figures?: FigureLooks;
     //  the model a thing of these facts is drawn as, and its parts
     partsOf?: (data: Record<string, unknown>) => PartedModel | null;
+    //  throws that meet what's in a place; none: flown by formula
+    throws?: Throws;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  why |did| may not build in |placeId| at all, drafts too (a
@@ -212,6 +215,7 @@ export class Building {
     readonly figures = new BuildingFigures(this);
     readonly parts = new BuildingParts(this);
     readonly undoing = new BuildingUndo(this);
+    readonly throwing = new BuildingThrows(this);
 
     deps: BuildingDeps;
     now: () => number;
@@ -417,11 +421,18 @@ export class Building {
                     e.at = leg.at;
                     e.flight = leg.pieces;
                     e.since = new Date(leg.start).toISOString();
+                    if (l.play?.half) {
+                        e.turned = { mid: l.play.half, half: l.play.half };
+                    }
                     //  lifted (10e): views draw its arcs with the lighter gravity
                     const lift = Number(this.kits.resolve(i).data.lift ?? 0);
                     if (lift) {
                         e.physics = { ...(e.physics ?? {}), g: (place.physics?.g ?? 9.8) * (1 - lift) } as BuiltEntity['physics'];
                     }
+                }
+                const lies = leg ? null : this.throwing.lies(l);
+                if (lies) {
+                    e.turned = lies;
                 }
                 if (l.held) {
                     e.heldBy = `person:${l.held}`;

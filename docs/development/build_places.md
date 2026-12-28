@@ -346,7 +346,7 @@ views can rely on:
 | Level | What the host does | What views can count on |
 |---|---|---|
 | 0, symbolic | places and `near` (stage 1) | where things are, in words |
-| 1, calculated | positions; throws and jumps by formula (§6.2); movement trusted within the limits below | everyone sees the same rest positions |
+| 1, calculated | positions; throws and jumps by formula (§6.2), or, since space 1.61, a built thing's throw worked out once against what's in the place (hub plan H57) and sent as a path; movement trusted within the limits below | everyone sees the same rest positions |
 | 2, checked | as 1, and moves checked against the room's walls, by its walkable area from its 3D model | no one walks through walls |
 | 3, simulated | a fixed-rate physics loop: things colliding, catching, pushing; positions streamed | a game server |
 

@@ -173,12 +173,15 @@ function ballArcHit(r: number, at: Vec, v: Vec, g: number, until: number): numbe
 //  with velocity |v| (m/s), moving as |kind| says, until the next piece.
 //  An "arc" falls under |g| (y = at.y + v.y s - g s^2 / 2, s in seconds
 //  into the piece); a "glide" slows by |damping| (p = at + v (1 - e^-ks) / k);
-//  "rest" stays at |at|.
+//  a "line" goes on at |v|; "rest" stays at |at|.
+//  |turn|, where a thing tumbles (throwing.ts): how it's turned as the piece
+//  begins, about its middle, going evenly to the next piece's by its end
 export interface Piece {
     t: number;
-    kind: 'arc' | 'glide' | 'rest';
+    kind: 'arc' | 'line' | 'glide' | 'rest';
     at: Vec;
     v: Vec;
+    turn?: [number, number, number, number];
 }
 
 export interface Flight {
@@ -372,6 +375,9 @@ export function positionAt(physics: Pick<Physics, 'g' | 'damping'>, f: Pick<Flig
     const { at, v } = piece;
     if ('arc' === piece.kind) {
         return { x: at.x + v.x * s, y: Math.max(0, at.y + v.y * s - (physics.g * s * s) / 2), z: at.z + v.z * s };
+    }
+    if ('line' === piece.kind) {
+        return { x: at.x + v.x * s, y: at.y + v.y * s, z: at.z + v.z * s };
     }
     if ('glide' === piece.kind) {
         const e = (1 - Math.exp(-physics.damping * s)) / physics.damping;

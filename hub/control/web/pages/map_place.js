@@ -179,6 +179,16 @@ function hubPosAt(item, zone, when) {
         item.flight.forEach(function (x) { if (x.t <= ms) { p = x; } });
         var s = Math.max(0, (ms - p.t) / 1000), last = item.flight[item.flight.length - 1];
         var moving = ms < last.t;
+        if (p.turn) {
+            //  one that tumbles (1.61): its foot as it would stand, below the
+            //  floor when it lies lower than that; how far it's turned from
+            //  this piece's turn to the next's
+            var next = item.flight[item.flight.indexOf(p) + 1] || p, fall = 'arc' === p.kind ? ph.g * s * s / 2 : 0;
+            return {
+                x: p.at.x + p.v.x * s, y: p.at.y + p.v.y * s - fall, z: p.at.z + p.v.z * s, moving: moving,
+                turning: { from: p.turn, to: next.turn || p.turn, part: next === p ? 0 : Math.min(1, (ms - p.t) / Math.max(1, next.t - p.t)) }
+            };
+        }
         if ('arc' === p.kind) {
             return { x: p.at.x + p.v.x * s, y: Math.max(0, p.at.y + p.v.y * s - ph.g * s * s / 2), z: p.at.z + p.v.z * s, moving: moving };
         }

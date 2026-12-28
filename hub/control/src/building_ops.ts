@@ -1034,6 +1034,10 @@ export interface BuiltEntity {
     flight?: Piece[];
     since?: string;
     physics?: { damping?: number; g?: number };
+    //  one that tumbles, or lies as it fell (throwing.ts): turned about its own
+    //  middle, |half| above its foot as it stands, which is |mid| above |at|;
+    //  |turn| how it lies (in the air, its flight's pieces say)
+    turned?: { mid: number; half: number; turn?: [number, number, number, number] };
     //  step 10d: its colour (#rrggbb), what play may change of it, for a
     //  tool which; what play changed (its colour, its size times scale);
     //  held out by a grabber

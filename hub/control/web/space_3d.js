@@ -21,7 +21,7 @@
 import {
     Box3, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, HemisphereLight, Line,
     LineBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, NeutralToneMapping, NoToneMapping,
-    PCFShadowMap, PerspectiveCamera, PMREMGenerator, Raycaster, Scene, TextureLoader, Vector2, Vector3,
+    PCFShadowMap, PerspectiveCamera, PMREMGenerator, Quaternion, Raycaster, Scene, TextureLoader, Vector2, Vector3,
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
@@ -1830,12 +1830,16 @@ class View3D {
                 //  on top of a thing's own ground (a slab, a house's floor):
                 //  who walks, and what was dropped there
                 const stands = !held && !m.item.seat && !m.item.heldBy && (m.item.carry || 'built' !== m.group.userData.kind);
-                if (stands && 'weightless' !== this.map.physicsOf(zone).mode) {
+                const tumbled = !held && !m.item.heldBy && m.item.turned;
+                if (stands && !p.turning && 'weightless' !== this.map.physicsOf(zone).mode) {
                     p = this.grounds.raised(m, p, dt);
                 } else {
                     m.lift = undefined;
                 }
                 m.group.position.set(p.x, p.y || 0, p.z);
+                if (tumbled || m.tumbled) {
+                    this.tumble(m, p, tumbled);
+                }
                 //  (none where there's no floor: a weightless sphere's)
                 m.shadow.visible = above > 0.05 && (this.low || 0) >= 0;
                 m.shadow.position.set(p.x, (m.lift || 0) + 0.02, p.z);
@@ -2042,6 +2046,36 @@ class View3D {
             return;
         }
         r.y += by * Math.min(1, dt * FaceSpeed);
+    }
+
+    //  Mover |m| at |p| turned as it tumbles, or lies as it fell (|how|: a
+    //  thing's turned, 1.61), about its own middle; upright again without
+    tumble(m, p, how) {
+        const { group } = m;
+        m.tumbled = !!how;
+        if (!how) {
+            group.rotation.set(0, 'number' === typeof m.item.facing ? turnOf(m.item.facing) : group.rotation.y, 0);
+        } else {
+            const q = group.quaternion;
+            if (p.turning) {
+                q.fromArray(p.turning.from).slerp(new Quaternion().fromArray(p.turning.to), p.turning.part);
+            } else if (how.turn) {
+                q.fromArray(how.turn);
+            }
+            q.normalize();
+            const up = new Vector3(0, how.half, 0).applyQuaternion(q);
+            group.position.set(p.x - up.x, (p.y || 0) + how.mid - up.y, p.z - up.z);
+        }
+        //  its name still over it
+        const tag = this.thingTags.get(m.item.id);
+        if (tag && tag.parent === group) {
+            tag.userData.over ??= tag.position.y;
+            tag.position.set(0, tag.userData.over, 0);
+            if (how) {
+                const over = new Vector3(0, tag.userData.over - how.half, 0).applyQuaternion(group.quaternion.clone().invert());
+                tag.position.set(over.x, over.y + how.half, over.z);
+            }
+        }
     }
 
     //  How far along |v| from |me| is clear of |zone|'s own buildings, and of

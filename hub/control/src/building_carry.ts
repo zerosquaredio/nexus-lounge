@@ -17,8 +17,9 @@ import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
 import { facingFrom, findFeature, plainName, whereWords, withArticle } from './placement.ts';
 import { type Point, point } from './space.ts';
 import { stepStation } from './stations.ts';
+import type { Thrown } from './throwing.ts';
 import {
-    BoardItems, DefaultItems, facingOf, HandHeight, type Move, type Place, ThrowMaxSpeed, type Turning,
+    BoardItems, DefaultItems, facingOf, HandHeight, type Move, type Place, type ThingLeg, ThrowMaxSpeed, type Turning,
 } from './world.ts';
 import type { Instance } from './world_store.ts';
 
@@ -394,6 +395,7 @@ export class BuildingCarry {
         }
         const attrs = l?.play?.attrs;
         this.b.loose.set({ id, place: placeId, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.b.now(), ...(attrs ? { play: { attrs } } : {}) });
+        this.b.throwing.prepare(placeId);
         this.event({ thing: id, event: 'taken', by: did, place: placeId, at });
         const thing = this.b.kits.resolve(raw);
         this.b.tellRoom(did, placeId, null, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), 'carry.room.taken', { who: this.b.nameOf(did), thing: withArticle(title(thing), 'the') }));
@@ -870,6 +872,7 @@ export class BuildingCarry {
         }
         const attrs = { ...(l?.play?.attrs ?? {}), grabbed: true };
         this.b.loose.set({ id: target.id, place: place.id, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.b.now(), play: { attrs } });
+        this.b.throwing.prepare(place.id);
         this.event({ thing: target.id, event: 'taken', by: did, place: place.id, at });
         tell('tool.room.grabbed', {});
         this.b.deps.changed?.();
@@ -936,6 +939,31 @@ export class BuildingCarry {
         const from = ahead ? point(ahead.x, ahead.z, (me.y ?? 0) + HandHeight) : point(me.x, me.z, (me.y ?? 0) + HandHeight);
         let v: { x: number; y: number; z: number };
         let facing = s.facing ?? held.facing;
+        const lift = Number(thing.data.lift ?? 0);
+        const drift = Number(thing.data.drift ?? 0);
+        const shaped = (lift || drift) && 'gravity' === physics.mode;
+        const passes = (a: string, b: string) => !this.mayGo(thing, raw.place, a, b);
+        //  among what's there, tumbling (throwing.ts), where it can be
+        const scale = Number(held.play?.attrs?.scale ?? 1);
+        const engine = shaped ? undefined : this.b.deps.throws?.engine;
+        const body = engine && this.b.throwing.body(thing, scale);
+        const leaving = (facing: number) => ({
+            place: place.id,
+            //  held by its foot, a tall thing's middle a little above the hand
+            from: { x: from.x, y: from.y! + Math.min(0.3, body!.size.y / 2), z: from.z },
+            facing,
+            body: body!,
+            //  its own bounce; else half what the place would give a ball
+            keeps: 'number' === typeof thing.data.bounce ? (thing.data.bounce as number) : (1 - physics.bounce) / 2,
+            passes,
+            solids: (p: string) => this.b.throwing.solids(p),
+        });
+        //  over its top, the harder the faster
+        const over = (v: { x: number; z: number }, most: number) => {
+            const k = Math.min(0.5, most / (Math.hypot(v.x, v.z) || 1));
+            return { x: v.z * k, y: 0, z: -v.x * k };
+        };
+        let thrown: Thrown | null = null;
         if (op.at) {
             //  toward a spot: launched at 45° (level where there's no
             //  gravity), its speed found so it rests there, or as near
@@ -959,6 +987,7 @@ export class BuildingCarry {
                 }
             }
             v = velocity(hi);
+            thrown = engine?.throwAt({ ...leaving(facing), spin: over(v, 1.5) }, op.at, velocity, hi, top) ?? null;
         } else {
             //  a way, up so far, so hard
             const f = ((undefined !== op.facing ? op.facing : facing) * Math.PI) / 180;
@@ -966,24 +995,32 @@ export class BuildingCarry {
             const u = Math.min(1, Math.max(0.05, op.strength ?? 0.6)) * top;
             v = { x: Math.sin(f) * Math.cos(p) * u, y: Math.sin(p) * u, z: -Math.cos(f) * Math.cos(p) * u };
             facing = norm(undefined !== op.facing ? op.facing : facing);
+            thrown = engine?.throw({ ...leaving(facing), v, spin: over(v, 6) }) ?? null;
         }
         //  through the gates it may pass (§10.3), off the others; or a shaped
         //  flight, lifted and drifting (10e), kept to this place, its gates
         //  as walls
-        const lift = Number(thing.data.lift ?? 0);
-        const drift = Number(thing.data.drift ?? 0);
-        const shaped = (lift || drift) && 'gravity' === physics.mode;
-        const legs = shaped
+        const legs: Pick<ThingLeg, 'place' | 'at' | 'pieces' | 'startMs' | 'endMs'>[] = thrown
+            ? thrown.legs
+            : shaped
             ? (() => {
                   const f = drifting(physics, box, from, v, lift, drift, (parseInt(held.id.slice(1), 10) * 7919 + this.b.now()) % 2147483647);
                   return [{ place: place.id, from, at: point(f.rest.x, f.rest.z, f.rest.y), pieces: f.pieces, startMs: 0, endMs: f.restMs, gate: null }];
               })()
-            : world.legsOf(place.id, from, v, own, (a, b) => !this.mayGo(thing, raw.place, a, b));
+            : world.legsOf(place.id, from, v, own, passes);
         const start = this.b.now();
         const played: PlayLeg[] = legs.map(leg => ({ place: leg.place, start: start + leg.startMs, end: start + leg.endMs, at: leg.at, pieces: leg.pieces }));
         const last = played[played.length - 1]!;
         const { grabbed: _, ...attrs } = held.play?.attrs ?? {};
-        this.b.loose.set({ id: held.id, place: last.place, at: point(last.at.x, last.at.z, 0), facing, held: null, since: last.end, play: { legs: played, ...(Object.keys(attrs).length ? { attrs } : {}) } });
+        this.b.loose.set({
+            id: held.id,
+            place: last.place,
+            at: point(last.at.x, last.at.z, thrown ? last.at.y : 0),
+            facing: thrown?.facing ?? facing,
+            held: null,
+            since: last.end,
+            play: { legs: played, ...(thrown ? { half: body!.size.y / 2 } : {}), ...(thrown?.lies ? { lies: { ...thrown.lies, scale } } : {}), ...(Object.keys(attrs).length ? { attrs } : {}) },
+        });
         this.event({ thing: held.id, event: 'thrown', by: did, place: place.id, at: from });
         //  the model again as each leg begins, and when it lands
         const later = this.b.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());

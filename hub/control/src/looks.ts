@@ -1252,7 +1252,8 @@ export class WorldLooks {
         return c && !this.deps.blocked?.(c.sha256) ? c : null;
     }
 
-    private read(sha256: string): Buffer | null {
+    //  the served file |sha256|, whole
+    read(sha256: string): Buffer | null {
         const f = this.file(sha256) ?? this.deps.hub?.file(sha256) ?? null;
         try {
             return f ? readFileSync(f.path) : null;

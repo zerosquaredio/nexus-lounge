@@ -182,7 +182,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  edit, a thing's parts)
         //  1.60: a thing's model's materials changed (facts' materials, and those
         //  of its parts; a thing's materials; parting's materials and ready)
-        version: '1.60',
+        //  1.61: a thrown thing tumbles and rests on what it meets (its flight's
+        //  line pieces and their turn, a built thing's turned)
+        version: '1.61',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

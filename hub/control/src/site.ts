@@ -116,6 +116,8 @@ import { Presence, type DoorAccess } from './presence.ts';
 import { labelForHost } from './rules.ts';
 import { World, type Place } from './world.ts';
 import type { Point } from './space.ts';
+import { ModelShapes } from './shapes.ts';
+import { Throwing } from './throwing.ts';
 import { entrancePlace } from './mud_leaf.ts';
 import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus } from './board_places.ts';
 import { mobId, Mobs } from './mobs.ts';
@@ -990,6 +992,15 @@ export function createSite(deps: SiteDeps): Site {
             copyFile: (did, file) => copyFile(did, file),
             arcade,
             figures,
+            ...(deps.worldLooks
+                ? {
+                      throws: {
+                          engine: new Throwing(world!, log),
+                          shapes: new ModelShapes(sha256 => deps.worldLooks!.read(sha256), log),
+                          model: (data: Record<string, unknown>) => thingLook(deps.worldLooks!, data as Parameters<typeof thingLook>[1])?.sha256 ?? null,
+                      },
+                  }
+                : {}),
             partsOf: data => {
                 const look = deps.worldLooks && thingLook(deps.worldLooks, data as Parameters<typeof thingLook>[1]);
                 const parts = look && deps.worldLooks!.partsOf(look.sha256);

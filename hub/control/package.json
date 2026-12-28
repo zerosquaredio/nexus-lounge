@@ -23,6 +23,7 @@
     },
     "dependencies": {
         "@atproto/oauth-client-node": "0.5.13",
+        "@dimforge/rapier3d-deterministic-compat": "0.21.0",
         "@gltf-transform/core": "4.5.1",
         "@gltf-transform/extensions": "4.5.1",
         "assemblyscript": "0.28.20",

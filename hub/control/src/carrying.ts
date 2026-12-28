@@ -9,6 +9,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Piece } from './physics.ts';
 import { point, type Point } from './space.ts';
+import type { Lies } from './throwing.ts';
 
 //  a thing left away from home goes home after this (build_mobs.md §8)
 export const AwayMs = 24 * 60 * 60_000;
@@ -33,6 +34,11 @@ export interface Loose {
 export interface Play {
     legs?: PlayLeg[];
     attrs?: Record<string, unknown>;
+    //  thrown among what's there (throwing.ts): its middle's height above its
+    //  foot, as it flies; and how it lies after, unless it stands, when it was
+    //  |scale| times its size
+    half?: number;
+    lies?: Lies & { scale: number };
 }
 
 //  One leg of a flight, in one place: its pieces from |start| (ms since
@@ -150,7 +156,7 @@ export class LooseThings {
                 l.facing,
                 l.held,
                 l.since,
-                l.play && (l.play.legs?.length || (l.play.attrs && Object.keys(l.play.attrs).length)) ? JSON.stringify(l.play) : null
+                l.play && (l.play.legs?.length || l.play.lies || (l.play.attrs && Object.keys(l.play.attrs).length)) ? JSON.stringify(l.play) : null
             );
     }
 

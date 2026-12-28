@@ -135,8 +135,14 @@ thing is from where it set off, when and how, as the hub does: a walk
 from `from` to `at` from `since` at `speed` (with height, `y`), or a
 **flight**, `flight` beside them: pieces `[{ t, kind, at, v }]`, from `t`
 ms after `since`, each an `arc` (y falls by the zone's `g`), a `glide`
-(slowing by its `damping`: p = at + v (1 - e^-ks) / k) or `rest`. Each
-zone has `physics` `{ mode, g, bounce, bounces, damping, fly, level,
+(slowing by its `damping`: p = at + v (1 - e^-ks) / k) or `rest`. A thing
+that tumbles (space 1.61, the hub's `throwing.ts`) also has `line` pieces
+(on at `v`), and each piece a `turn`, a quaternion `[x, y, z, w]` from
+upright and facing south, going evenly to the next piece's by its end.
+The thing's `turned` `{ mid, half, turn? }` says it's turned about its own
+middle: `half` above its foot as it stands, `mid` above the spot it's at;
+`turn` how it lies once it has landed. A view that doesn't know these
+draws it upright. Each zone has `physics` `{ mode, g, bounce, bounces, damping, fly, level,
 host, height }` (`gravity` or `weightless`; level 1 on the hub), and may
 have `gates` `[{ name, title, wall, at, width, height, to, toGate }]`:
 walk-through openings on its walls, joined to a gate of the zone `to`;

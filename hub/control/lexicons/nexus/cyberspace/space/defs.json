@@ -1193,7 +1193,11 @@
           "items": {
             "type": "unknown"
           },
-          "description": "In the air (1.5): its flight's pieces in this place, from since, as a thrown thing's."
+          "description": "In the air (1.5): its flight's pieces in this place, from since, as a thrown thing's. One that tumbles (1.61) also has pieces of the kind line (going on at v), and each piece a turn: a quaternion [x, y, z, w], from upright and facing south, reached as the piece begins and going evenly to the next piece's by its end."
+        },
+        "turned": {
+          "type": "unknown",
+          "description": "It tumbles, or lies as it fell (1.61): {mid, half, turn}. It is turned about its own middle, which is half metres above its foot when it stands, and mid metres above the spot it is at; turn is how it lies, a quaternion [x, y, z, w] (in the air, its flight's pieces give it)."
         },
         "since": {
           "type": "string",
