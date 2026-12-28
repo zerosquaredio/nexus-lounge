@@ -4,6 +4,7 @@
 
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
+import type { FigureInfo } from './building_figures.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
 import type { Piece } from './physics.ts';
@@ -46,6 +47,8 @@ export const Commands = [
     'model',
     'shape',
     'solid',
+    'pose',
+    'copies',
     'wakes',
     'cable',
     'takes',
@@ -268,6 +271,10 @@ export interface EditOp {
     kit?: string;
     sized?: string;
     rule?: string;
+    //  for facts: how an avatar standing as a thing is posed (floppy: limp),
+    //  and who may copy it (own: its owner alone; any)
+    pose?: string;
+    copies?: string;
     //  step 10a: for facts, who may carry it and where it may go; for
     //  items, what the place lets be carried out and in, and how many
     //  things from elsewhere it holds
@@ -436,6 +443,8 @@ export const KindSizes: Record<string, { x: number; y: number; z: number }> = {
     //  a wall within a place (web/partition.js): long, up to the ceiling
     //  of most rooms, a hand thick
     partition: { x: 3, y: 2.6, z: 0.15 },
+    //  someone's avatar, standing (building_figures.ts): each has its own
+    figure: { x: 0.6, y: 1.7, z: 0.5 },
 };
 
 //  The tools that need no code: a paint gun (a thing's colour), an
@@ -715,6 +724,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['plays', 760],
         ['playsAs', 16],
         ['wakes', 8],
+        ['pose', 16],
+        ['copies', 8],
         ['cable', 24],
         ['takes', 100],
         ['taken', 8],
@@ -956,6 +967,9 @@ export interface BuiltEntity {
     tool?: string;
     play?: { colour?: string; scale?: number; glow?: boolean; heights?: 'true' | 'raised' };
     grabbed?: boolean;
+    //  someone's avatar, standing as a thing (building_figures.ts): whose,
+    //  how it's posed, and whether others may copy it; its look is |model|
+    figure?: FigureInfo;
     //  the look it wears (looks' LookRef): the hub's for its kind, for now
     model?: unknown;
     //  step 10e: its reactions, and how it flies

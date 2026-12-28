@@ -5,8 +5,9 @@
 import { AnimationMixer, Box3, LoopOnce, Vector3, WebGLRenderTarget } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { firstDetail, heldBytes, KeepSpare, lightFirst, seenSize, tooSlow, toLetGo, WorthSeeing } from './detail_guess.js';
+import { holdPose, Limp } from './figure_pose.js';
 import { applyOptions, readOptions } from './look_options.js';
-import { anotherOf, avatarClips, fetchGlb, freeModel, plainGlass, plainMetal, restingPose, sharedArmFit } from './model_load.js';
+import { anotherOf, avatarClips, fetchGlb, fitArms, freeModel, plainGlass, plainMetal, restingPose, sharedArmFit } from './model_load.js';
 import { WakeNear, Waker } from './model_wake.js';
 import { DetailNames, fit, flipFrame, isLook, LookHeights, lookUrl, triangles } from './space_common.js';
 import { fitFrame, openingOf } from './space_gates.js';
@@ -485,13 +486,15 @@ export class Wearing {
         }
         //  someone's look: as tall as they set it, else a plain figure
         //  at a figure's height (build_looks_content.md: scale)
+        //  (or an avatar standing as a thing, posed: figure_pose.js)
+        const someone = 'person' === group.userData.kind || !!(look && look.pose);
         const cm = look && Number(look.heightCm);
-        if ('person' === group.userData.kind && cm >= LookHeights[0] && cm <= LookHeights[1]) {
+        if (someone && cm >= LookHeights[0] && cm <= LookHeights[1]) {
             heightTo(model, cm / 100);
-        } else if ('person' === group.userData.kind && !vrm) {
+        } else if (someone && !vrm) {
             heightTo(model, FigureMetres);
         }
-        if ('person' === group.userData.kind) {
+        if (someone) {
             centreOnFeet(model, vrm);
         } else if ('object' === group.userData.kind && cm >= ModelHeights[0] && cm <= ModelHeights[1]) {
             //  a mob or an object as tall as it's said to be, whatever
@@ -505,7 +508,7 @@ export class Wearing {
         //  for someone's look, as they chose: on this copy alone (a
         //  copied mesh has its own shape weights and shows or hides by
         //  itself; only its geometry is shared)
-        applyOptions(model, readOptions(gltf.userData), 'person' === group.userData.kind && look ? look.options : null);
+        applyOptions(model, readOptions(gltf.userData), someone && look ? look.options : null);
         if (clickAs) {
             model.userData = { ...clickAs, shared: !vrm };
         }
@@ -586,7 +589,8 @@ export class Wearing {
         //  bones, and the hub's shared ones (H43 step e) for each it
         //  hasn't, made for its bones (2026-12-18: an avatar with a walk
         //  of its own sits as the hub's do)
-        if (vrm && !this.v.still && !frozen) {
+        const pose = (look && look.pose) || null;
+        if (vrm && 'floppy' !== pose && (pose || !this.v.still) && !frozen) {
             const own = clips.length;
             const kept = (read.userData.hubKept ||= {});
             const made = await avatarClips(vrm, clips, undefined, kept);
@@ -605,6 +609,32 @@ export class Wearing {
             if (this.v.stopped || group.userData.gone) {
                 return model;
             }
+        }
+        //  an avatar standing as a thing: limp, or still in its pose. (One
+        //  that's no avatar has no joints the hub knows, so stands)
+        if (pose) {
+            if (vrm && 'floppy' === pose) {
+                vrm.humanoid.resetNormalizedPose();
+                vrm.hubLimp = new Limp(vrm, model, this.v.still);
+                if (vrm.expressionManager && vrm.expressionManager.getExpression('blink')) {
+                    vrm.expressionManager.setValue('blink', 1);
+                }
+            } else {
+                const mixer = holdPose(model, clips, pose, vrm);
+                if (vrm && vrm.hubArms) {
+                    //  once: nothing turns its arms back each frame
+                    fitArms(vrm, vrm.hubArms, mixer, clips);
+                    vrm.hubArms = null;
+                }
+            }
+            if (vrm) {
+                vrm.update(0);
+                if (vrm.springBoneManager) {
+                    model.updateWorldMatrix(true, true);
+                    vrm.springBoneManager.reset();
+                }
+            }
+            return model;
         }
         //  a door's or gate's look that opens: shut until someone comes
         //  (doorsAt), its "open" played then, its "close" after

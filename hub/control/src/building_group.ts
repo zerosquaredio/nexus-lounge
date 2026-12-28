@@ -26,10 +26,11 @@ export class BuildingGroup {
     }
 
     //  Why |did| may not have another like |thing|: it takes people to a place
-    //  they don't build in (as facts' takes); null if they may
+    //  they don't build in (as facts' takes), or it's someone else's avatar;
+    //  null if they may
     mayNotCopy(did: string, thing: Instance, t: T): EditReply | null {
         const to = 'string' === typeof thing.data.takes ? this.b.deps.world.place(thing.data.takes) : null;
-        return to && !this.b.deps.rights.mayBuild({ did }, to.id) ? replier(t)('build.takes.both', { place: to.title }) : null;
+        return to && !this.b.deps.rights.mayBuild({ did }, to.id) ? replier(t)('build.takes.both', { place: to.title }) : this.b.figures.mayNotCopy(did, thing, t);
     }
 
     //  What another like |thing| is made of: all that was set on it but where
@@ -70,7 +71,7 @@ export class BuildingGroup {
             return this.done(did, place, raw.map(before => ({ before, id: before.id })), r('build.group.removed', { count: things.length }));
         }
         if ('copy' === act) {
-            const full = noRoom(things.length);
+            const full = noRoom(things.length) ?? this.b.figures.full(place, things.filter(i => 'figure' === i.data.kind).length, t);
             if (full) {
                 return full;
             }

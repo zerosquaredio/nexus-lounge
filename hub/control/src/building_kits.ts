@@ -234,6 +234,11 @@ export class BuildingKits {
             return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.kit');
         }
         const kind = String(thing.data.kind);
+        //  (someone's avatar is copied, where its owner lets it be: a kit would
+        //  hand it to anyone)
+        if ('figure' === kind) {
+            return r('build.figure.kit');
+        }
         if (kit && kit.data.kind !== kind) {
             return r('build.kit.kind', { kit: name, kind: kit.data.kind, thing: cap(withArticle(title(thing), 'the')) });
         }

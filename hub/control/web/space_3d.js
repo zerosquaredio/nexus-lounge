@@ -1878,6 +1878,10 @@ class View3D {
             if (vrm.hubArms) {
                 fitArms(vrm, vrm.hubArms, vrm.hubMixer, vrm.hubClips);
             }
+            //  or hanging limp (figure_pose.js)
+            if (vrm.hubLimp) {
+                vrm.hubLimp.tick(dt);
+            }
             vrm.update(dt);
         }
         this.wires.tick(now / 1000);

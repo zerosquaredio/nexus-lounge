@@ -654,6 +654,25 @@ describe('who may act on an object', () => {
         assert.equal(acted.length, 1);
     });
 
+    it('hears many edits a minute, counted apart from the rest, and answers what it refuses', async () => {
+        const { live } = setup();
+        const sent: { ref?: string; code?: string }[] = [];
+        const viewer = { you: `person:${OtherSysopDid}`, actor: OtherSysopDid, acted: 0, said: [], peer: { send: (t: string) => sent.push(JSON.parse(t) as { ref?: string }), backlog: () => 0 } };
+        const edit = (n: number) => live.hear(viewer as never, JSON.stringify({ $type: 'nexus.cyberspace.dev.space.edit', version: 1, ref: `e${n}`, op: 'status' }));
+        for (let i = 0; i < 180; i++) {
+            edit(i);
+        }
+        assert.equal(sent.length, 180);
+        assert.ok(sent.every(x => 'edit.often' !== x.code));
+        edit(180);
+        assert.deepEqual([sent.at(-1)?.ref, sent.at(-1)?.code], ['e180', 'edit.often']);
+        for (let i = 181; i < 500; i++) {
+            edit(i);
+        }
+        assert.equal(sent.length, 360, 'a flood is not answered for ever');
+        assert.equal(viewer.said.length, 0);
+    });
+
     it('takes a use message on the live stream, answering a refusal with a notice', async () => {
         const { live, world, acted, entity } = setup();
         world.enter(OtherSysopDid);

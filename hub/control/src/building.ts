@@ -32,6 +32,7 @@ import { AwayMs, legAt, type Loose, LooseThings, ResetTimes } from './carrying.t
 import { BuildingResets } from './building_resets.ts';
 import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
+import { BuildingFigures, type FigureLooks } from './building_figures.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
 import { HubServerId } from './game_server.ts';
@@ -140,6 +141,8 @@ export interface BuildingDeps {
     copyFile?: (did: string, file: string) => Promise<{ ok: boolean; said: string }>;
     //  the games terminals may run, and who plays now (arcade.ts)
     arcade?: Arcade;
+    //  the looks people have, for their avatars standing as things
+    figures?: FigureLooks;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  why |did| may not build in |placeId| at all, drafts too (a
@@ -202,6 +205,7 @@ export class Building {
     readonly parsing = new BuildingParse(this);
     readonly applying = new BuildingApply(this);
     readonly grouping = new BuildingGroup(this);
+    readonly figures = new BuildingFigures(this);
     readonly undoing = new BuildingUndo(this);
 
     deps: BuildingDeps;
@@ -494,6 +498,11 @@ export class Building {
         if (!isBuilt(i) || !Kinds.includes(kind)) {
             return null;
         }
+        //  an avatar whose look is gone isn't shown (building_figures.ts)
+        const figure = 'figure' === kind ? this.figures.shown(i) : null;
+        if ('figure' === kind && !figure) {
+            return null;
+        }
         const kit = this.kits.kitOfType(i.type);
         const d = i.data as {
             title?: string;
@@ -517,6 +526,7 @@ export class Building {
             kind,
             title: d.title ?? kind,
             ...(d.description ? { description: d.description } : {}),
+            ...(figure ?? {}),
             ...(d.text ? { text: d.text } : {}),
             at: d.at ?? point(0, 0),
             facing: d.facing ?? 0,
@@ -1024,7 +1034,7 @@ export class Building {
     sweep(): void {
         this.resetting.scheduledResets();
         this.carrying.checkSeats();
-        let changed = false;
+        let changed = this.figures.sweep(HubActor);
         for (const l of this.loose.all()) {
             const raw = this.store.byId(l.id);
             if (!raw) {

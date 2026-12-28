@@ -13,6 +13,7 @@ import {
     unquote,
 } from './building_text.ts';
 import { parseSet } from './groups.ts';
+import { Poses } from './building_figures.ts';
 import { facingFrom, type Kind, Kinds, plainName, withArticle } from './placement.ts';
 import { point, type Point } from './space.ts';
 import type { UnitSystem } from './strings.ts';
@@ -210,6 +211,16 @@ export class BuildingParse {
                 const found = this.b.thingAndRest(did, place.id, rest);
                 const said = found ? unquote(found.rest).trim().toLowerCase() : '';
                 return found && ('on' === said || 'off' === said) ? { op: 'facts', thing: found.thing.id, solid: 'on' === said } : r('build.usage.solid');
+            }
+            case 'pose': {
+                //  /pose THING floppy|stand|sit...: a standing avatar's
+                const found = this.b.thingAndRest(did, place.id, rest);
+                return found && found.rest.trim() ? { op: 'facts', thing: found.thing.id, pose: unquote(found.rest) } : r('build.usage.pose', { poses: Poses.join(', ') });
+            }
+            case 'copies': {
+                //  /copies THING any|own: who may copy a standing avatar
+                const found = this.b.thingAndRest(did, place.id, rest);
+                return found && found.rest.trim() ? { op: 'facts', thing: found.thing.id, copies: unquote(found.rest) } : r('build.usage.copies');
             }
             case 'wakes': {
                 //  /wakes THING near|room: when a thing that wakes wakes

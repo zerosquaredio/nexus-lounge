@@ -5,6 +5,7 @@ import { type Opening, openingsOf, openingWords } from '../web/partition.js';
 import { isSphere, outlineOf, type Shape as RoomShape, Shapes as RoomShapes } from '../web/room_shape.js';
 import { Savers, SlotNames } from './arcade.ts';
 import { Building, HubActor } from './building.ts';
+import type { FigureData } from './building_figures.ts';
 import {
     type Anchor, cableOf, type CarryBy, colourName, colourOf, Colours, type EditReply, GameIds, Globes, isBuilt,
     KindSizes, type LibraryPick, MaxDescription, MaxSignText, MaxTitle, MinThing, NodeIds, playsOf,
@@ -33,8 +34,6 @@ export class BuildingApply {
         this.b = b;
     }
 
-    //  An edit (or a line, read into one) in |place|: what anyone may ask,
-    //  then the rights and limits, then the edit itself
     //  The size of |thing|'s own: its kit's; else its model's, as made (no
     //  larger than its place); else its kind's
     private ownSize(did: string, thing: Instance, widest: number, top: number): { x: number; y: number; z: number } {
@@ -48,6 +47,8 @@ export class BuildingApply {
         return model ? proportioned(model, model.y, widest, top) : KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
     }
 
+    //  An edit (or a line, read into one) in |place|: what anyone may ask,
+    //  then the rights and limits, then the edit itself
     async apply(
         did: string,
         name: string,
@@ -261,7 +262,12 @@ export class BuildingApply {
                 if (tool && !Tools.includes(tool)) {
                     return r('tool.unknown', { tool: op.tool ?? '', tools: Tools.join(', ') });
                 }
-                const name = (op.title ?? '').trim() || kit?.data.title || (tool ? ToolTitles[tool] : kind);
+                //  a copy of the avatar one wears (building_figures.ts)
+                const figure = 'figure' === kind ? (this.b.figures.full(place, 1, t) ?? this.b.figures.make(did, t)) : null;
+                if (figure && 'ok' in figure) {
+                    return figure;
+                }
+                const name = (op.title ?? '').trim() || kit?.data.title || (tool ? ToolTitles[tool] : (figure?.title.slice(0, MaxTitle) ?? kind));
                 if (name.length > MaxTitle) {
                     return r('build.name.long', { max: MaxTitle });
                 }
@@ -302,7 +308,7 @@ export class BuildingApply {
                           `kind:${kind}`,
                           place.id,
                           //  a tool is carried by anyone, about the hub's places
-                          { kind, title: name, ...(tool ? { tool, carry: { by: 'any', leaves: 'hub' } } : {}), at, facing, ...(rough ? { rough } : {}), by: did },
+                          { kind, title: name, ...(figure?.data ?? {}), ...(tool ? { tool, carry: { by: 'any', leaves: 'hub' } } : {}), at, facing, ...(rough ? { rough } : {}), by: did },
                           did,
                           `made ${name} (${kind})`
                       );
@@ -325,7 +331,7 @@ export class BuildingApply {
                 }
                 //  one that takes people somewhere: as facts' takes, by those
                 //  who build there too
-                const no = this.b.grouping.mayNotCopy(did, thing, t);
+                const no = this.b.grouping.mayNotCopy(did, thing, t) ?? this.b.figures.full(place, 'figure' === thing.data.kind ? 1 : 0, t);
                 if (no) {
                     return no;
                 }
@@ -428,10 +434,15 @@ export class BuildingApply {
                 const wakes = undefined !== op.wakes;
                 const cable = undefined !== op.cable;
                 const takes = undefined !== op.takes || undefined !== op.taken;
-                if (!size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes) {
+                const posed = undefined !== op.pose || undefined !== op.copies;
+                if (!size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes && !posed) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
+                const not = this.b.figures.change(did, thing, op, data, t);
+                if (not) {
+                    return not;
+                }
                 if (size) {
                     const { x, y, z } = size;
                     if (x > widest || z > widest || y > top) {
@@ -829,7 +840,7 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people'].filter(Boolean) as string[];
+                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people', undefined !== op.pose && 'pose', undefined !== op.copies && 'who may copy it'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && size) {
@@ -884,6 +895,10 @@ export class BuildingApply {
                 if (1 === given.length && cable) {
                     const c = cableOf(after.data);
                     return c ? r('build.facts.cable.on', { thing: the(after), colour: 'on' === c ? t('build.cable.glow') : colourName(c) }) : r('build.facts.cable.off', { thing: the(after) });
+                }
+                if (1 === given.length && posed) {
+                    const f = after.data.figure as FigureData;
+                    return undefined !== op.pose ? r(f.pose ? 'build.figure.posed' : 'build.figure.floppy', { thing: the(after), pose: f.pose ?? '' }) : r(f.copies ? 'build.figure.copies.any' : 'build.figure.copies.own', { thing: the(after) });
                 }
                 if (1 === given.length && takes) {
                     const to = 'string' === typeof after.data.takes ? this.b.deps.world.place(after.data.takes) : null;

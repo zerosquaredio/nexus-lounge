@@ -606,7 +606,7 @@ export function createSite(deps: SiteDeps): Site {
         accountDid,
     } = makeAccountPages(site);
     const {
-        pictureOf, lookOf, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage,
+        pictureOf, lookOf, figureLook, figureWorn, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage,
     } = makeProfilePages(site);
     const { mayPreview, previewPage, uploadRoom, uploadLook, libraryPage } = makeLibraryPages(site);
     const {
@@ -988,6 +988,7 @@ export function createSite(deps: SiteDeps): Site {
             terminalFiles: (did, thing) => terminalText(did, thing),
             copyFile: (did, file) => copyFile(did, file),
             arcade,
+            figures: { worn: did => figureWorn(did), look: (did, from) => figureLook(did, from) },
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)

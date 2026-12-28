@@ -75,6 +75,10 @@ const MaxViewers = 1000;
 const MaxPerBbs = 100;
 //  what one viewer may tell the hub in a minute; more is ignored
 const MaxSaid = 20;
+//  Edits in a minute, counted apart from |said|: building has its own limit
+//  (editsPerMinute), which says so; asking what may be built counts here
+//  too. Past this they're refused, and past twice this not heard
+const MaxEditsHeard = 180;
 //  the most of a typed line spoken (build_voice.md decision 4.5)
 export const MaxSpoken = 300;
 
@@ -1130,6 +1134,8 @@ interface Viewer {
     //  their last action here (connecting, opening a board), for H19
     acted: number;
     said: number[];
+    //  when their recent edits came (MaxEditsHeard)
+    edited?: number[];
     //  when their recent moves came, kept apart from |said| (MaxMovesPerSecond)
     moved?: number[];
     //  when their recent faces and emoji came (MaxExpressedPerMinute)
@@ -1579,11 +1585,13 @@ export class Live {
             this.express(v, message as { face?: unknown; emoji?: unknown });
             return;
         }
-        v.said = v.said.filter(t => t > minute);
-        if (v.said.length >= MaxSaid) {
+        const edits = `${this.nsid}.edit` === message?.$type;
+        const said = (edits ? (v.edited ?? []) : v.said).filter(t => t > minute);
+        v[edits ? 'edited' : 'said'] = said;
+        if (said.length >= (edits ? 2 * MaxEditsHeard : MaxSaid)) {
             return;
         }
-        v.said.push(now);
+        said.push(now);
         //  { "$type": "<nsid>.build", "text": "/make seat \"armchair\" by the fireplace" }
         if (`${this.nsid}.build` === message?.$type) {
             const m = message as { text?: unknown };
@@ -1619,13 +1627,17 @@ export class Live {
         }
         //  { "$type": "<nsid>.edit", "version": 1, "ref": "e1", "op": "move", "thing": "i15", "at": { "x": 1, "z": 2 } }
         //  answered by space.edited with the same ref
-        if (`${this.nsid}.edit` === message?.$type) {
+        if (edits) {
             if (!v.actor) {
                 return;
             }
             const { $type: _, ref, ...op } = message as Record<string, unknown>;
             const back = 'string' === typeof ref && ref.length <= 64 ? { ref } : {};
             const answer = (r: EditReply) => v.peer.send(JSON.stringify({ $type: `${this.nsid}.edited`, version: LiveVersion, seq: this.seq, ...back, ...r }));
+            if (said.length > MaxEditsHeard) {
+                answer({ ok: false, code: 'edit.often', said: "You're doing that too often: try again in a minute." });
+                return;
+            }
             if (!this.sources.edit) {
                 answer({ ok: false, code: 'edit.none', said: "There's no building on this hub." });
                 return;

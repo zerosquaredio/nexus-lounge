@@ -171,7 +171,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.54: a change taken back done again (the redo edit), and what either
         //  would do, in words (undoing, on space.building and space.edited)
         //  1.55: a thing's size back to its own (facts' ownSize)
-        version: '1.55',
+        //  1.56: someone's avatar standing as a thing (the kind figure, a
+        //  thing's figure, facts' pose and copies)
+        version: '1.56',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

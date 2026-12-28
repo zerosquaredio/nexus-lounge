@@ -358,6 +358,8 @@ export function makeMyForms(site: SiteContext) {
                 //  and where they stood in the world
                 site.standings?.forget(who.did);
                 world?.left.delete(who.did);
+                //  their avatars standing in places
+                site.building?.figures.forget(who.did, 'hub');
                 //  their node goes with them (build_resource_nodes.md)
                 for (const l of registry.leavesOf(who.did)) {
                     if ('node' === l.kind && l.sysopDid === who.did) {

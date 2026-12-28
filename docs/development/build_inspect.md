@@ -144,9 +144,32 @@ showcase figures' poses. Needs: figures drawn as people are but still (they
 cost what a person costs, so a limit in each place), and the terms kept with the
 figure.
 
-### To agree
+### Agreed (the owner, 2026-12-28)
 
-1. Who may copy a figure standing in a place? Proposed: only its owner, unless they
-   say otherwise, since a look is more personal than a chair.
-2. Whether a figure may stand in a place after its owner deletes the look.
-   Proposed: no, it goes with it.
+1. Only its owner may copy a figure, unless they let anyone who builds there.
+2. It goes when its owner loses or deletes the look.
+3. Limp ("floppy") by default, with poses to choose from, for viewing and for avatar
+   galleries.
+
+### Step 1, built 2026-12-28 (test hub; space 1.56)
+
+- **My avatar** in the build bar and on the Add wheel stands a copy of what one
+  wears. Kind `figure`: `src/building_figures.ts`; drawn by `web/figure_pose.js`.
+- Limp: held by its middle, eyes shut, each limb a rod hung from the one before and
+  kept to its joint's cone; it swings as it's carried and costs nothing at rest.
+- Poses, still: standing, walking, running (each at its widest stride), sitting,
+  waving, talking, dancing, jumping. From the wheel (Pose…), the panel's Avatar
+  section, or `/pose THING POSE`; `/copies THING any|own` says who may copy it.
+- Its owner alone poses it and says who may copy it. Any builder of the place may move,
+  turn, rename or remove it. A copy someone else makes is still the owner's avatar.
+- At most 8 in a place. Its look gone, it isn't shown, and it's removed after a day;
+  removed at once when its owner's profile is.
+- Found on the way: a page's edits shared the 20 messages a minute one may send the
+  hub, and past that were dropped unanswered, though builders are allowed 60 edits.
+  They're counted apart now, and a refusal says so.
+- Found too: the panel showed the arcade's game settings, in no section, on seats,
+  signs and the rest. Only decorations and terminals have them now.
+
+Later: limp for looks that aren't VRM avatars (the plain figures have no joints the
+hub knows, so they stand); a pose that moves; one's own poses, joint by joint; a room
+as a gallery of avatars, past 8.

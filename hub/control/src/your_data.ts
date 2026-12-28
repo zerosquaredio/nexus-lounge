@@ -144,6 +144,7 @@ export class YourData {
                 places: elsewhere.places ?? [],
                 drafts: q('SELECT place, data, updated_at FROM world_draft WHERE owner = ?').map(r => YourData.parsed(r, 'data')),
                 kits: q('SELECT id, name, draft, data, made_at, changed_at FROM world_kit WHERE owner = ?').map(r => YourData.parsed(r, 'data')),
+                avatarsStanding: q("SELECT id, place, data FROM world_instance WHERE json_extract(data, '$.figure.of') = ?").map(r => YourData.parsed(r, 'data')),
                 gatesAskedFor: q('SELECT from_place, to_place, gate, asked_at FROM gate_ask WHERE by_did = ?').map(r => YourData.parsed(r, 'gate')),
                 edits: q('SELECT place, version, at, note FROM world_version WHERE by = ? ORDER BY seq'),
                 themesMade: q('SELECT name, body, shared, stopped, created_at, updated_at FROM theme WHERE owner = ?').map(r => YourData.parsed(r, 'body')),

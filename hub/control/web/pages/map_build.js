@@ -399,7 +399,7 @@ function showBuildNow() {
                 });
                 return;
             }
-            palette.push([k, k, 'Place a ' + k + ': then click where it goes', '']);
+            palette.push([k, 'figure' === k ? 'my avatar' : k, 'Place ' + ('figure' === k ? 'a copy of the avatar you wear' : 'a ' + k) + ': then click where it goes', '']);
         });
         (building.kits || []).forEach(function (k) {
             var tip = ' (a kit, a ' + k.kind + (k.draft ? ', in your draft' : '') + '): then click where it goes';
@@ -612,9 +612,22 @@ function gatePanel(name) {
     buildPanel.appendChild(row);
 }
 //  what's picked to place, as people say it: a kind, or a kit (at a size)
+//  a kind as people say it
+function kindWord(k) { return 'figure' === k ? 'avatar' : k; }
+//  How an avatar standing as a thing is posed (building_figures.ts Poses)
+var PoseList = [['floppy', '🧸', 'Floppy'], ['stand', '🧍', 'Standing'], ['walk', '🚶', 'Walking'], ['run', '🏃', 'Running'], ['sit', '🪑', 'Sitting'], ['wave', '👋', 'Waving'], ['talk', '💬', 'Talking'], ['dance', '💃', 'Dancing'], ['jump', '⬆', 'Jumping']];
+function poseAs(id, pose) { edit({ op: 'facts', thing: id.replace(/^built:/, ''), pose: pose }); }
+function openPoseWheel(from, at) {
+    var t = selected && state && state.entities.get(selected);
+    if (!t || !t.figure) { openBuildWheel(from, at); return; }
+    showItems('Pose', PoseList.map(function (p) {
+        return { icon: p[1], label: 'floppy' === p[0] ? 'Limp: it hangs, and swings when it’s moved' : 'Still, ' + p[2].toLowerCase(), words: p[2], state: p[0] === t.figure.pose ? 'on' : '', stays: true, does: function () { poseAs(t.id, p[0]); } };
+    }), from, at);
+    wheelAgain = openPoseWheel;
+}
 function armedName() {
     if (armed && 0 === armed.indexOf('tool:')) { return { paint: 'paint gun', inflate: 'inflator', grab: 'grabber' }[armed.slice(5)] || 'tool'; }
-    if (!armed || 0 !== armed.indexOf('kit:')) { return armed; }
+    if (!armed || 0 !== armed.indexOf('kit:')) { return armed && kindWord(armed); }
     var p = armed.split(':'), k = (building.kits || []).filter(function (x) { return x.id === p[1]; })[0];
     return (p[2] ? p[2] + ' ' : '') + (k ? k.name : 'kit');
 }
@@ -911,7 +924,9 @@ function openBuildWheel(from, at) {
     } else if (t && 'built' === t.type) {
         var turns = 'light' !== t.kind, floor = !!(t.at && t.at.y);
         name = t.title || t.kind;
-        items = [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }]
+        var own = t.figure && t.figure.of === you;
+        items = (t.figure && !own && !t.figure.copies ? [] : [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }])
+            .concat(own ? [{ icon: '🤸', label: 'How it’s posed, or floppy', words: 'Pose…', stays: true, does: function () { openPoseWheel(from, at); } }] : [])
             .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
                 { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
                 add, more,
@@ -928,9 +943,9 @@ function openBuildWheel(from, at) {
 //  What there is to add here
 function openAddWheel(from, at) {
     if ('full' === building.mode || !building.mode) { setStatus(building.said || 'You can’t build here.'); return; }
-    var Icons = { seat: '🪑', sign: '🪧', light: '💡', partition: '🧱', decoration: '📦' };
+    var Icons = { seat: '🪑', sign: '🪧', light: '💡', partition: '🧱', decoration: '📦', figure: '🧍' };
     showItems('Add', kinds.filter(function (k) { return 'tool' !== k; }).map(function (k) {
-        return { icon: Icons[k] || '＋', label: 'A ' + k + ': then click where it goes', words: k.charAt(0).toUpperCase() + k.slice(1), kind: 'makes', does: function () {
+        return { icon: Icons[k] || '＋', label: ('figure' === k ? 'A copy of the avatar you wear' : 'A ' + k) + ': then click where it goes', words: 'figure' === k ? 'My avatar' : k.charAt(0).toUpperCase() + k.slice(1), kind: 'makes', does: function () {
             armed = k;
             showBuild();
             setStatus('Click the floor where the ' + armedName() + ' goes.');
@@ -1300,7 +1315,7 @@ function thingPanel(panel, t, opens, close) {
         return f;
     };
     panel.appendChild(html('h3', t.title || t.kind));
-    panel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+    panel.appendChild(html('p', kindWord(t.kind) + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
     //  to it, or it to one
     var goRow = html('div', undefined, 'row');
     panel.appendChild(goRow);
@@ -1512,7 +1527,7 @@ function thingPanel(panel, t, opens, close) {
     var ar = t.arcade || {}, hasGames = !!(building.games || []).length;
     var arGame = null, arServer = null, arCasts = null, arSaves = null, arSlot = null, arServes = null, arFrom = null;
     var server0 = bare(ar.server), casts0 = bare(ar.casts), serves0 = (t.serves && t.serves.server) || '';
-    if (hasGames || t.arcade) {
+    if (t.arcade || t.serves || (hasGames && 'decoration' === t.kind)) {
         arGame = choice('Game played at it', ar.game || '', gone([['', 'none: not a terminal']].concat((building.games || []).map(function (g) { return [g.name, g.title]; })), ar.game));
         arServer = choice('Its server', server0, gone([['', 'the hub’s own']].concat(things(function (o) { return !!o.serves; })), server0));
         arServer.title = 'Where its games and saves come from';
@@ -1555,7 +1570,7 @@ function thingPanel(panel, t, opens, close) {
         var d = html('details', undefined, 'bsec');
         d.setAttribute('data-section', name);
         d.appendChild(html('summary', name));
-        d.open = !!opens[name];
+        d.open = name in opens ? !!opens[name] : 'Avatar' === name;
         d.addEventListener('toggle', function () { opens[name] = d.open; });
         parts.forEach(function (x) { if (x) { d.appendChild(x); } });
         panel.appendChild(d);
@@ -1588,17 +1603,34 @@ function thingPanel(panel, t, opens, close) {
         reset('Place', 'Back where it was when you opened this panel', Math.abs(was.x - t.at.x) + Math.abs(was.y - (t.at.y || 0)) + Math.abs(was.z - t.at.z) < 0.005 ? 'It’s where it was when you opened this panel' : '', function () { putAt(t.id, was); });
     }
     if ('light' !== t.kind) { reset('Turn', 'Upright, facing north', !t.facing && !tilt0.forward && !tilt0.side ? 'It’s upright, facing north' : '', function () { edit({ op: 'move', thing: id, facing: 0, tilt: { forward: 0, side: 0 } }); }); }
-    reset('Size', 'Its own size: its model’s as made, its kit’s or its kind’s', '', function () { edit({ op: 'facts', thing: id, ownSize: true }); });
+    if (!t.figure) { reset('Size', 'Its own size: its model’s as made, its kit’s or its kind’s', '', function () { edit({ op: 'facts', thing: id, ownSize: true }); }); }
     var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
     section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-    section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
+    if (t.figure) {
+        //  drawn as its look has it: only its owner says how it's posed, and
+        //  who may copy it
+        [lookSel, shapeSel, ownColour, gameSel, globeSel, heightsSel, wakesSel, paintBy, sizeBy].map(labelOf).concat([satBox, lineOf(sizes)]).forEach(function (x) { if (x && x.parentNode === panel) { panel.removeChild(x); } });
+        var owner = state.entities.get(t.figure.of), mine = t.figure.of === you, parts = [];
+        if (mine) {
+            var poseSel = choice('Pose', t.figure.pose, PoseList.map(function (p) { return [p[0], 'floppy' === p[0] ? 'floppy (it hangs limp)' : p[2].toLowerCase()]; }));
+            var copySel = choice('Copied by', t.figure.copies || 'own', [['own', 'only you'], ['any', 'anyone who builds here']]);
+            //  (at once, so it's seen as it's chosen; focus let go so the panel shows it)
+            poseSel.addEventListener('change', function () { poseSel.blur(); poseAs(t.id, poseSel.value); });
+            copySel.addEventListener('change', function () { copySel.blur(); edit({ op: 'facts', thing: id, copies: copySel.value }); });
+            parts = [labelOf(poseSel), labelOf(copySel)];
+        }
+        parts.push(html('p', mine ? 'Your avatar as you wore it when you put it here: changing what you wear leaves it alone. It goes if you lose that look.' : 'It’s ' + (owner && owner.label ? owner.label + '’s' : 'someone else’s') + ' avatar: only they say how it’s posed' + (t.figure.copies ? '. They let anyone who builds here copy it.' : ', and who may copy it.'), 'dim'));
+        var stance = section('Avatar', []);
+        parts.forEach(function (x) { stance.appendChild(x); });
+        section('Solid, and what it does', [labelOf(solidSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel)]);
+    } else { section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]); }
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)
     if (t.globe) { section('Wiring', [labelOf(inputSel)]); } else { panel.removeChild(labelOf(inputSel)); }
-    if (arGame && ('decoration' === t.kind || t.arcade || t.serves)) { section('Games', [labelOf(arGame), labelOf(arServer), labelOf(arCasts), labelOf(arSaves), labelOf(arSlot), labelOf(arServes)]); }
+    if (arGame) { section('Games', [labelOf(arGame), labelOf(arServer), labelOf(arCasts), labelOf(arSaves), labelOf(arSlot), labelOf(arServes)]); }
     if (arFrom) { section('Screen', [labelOf(arFrom)]); }
-    section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow, resetRow]);
+    section('Size and place', [hl, t.figure ? null : lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow, resetRow]);
     //  a partition's doorways and windows (web/partition.js): each its
     //  place along it (metres from its middle, + to its right), width,
     //  height and sill; added and taken away at once, changed on Save
@@ -1622,8 +1654,8 @@ function thingPanel(panel, t, opens, close) {
     section('Physics and flight', [lineOf(phys), lineOf(fly)]);
     section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
     section('Reactions', [rbox]);
-    section('Who may change it', [labelOf(paintBy), labelOf(sizeBy), labelOf(carryBy), labelOf(carryTo)]);
-    section('Kit', [kitRow]);
+    section('Who may change it', [t.figure ? null : labelOf(paintBy), t.figure ? null : labelOf(sizeBy), labelOf(carryBy), labelOf(carryTo)]);
+    if (!t.figure) { section('Kit', [kitRow]); }
     section(InspectName, [everythingOf(t)]);
     button('Save', 'Save what you changed in every section', function () {
         var f = { op: 'set', thing: id };
@@ -1735,7 +1767,7 @@ function thingPanel(panel, t, opens, close) {
             });
         }, kitRow);
     }
-    button('Copy', 'Another like it, beside it (Ctrl and D)', function () { copyThing(t.id); });
+    if (!t.figure || t.figure.of === you || t.figure.copies) { button('Copy', 'Another like it, beside it (Ctrl and D)', function () { copyThing(t.id); }); }
     button('Close', 'Deselect it', close);
     button('Remove', 'Take it away (Undo brings it back)', function () { removeThing(t.id); }, row, 'danger small');
     panel.appendChild(row);

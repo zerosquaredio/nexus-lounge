@@ -1,5 +1,7 @@
 //  One's own page (/me): picture, look, height, deck, voice, devices, whom one has
 //  muted, the groups one is in, and the page the shared world opens on.
+import { readFileSync } from 'node:fs';
+import { modelSize } from './model_bounds.ts';
 import { chatPane } from './chat_page.ts';
 import { ControlsPath } from './controls_page.ts';
 import { deckChoices, DeckChooser, DeckPath, deckTitle, plugForm } from './deck_page.ts';
@@ -20,6 +22,23 @@ import { ThemePath } from './theme_page.ts';
 import { fileVoiceId, isFileVoice, shaOfVoice, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type VoiceSettings, voiceTitle } from './voice_words.ts';
 import type { SiteContext } from './site_context.ts';
+
+//  How tall the look kept at |path| is drawn where its wearer set no height
+//  (web/space_wear.js): an avatar as made, unless that's no person's height; a
+//  plain figure at a figure's
+function lookTall(path: string | null): number {
+    try {
+        const glb = path ? readFileSync(path) : null;
+        const says = glb?.toString('latin1', 20, 20 + glb.readUInt32LE(12)) ?? '';
+        if (!glb || !/"(VRM|VRMC_vrm)"/.test(says)) {
+            return 1.35;
+        }
+        const y = modelSize(glb)?.y ?? 0;
+        return y >= 0.3 && y <= 2.5 ? y : 1.7;
+    } catch {
+        return 1.7;
+    }
+}
 
 export function makeProfilePages(site: SiteContext) {
     const {
@@ -59,6 +78,54 @@ export function makeProfilePages(site: SiteContext) {
         return look && (profile?.lookHeight || profile?.lookOptions)
             ? { ...look, ...(profile.lookHeight ? { heightCm: profile.lookHeight } : {}), ...(profile.lookOptions ? { options: profile.lookOptions } : {}) }
             : look;
+    }
+
+    //  The look |from| as |did| may have it now, and how tall it's drawn, for
+    //  their avatar standing as a thing; null where it's gone, or they are
+    //  (building_figures.ts)
+    const talls = new Map<string, number>();
+    function figureLook(did: string, from: string): { look: LookRef; tall: number } | null {
+        const looks = deps.worldLooks;
+        if (!looks || !profiles?.get(did)) {
+            return null;
+        }
+        const board = from.startsWith('board:') ? from.slice(6) : null;
+        const look = from.startsWith('offer:')
+            ? looks.offeredLook(from.slice(6))
+            : board
+              ? ((presence?.confirmedBoards(did) ?? []).includes(board) ? looks.boardLook(board, 'person') : null)
+              : looks.pick(null, ['person']);
+        if (!look) {
+            return null;
+        }
+        let tall = talls.get(look.sha256);
+        if (undefined === tall) {
+            tall = lookTall((looks.file(look.sha256) ?? deps.hubLooks?.file(look.sha256))?.path ?? null);
+            talls.set(look.sha256, tall);
+        }
+        return { look, tall };
+    }
+
+    //  What |did| wears now, to stand a copy of: which look it is, however
+    //  they came by it, and how they have it
+    function figureWorn(did: string): { from: string; title: string; height?: number; options?: number[] } | null {
+        const profile = profiles?.get(did);
+        const worn = lookOf(did);
+        if (!profile || !worn) {
+            return null;
+        }
+        const boards = (presence?.confirmedBoards(did) ?? []).map(b => `board:${b}`);
+        const from = [...(profile.lookFrom ? [profile.lookFrom] : boards), 'hub'].find(f => figureLook(did, f)?.look.sha256 === worn.sha256);
+        if (!from) {
+            return null;
+        }
+        const offered = from.startsWith('offer:') ? deps.hubLooks?.offered().find(o => `offer:${o.sha256}` === from)?.title : null;
+        return {
+            from,
+            title: offered ?? (from.startsWith('board:') ? `${from.slice(6)} avatar` : 'avatar'),
+            ...(profile.lookHeight ? { height: profile.lookHeight } : {}),
+            ...(profile.lookOptions ? { options: profile.lookOptions } : {}),
+        };
     }
 
     //  The looks offered someone, and what they wear now in words; null
@@ -536,5 +603,5 @@ the name the system gives, never as your own account.</p>
             who
         );
     }
-    return { pictureOf, lookOf, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage };
+    return { pictureOf, lookOf, figureLook, figureWorn, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage };
 }

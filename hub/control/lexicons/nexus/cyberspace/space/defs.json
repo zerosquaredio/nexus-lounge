@@ -1298,6 +1298,10 @@
           "type": "unknown",
           "description": "The game played at it (1.47): game, its name on the hub, and title; url, its page, run in a sandboxed frame, picture, its still picture, words and credit, where the hub has it; casts, the id of the thing whose screen it's cast to; busy, true while someone plays, and player, their person's id (left out for those who muted them); (1.49) away, true while they've stepped away from it, and open, true where someone else may have it from them now; turns, a game played by turns that saves as it goes, and shared, where it's the room's own: the next player goes on from the last; (1.50) server, the id of the thing its games and saves come from; (1.51) slot, the name its builder gave its saves, and saves, room or own, as they set it, each left out where they didn't; (1.50) colour, the game's own; lines, the last of what was said in the room's own, for a screen to show as text with nobody playing, each [kind, text, by]: typed, a player's, with who typed it by name, or what the game said; whose, their person's ids, in step with the lines."
         },
+        "figure": {
+          "type": "unknown",
+          "description": "A figure's: an avatar standing as a thing (1.56), {of, pose, copies}: whose it is, their person's id; its pose, floppy (hanging limp, swinging as it's moved), or stand, walk, run, sit, wave, talk, dance or jump (still, in one moment of that motion; one a view doesn't know, standing); copies, any where anyone who builds there may copy it. Its model is the look, with heightCm and options as its owner wore it."
+        },
         "solid": {
           "type": "unknown",
           "description": "What of it stops people walking (1.46): true, its whole size box; or a list of its solid parts, each {at: {x, z}, size: {x, z}} in metres in its own frame (x to its right, z ahead). Left out, it is walked through. A view draws its viewer's own steps as stopped by it too."
