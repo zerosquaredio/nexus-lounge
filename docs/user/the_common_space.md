@@ -765,6 +765,13 @@ the faster you swing; swing it up and it flies up and away from you. Others see
 it where you carry it. If it can't be picked up, you're told so. A right-click without dragging opens
 its panel, as always.
 
+**With a finger in 3D:** hold your finger on the thing until it lifts a little
+(about half a second), then drag. While you hold it, use a second finger: twist
+to turn the thing, spread the two fingers to bring it nearer, pinch to send it
+farther. Lift your finger to let go; lift it while you're swinging and the thing
+is thrown. Drag straight away and you look around instead; hold and lift without
+moving and its panel opens.
+
 **Put down**, then click (or tap) where: a table, a seat, the floor. It
 stands there, facing as you do; if it's out of reach you walk over
 first. Press **Put down** again to leave it at your feet, or Escape to
