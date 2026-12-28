@@ -767,7 +767,11 @@ way you look, harder the longer you hold. Typed: `/throw north far`,
 `/throw up`, `/throw at the fountain`. It flies by its own weight and
 bounce (a builder sets them in the panel's Physics, or `/physics ball
 weight 200 g, bounce 0.6`) and the place's gravity, through a gate only
-if it may go there.
+if it may go there. It tumbles as it goes, bounces off the walls and
+what stands there, and rests on what it lands on: aim at a table to put
+a cup on it. It lies as it fell until someone picks it up. People don't
+stop it, and it doesn't knock things over. A paper plane glides, and in
+a weightless or round place a thing flies as before, past the furniture.
 
 **Tools:** a paint gun, an inflator and a grabber are things you pick
 up. Holding one, its panel has **Paint…** (choose a colour), **Grow…**

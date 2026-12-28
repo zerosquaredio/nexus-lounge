@@ -1294,8 +1294,8 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | Step 4 | Ragdolls, vehicles, large piles: perhaps on someone's node (§6.4 there) |
 | Limits | The server is small (2 processors, 4 GB): a cap on moving things, and stepping down under load. Each thing needs a simple shape to collide by: its box now, an outline made from its model later |
 | Step 1, as built | [throwing.ts](../../hub/control/src/throwing.ts), space 1.61, on the test hub 2026-12-28. Rapier's deterministic build (0.21.0, Apache-2.0): in our trial slower a throw than Jolt (about 8 ms to 3) but well under half the memory (55 MB to 133), and loaded only once something is picked up. Things meet the real shapes of the models there, cut to about 2,000 triangles in a worker (`shapes.ts`), a box till that's read; partitions with their openings; the walls, and out by the gates. A throw at a spot tries several speeds. The formula still flies what's weightless, in a sphere, or lifted (a paper plane), and everything once the engine has worked 1.5 s in a minute |
-| Step 1, later | What rests on a table stays in the air when the table is moved or taken; a room model's own shape, and boards' furniture, aren't met yet, nor people; the hub's own ball still flies by formula; "it lands on the desk" rather than by it; pushing over what's hit (step 3); time a throw on the server itself, which is slower than where this was measured |
-| Status | Step 1 built and tried on the test hub 2026-12-28; not yet live |
+| Step 1, later | What rests on a table stays in the air when the table is moved or taken; a room model's own shape, and boards' furniture, aren't met yet, nor people; the hub's own ball still flies by formula; "it lands on the desk" rather than by it; pushing over what's hit (step 3); the engine in a worker, if those times are ever felt |
+| Status | Step 1 live 2026-12-28. On the server, in a room of 35 models of 2,000 triangles, a throw takes about 35 ms (one took 262), one at a spot about 95, and making the room ready 0.4 s, once, after something is picked up |
 
 ### H24. Compute (later)
 
