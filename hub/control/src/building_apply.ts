@@ -85,6 +85,10 @@ export class BuildingApply {
             const id = input.op.thing;
             return this.b.figures.fitting(did, this.b.thingsIn(place.id).find(i => i.id === id) ?? null, t);
         }
+        if ('parting' === name && !('line' in input)) {
+            const id = input.op.thing;
+            return this.b.parts.parting(this.b.thingsIn(place.id).find(i => i.id === id) ?? null, t);
+        }
         //  one's own avatar standing here, put on: anyone's to do with theirs,
         //  but leaving what they wore in its place is building
         if ('wear' === name) {
@@ -464,13 +468,19 @@ export class BuildingApply {
                 const cable = undefined !== op.cable;
                 const takes = undefined !== op.takes || undefined !== op.taken;
                 const posed = undefined !== op.pose || undefined !== op.copies || !!op.fit;
-                if (!size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes && !posed) {
+                if (!size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes && !posed && !op.parts) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
                 const not = this.b.figures.change(did, thing, op, data, t);
                 if (not) {
                     return not;
+                }
+                if (op.parts) {
+                    const no = this.b.parts.change(thing, op.parts, data, t);
+                    if (no) {
+                        return no;
+                    }
                 }
                 if (size) {
                     const { x, y, z } = size;
@@ -869,9 +879,12 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people', undefined !== op.pose && 'pose', undefined !== op.copies && 'who may copy it', op.fit && 'how it is drawn'].filter(Boolean) as string[];
+                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people', undefined !== op.pose && 'pose', undefined !== op.copies && 'who may copy it', op.fit && 'how it is drawn', op.parts && 'parts'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
+                if (1 === given.length && op.parts) {
+                    return r('build.part.changed', { thing: the(after), what: this.b.parts.changed(op.parts, after, t) });
+                }
                 if (1 === given.length && sz && size) {
                     return r('build.facts.size', { thing: the(after), x: sz.x, y: sz.y, z: sz.z });
                 }

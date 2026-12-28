@@ -18,6 +18,8 @@
 //  a file heavy enough to be worth it. Not for people's looks: compressed
 //  pictures show first on a face. Each copy is also kept packed (gzip), as
 //  it's sent: what a model weighs is mostly its shapes, which pack well.
+//  A third, light but its parts not merged, only for a thing some of whose
+//  parts are changed (building_parts.ts).
 //  A heavy model itself is kept packed beside them (|packedModel|), for High.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -77,7 +79,7 @@ const RoomDrawCalls = 64;
 //  Medium's pictures, a side
 const MidSide = 2048;
 
-type CopyLevel = '3d-low' | '3d-mid';
+type CopyLevel = '3d-low' | '3d-mid' | '3d-parts';
 const zipped = promisify(gzip);
 
 //  a copy as it's given out: |bytes|, what fetching it takes
@@ -198,6 +200,9 @@ export class HubCuts {
             return { triangles: FullBudget.triangles, textureSide: MidSide, drawCalls: FullBudget.drawCalls, bytes: HeavyBytes, bones: FullBudget.bones, texturePixels: FullBudget.texturePixels };
         }
         const b = this.deps.budgets()['3d-low'];
+        if ('3d-parts' === level) {
+            return { triangles: b[cls], textureSide: b.textureSide, drawCalls: FullBudget.drawCalls, bytes: HeavyBytes, keepParts: true };
+        }
         return { triangles: 'room' === cls ? Math.max(b.room, RoomTriangles) : b[cls], textureSide: b.textureSide, drawCalls: 'room' === cls ? RoomDrawCalls : budgetForLevel('3d-low', b.fileBytes).drawCalls, bytes: HeavyBytes, ...('room' === cls ? { place: true } : {}) };
     }
 
@@ -215,6 +220,12 @@ export class HubCuts {
     //  The same for Medium; none for a person's look
     mid(source: string, cls: LookClass, read: () => Buffer | null): Copy | null {
         return 'person' === cls ? null : this.copy('3d-mid', source, cls, read);
+    }
+
+    //  A light one of a model whose parts are changed, for every Detail but
+    //  High: its parts not merged, as |low|'s are
+    parts(source: string, cls: LookClass, read: () => Buffer | null): Copy | null {
+        return this.copy('3d-parts', source, cls, read);
     }
 
     private copy(level: CopyLevel, source: string, cls: LookClass, read: () => Buffer | null): Copy | null {
@@ -251,7 +262,7 @@ export class HubCuts {
             this.waiting.add(key);
             const job = { key, source, level, target, read };
             //  the light ones first: they're what a visitor sees first
-            const at = '3d-low' === level ? this.queue.findIndex(j => '3d-mid' === j.level) : -1;
+            const at = '3d-mid' !== level ? this.queue.findIndex(j => '3d-mid' === j.level) : -1;
             this.queue.splice(at < 0 ? this.queue.length : at, 0, job);
             void this.next();
         }

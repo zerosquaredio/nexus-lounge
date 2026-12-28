@@ -8,6 +8,7 @@ import {
     MaxKitsEach, MaxKitSizes, MinThing, type Reaction, SizeNameRe, type Tilt, type UploadRoom,
 } from './building_ops.ts';
 import { cap, cm, replier, said, short, stableKey, type T, title, unquote } from './building_text.ts';
+import { partsOf } from './building_parts.ts';
 import type { Space } from './drafts.ts';
 import { globeParts } from './model_files.ts';
 import { plainName, withArticle } from './placement.ts';
@@ -95,7 +96,7 @@ export class BuildingKits {
     kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'openings', 'solid', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'globe', 'heights', 'satellites'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'openings', 'solid', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'parts', 'globe', 'heights', 'satellites'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -268,6 +269,7 @@ export class BuildingKits {
             ...((d.holds as Anchor[] | undefined)?.length ? { holds: d.holds as Anchor[] } : {}),
             ...((d.openings as Opening[] | undefined)?.length ? { openings: d.openings as Opening[] } : {}),
             ...(d.solid ? { solid: d.solid as KitData['solid'] } : {}),
+            ...(partsOf(d) ? { parts: partsOf(d)! } : {}),
             ...((d.carry as Carry | undefined) && 'none' !== (d.carry as Carry).by ? { carry: d.carry as Carry } : {}),
             ...('number' === typeof d.weight ? { weight: d.weight } : {}),
             ...('number' === typeof d.bounce ? { bounce: d.bounce } : {}),

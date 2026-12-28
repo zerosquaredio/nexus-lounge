@@ -705,6 +705,141 @@ function fitRows(t, box) {
         box.appendChild(parts);
     }
 }
+//  A thing's model part by part (building_parts.ts): what parts it has, as the
+//  hub says, kept by its model and size; the part chosen; how far down each
+//  list was
+var partings = {}, partOn = null, partsDown = {}, PartsName = 'Parts';
+function partingKey(t) { return t.model ? JSON.stringify([t.model.url, t.size || 0]) : ''; }
+function changePart(id, n, change) {
+    var parts = {};
+    parts[n] = change;
+    edit({ op: 'facts', thing: id.replace(/^built:/, ''), parts: parts });
+}
+function choosePart(id, n) {
+    partOn = partOn && partOn.thing === id && partOn.n === n ? null : { thing: id, n: n };
+    freshPanel();
+    freshStood();
+}
+//  The part of |id| clicked in the view: |nodes|, those of its file under the
+//  pointer, the smallest first. Whether it was taken: only while a panel of its
+//  shows its parts
+function pickPart(id, nodes) {
+    var t = state && state.entities.get(id), has = t && partings[partingKey(t)];
+    var shown = stood.some(function (p) { return p.id === id && p.opens[PartsName]; }) || (selected === id && !buildPanel.hidden && buildOpen[PartsName]);
+    if (!has || !shown) { return false; }
+    var listed = nodes.filter(function (n) { return has.parts.some(function (p) { return p.n === n; }); });
+    if (!listed.length) { return false; }
+    //  again: what that's on, and round to the smallest
+    var now = partOn && partOn.thing === id ? listed.indexOf(partOn.n) : -1;
+    partOn = { thing: id, n: listed[(now + 1) % listed.length] };
+    delete partsDown[id];
+    freshPanel();
+    freshStood();
+    return true;
+}
+//  The parts of |t|, put in |box|: each shown or hidden at once, and the one
+//  chosen moved, turned and sized
+function partRows(t, box) {
+    var key = partingKey(t), has = partings[key];
+    if (!has) {
+        if (box.getAttribute('data-asked')) { return; }
+        box.setAttribute('data-asked', 'yes');
+        box.appendChild(html('p', 'Reading its parts…', 'dim'));
+        edit({ op: 'parting', thing: t.id.replace(/^built:/, '') }, function (r) {
+            while (box.firstChild) { box.removeChild(box.firstChild); }
+            if (r.ok && r.parting) { partings[key] = r.parting; partRows(t, box); } else { box.appendChild(html('p', r.said, 'dim')); }
+        }, true);
+        return;
+    }
+    var changed = t.parts || {}, of = function (n) { return changed[n] || {}; };
+    var press = function (words, tip, does, into) {
+        var b = html('button', words, 'small');
+        b.type = 'button';
+        b.title = tip;
+        b.addEventListener('click', does);
+        into.appendChild(b);
+        return b;
+    };
+    var byN = {}, depth = {}, off = {};
+    has.parts.forEach(function (p) {
+        byN[p.n] = p;
+        depth[p.n] = undefined === p.under ? 0 : (depth[p.under] || 0) + 1;
+        //  taken off, or on one that is
+        off[p.n] = !!of(p.n).gone || (undefined !== p.under && !!off[p.under]);
+    });
+    var list = html('ul', undefined, 'parts');
+    list.setAttribute('aria-label', 'Its parts');
+    var chosen = partOn && partOn.thing === t.id && byN[partOn.n] ? partOn.n : null, chosenRow = null;
+    has.parts.forEach(function (p) {
+        if (off[p.n]) { return; }
+        var li = html('li'), c = of(p.n);
+        li.style.paddingLeft = Math.min(depth[p.n], 8) * 0.9 + 'rem';
+        var name = press(p.name, p.held ? p.name + ': held by its bones, so it can only be hidden or taken off' : p.name, function () { choosePart(t.id, p.n); }, li);
+        name.className = 'small part' + (c.at || c.turn || c.size ? ' changed' : '');
+        name.setAttribute('aria-pressed', String(p.n === chosen));
+        var eye = press(c.hide ? 'Show' : 'Hide', (c.hide ? 'Show ' : 'Hide ') + p.name, function () { changePart(t.id, p.n, { hide: !c.hide }); }, li);
+        eye.setAttribute('aria-label', eye.title);
+        if (c.hide) { li.className = 'hidden-part'; }
+        if (p.n === chosen) { chosenRow = li; }
+        list.appendChild(li);
+    });
+    list.addEventListener('scroll', function () { partsDown[t.id] = list.scrollTop; });
+    box.appendChild(list);
+    setTimeout(function () {
+        if (undefined !== partsDown[t.id]) { list.scrollTop = partsDown[t.id]; } else if (chosenRow) { list.scrollTop = chosenRow.offsetTop - list.offsetTop - list.clientHeight / 2; }
+    });
+    if (has.more) { box.appendChild(html('p', 'And ' + has.more + ' more, too many to list.', 'dim')); }
+    if (null !== chosen && !off[chosen]) {
+        var p = byN[chosen], c = of(chosen), one = html('div', undefined, 'part-one');
+        one.setAttribute('role', 'group');
+        one.setAttribute('aria-label', p.name);
+        one.appendChild(html('strong', p.name));
+        var trio = function (words, names, now, step, does) {
+            var line = html('div', undefined, 'trio'), fields = [];
+            line.appendChild(html('span', words));
+            names.forEach(function (n, i) {
+                var l = html('label', n + ' '), f = document.createElement('input');
+                f.type = 'number';
+                f.step = String(step);
+                f.value = String(now[i]);
+                f.setAttribute('aria-label', p.name + ': ' + words.toLowerCase() + ' ' + n);
+                f.addEventListener('change', function () {
+                    f.blur();
+                    var v = fields.map(function (x) { return Number(x.value); });
+                    if (fields.every(function (x) { return '' !== x.value; }) && v.every(isFinite)) { does(v); }
+                });
+                fields.push(f);
+                l.appendChild(f);
+                line.appendChild(l);
+            });
+            one.appendChild(line);
+        };
+        var none = function (v) { return v.some(Boolean) ? v : null; };
+        if (!p.held) {
+            trio('Moved, m', ['right', 'up', 'forward'], (c.at || [0, 0, 0]).map(function (v) { return Math.round(v * has.per * 1000) / 1000; }), 0.05, function (v) { changePart(t.id, chosen, { at: none(v) }); });
+            trio('Turned, °', ['round', 'forward', 'right'], c.turn ? [c.turn[1], c.turn[0], c.turn[2]] : [0, 0, 0], 5, function (v) { changePart(t.id, chosen, { turn: none([v[1], v[0], v[2]]) }); });
+            trio('Size', ['times'], [c.size || 1], 0.1, function (v) { changePart(t.id, chosen, { size: v[0] }); });
+        } else { one.appendChild(html('p', 'It’s held by the model’s bones, so it can only be hidden or taken off.', 'dim')); }
+        var does = html('div', undefined, 'row');
+        press('Take off', 'Take ' + p.name + ' off it, with all that’s on it (it can be put back)', function () { changePart(t.id, chosen, { gone: true }); }, does);
+        if (changed[chosen]) { press('As made', p.name + ' as its model has it', function () { changePart(t.id, chosen, null); }, does); }
+        one.appendChild(does);
+        box.appendChild(one);
+    }
+    var gone = has.parts.filter(function (x) { return of(x.n).gone; });
+    if (gone.length) {
+        var back = html('div', undefined, 'row');
+        back.appendChild(html('span', 'Taken off:', 'dim'));
+        gone.forEach(function (x) { press('Put back ' + x.name, 'Put ' + x.name + ' back on it', function () { changePart(t.id, x.n, { gone: false }); }, back); });
+        box.appendChild(back);
+    }
+    if (Object.keys(changed).length) {
+        var all = html('div', undefined, 'row');
+        press('Every part as made', 'Put back all that’s changed of its parts', function () { changePart(t.id, 'all', null); }, all);
+        box.appendChild(all);
+    }
+    box.appendChild(html('p', 'Changed on this one alone: its model’s file, and others made of it, stay as they are.', 'dim'));
+}
 function openPoseWheel(from, at) {
     var t = selected && state && state.entities.get(selected);
     if (!t || !t.figure) { openBuildWheel(from, at); return; }
@@ -1722,6 +1857,16 @@ function thingPanel(panel, t, opens, close) {
         parts.forEach(function (x) { stance.appendChild(x); });
         section('Solid, and what it does', [labelOf(solidSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel)]);
     } else { section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]); }
+    //  its model's parts, asked for once they're looked at
+    if (!t.figure && t.model && !t.globe && 'partition' !== t.kind) {
+        var partsBox = html('div', undefined, 'partbox'), partsPart = section(PartsName, [partsBox]);
+        var fillParts = function () { if (partsPart.open && !partsBox.firstChild) { partRows(t, partsBox); } };
+        partsPart.addEventListener('toggle', function () {
+            fillParts();
+            if (!partsPart.open && partOn && partOn.thing === t.id) { partOn = null; }
+        });
+        fillParts();
+    }
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)

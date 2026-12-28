@@ -196,6 +196,8 @@ window.hubMap = {
     picking: function () { return picking; },
     selectMore: selectMore,
     groupEdit: groupEdit,
+    partOn: function () { return partOn; },
+    pickPart: pickPart,
     select: function (id) { select(id); },
     wheelOn: wheelOn,
     ownWheel: ownWheel,

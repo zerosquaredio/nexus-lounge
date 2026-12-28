@@ -11,7 +11,7 @@ function stoodOf(id) { return stood.filter(function (p) { return p.id === id; })
 function stoodKey(t) {
     var feeds = [];
     state.entities.forEach(function (o) { if ('built' === o.type && o.arcade && o.arcade.casts && o.arcade.casts.replace(/^built:/, '') === t.id.replace(/^built:/, '')) { feeds.push(o.id); } });
-    return JSON.stringify([t, feeds]);
+    return JSON.stringify([t, feeds, partOn && partOn.thing === t.id ? partOn.n : -1]);
 }
 //  |id|'s panel stood beside it; false where it can't be, for the panel below
 function standPanel(id) {

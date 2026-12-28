@@ -1,4 +1,4 @@
-//  The view API, version 1.9 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.10 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -18,8 +18,9 @@
 //  shown on the page's world map too, H50 step 3; 1.7: joinScreens, what's
 //  cast to a place's screens, the arcade; 1.8: goingBy, the thing the viewer
 //  asked to be taken somewhere by; 1.9: picked, picking, selectMore and
-//  groupEdit, several things selected in build mode)
-export const ViewApiVersion = '1.9';
+//  groupEdit, several things selected in build mode; 1.10: partOn and
+//  pickPart, the part of a thing's model chosen in its panel)
+export const ViewApiVersion = '1.10';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -102,6 +103,8 @@ export const ViewCalls = {
         'picking', //  whether a tap adds to them
         'selectMore', //  one more, or one taken off
         'groupEdit', //  a building edit of them all
+        'partOn', //  the part of the thing's model chosen in its panel
+        'pickPart', //  another one, clicked
     ],
     //  the page's drawing: told when the map draws, so the view follows
     page: ['onDraw', 'onUse', 'onAim'],

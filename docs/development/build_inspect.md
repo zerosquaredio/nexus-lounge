@@ -5,7 +5,8 @@ holds, its dev tool and the inspector opened on any object, and avatars that are
 objects like any other: copied, left standing in the air, edited, and put on like
 a suit of clothes.
 
-Status: steps 1 to 3 are live (2026-12-28); the rest is proposed.
+Status: steps 1 to 3 are live (2026-12-28); §5's step 1 is built, on the test hub; the rest
+is proposed.
 
 ## 1. What Resonite does
 
@@ -254,3 +255,24 @@ To settle first, each with the step that needs it:
 - Where a baked file is kept: one's node, as gathered models are, not a board.
 - How it's drawn: the list is applied in every view alike (3D at each Detail), and a lighter
   copy must keep the parts' and materials' names for it to work at Low.
+
+### Step 1 as built, 2026-12-28 (space 1.59; not live yet)
+
+A thing's panel has **Parts**: its model's parts in a tree, read from its file. Each has Hide;
+the one chosen is outlined in 3D and is moved, turned, sized about its own middle, taken off
+or put back as made, each with Undo. A click on the thing already selected chooses the part
+under the pointer, and again what that's on. Typed: `/part THING PART up 0.2`.
+
+- **Kept** on the thing: the model's hash, and each part's changes by its place in the file's
+  list of nodes (names repeat, places don't). Copies and kits carry it. Drawn as another
+  model, it's left alone and begins anew. At most 64 parts of a thing, 300 listed.
+- **Held by bones**: a skinned part, or one that holds such, may only be hidden or taken off.
+- **Low**: the usual light copy has its parts merged, so a thing with parts changed gets one of
+  its own, made the first time (some seconds; the full one is drawn meanwhile). It has more
+  draw calls than the usual. Medium draws the full one.
+- **Licences**: one with no derivatives refuses it. `/look THING` gives a thing's model's credit
+  (it gave none before) and says its parts were changed.
+
+Later, for this step: another model's part put on (a visor, a hat); a part pulled out as a thing
+of its own; a part dragged by handles in 3D; the parts of a standing avatar; several parts at
+once; what's solid of a thing following its parts (its box stays as it was).

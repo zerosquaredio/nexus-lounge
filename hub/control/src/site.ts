@@ -60,7 +60,7 @@ import { SweepMs, type Voice } from './voice.ts';
 import { isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type SpeechVoice, type VoiceWords } from './voice_words.ts';
 import { libraryFiles, NodeTerminals, type TerminalView } from './node_terminals.ts';
-import { Live, LivePath, linksOf, MaxSpoken, type Entity, type PersonEntity } from './live.ts';
+import { Live, LivePath, linksOf, MaxSpoken, thingLook, type Entity, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights } from './build_rights.ts';
@@ -990,6 +990,11 @@ export function createSite(deps: SiteDeps): Site {
             copyFile: (did, file) => copyFile(did, file),
             arcade,
             figures,
+            partsOf: data => {
+                const look = deps.worldLooks && thingLook(deps.worldLooks, data as Parameters<typeof thingLook>[1]);
+                const parts = look && deps.worldLooks!.partsOf(look.sha256);
+                return parts ? { ...parts, sha256: look.sha256, ...(look.credit?.licence ? { licence: look.credit.licence } : {}) } : null;
+            },
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)

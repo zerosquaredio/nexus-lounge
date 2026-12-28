@@ -82,6 +82,10 @@
           "type": "unknown",
           "description": "In answer to fitting (1.57): {thing, tall, heights, options, parts, decks}: how tall its look is as made and the least and most it may be, in metres; its look's options, each {name, choices, now}, now which of the choices it has; the names of its parts that may be coloured; and the decks, each {name, title}."
         },
+        "parting": {
+          "type": "unknown",
+          "description": "In answer to parting (1.59): {thing, parts, more, per}: its model's parts, each {n, name, under, held}: its place in the file's list of nodes, its name, the part it's on where it's on one, and held, true where the model's bones hold it; how many more there are than are listed; and the metres one of the file's units is drawn as."
+        },
         "kits": {
           "type": "array",
           "maxLength": 500,

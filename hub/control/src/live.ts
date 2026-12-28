@@ -31,6 +31,7 @@
 import { Limiter } from './limiter.ts';
 import type { BuildingState } from './building.ts';
 import type { BuiltEntity, EditReply } from './building_ops.ts';
+import type { PartsData } from './building_parts.ts';
 import { boardActedThrough, notThroughBoard, throughBoard } from './through_board.ts';
 import { debugReply, DebugCommands } from './debug_text.ts';
 
@@ -610,6 +611,10 @@ export function terminalOf(s: LiveSources, bbs: string, portal?: string): string
 export const zoneId = (place: string) => `zone:${place}`;
 
 //  a look as an entity's field, only where there is one
+//  What a thing builders made is drawn as: its own look from the library, else
+//  the hub's for its kind; none for a shape of its own
+export const thingLook = (looks: WorldLooks, b: { kind: string; tool?: string; shape?: string; look?: { name: string; n?: number } }): LookRef | null =>
+    (b.look && looks.libraryLook(b.look.name, b.look.n)) || (b.shape ? null : looks.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]));
 const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
 const plugged = (p: Plug | null | undefined): { plug?: Plug } => (p ? { plug: p } : {});
 const deckOf = (d: PersonDeck | null | undefined): { deck?: PersonDeck | null } => (undefined === d ? {} : { deck: d });
@@ -982,9 +987,14 @@ export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [
                 .map(b => {
                     //  its own look from the library, by name and number (step
                     //  c), else the hub's for its kind; none for a shape of its own
-                    const own = b.look ? s.looks?.libraryLook(b.look.name, b.look.n) : null;
-                    const m = own ?? (b.shape ? null : s.looks?.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]));
-                    return m && !b.model ? { ...b, model: m } : b;
+                    const m = b.model ? null : s.looks && thingLook(s.looks, b);
+                    //  its parts changed, while it's the model they're of
+                    const { parts, ...rest } = b;
+                    const kept = parts as PartsData | undefined;
+                    if (kept && m && kept.of === m.sha256) {
+                        return { ...rest, model: s.looks!.forParts(m), parts: kept.changed };
+                    }
+                    return m ? { ...rest, model: m } : rest;
                 })
                 .sort(byId),
     ];

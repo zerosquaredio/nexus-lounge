@@ -33,6 +33,7 @@ import { BuildingResets } from './building_resets.ts';
 import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
 import { BuildingFigures, type FigureLooks } from './building_figures.ts';
+import { BuildingParts, type PartedModel, partsOf } from './building_parts.ts';
 import type { Wearing } from './profiles.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
@@ -144,6 +145,8 @@ export interface BuildingDeps {
     arcade?: Arcade;
     //  the looks people have, for their avatars standing as things
     figures?: FigureLooks;
+    //  the model a thing of these facts is drawn as, and its parts
+    partsOf?: (data: Record<string, unknown>) => PartedModel | null;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  why |did| may not build in |placeId| at all, drafts too (a
@@ -207,6 +210,7 @@ export class Building {
     readonly applying = new BuildingApply(this);
     readonly grouping = new BuildingGroup(this);
     readonly figures = new BuildingFigures(this);
+    readonly parts = new BuildingParts(this);
     readonly undoing = new BuildingUndo(this);
 
     deps: BuildingDeps;
@@ -553,6 +557,7 @@ export class Building {
             ...('number' === typeof i.data.drift ? { drift: i.data.drift } : {}),
             ...(i.data.look ? { look: i.data.look as { name: string; n: number } } : {}),
             ...('string' === typeof i.data.shape ? { shape: i.data.shape } : {}),
+            ...(partsOf(i.data) ? { parts: partsOf(i.data)! } : {}),
             ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.carrying.playerOf(i.id) : {}),

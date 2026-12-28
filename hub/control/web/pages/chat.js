@@ -628,6 +628,7 @@
             if (thing && 'built' === thing.type) {
                 system((thing.draft ? '(draft) ' : '') + thing.said);
                 if (thing.description) { system(thing.description); }
+                modelCredit('Its model', thing.model, thing.parts ? 'some of its parts changed here' : '');
                 //  a globe with satellites (H50 step 3): day and night now,
                 //  and where the space stations are, in the hub's words
                 if (thing.globe && thing.orbits) { liveSend('build', { text: '/orbits' }); }
@@ -720,8 +721,9 @@
     }
     //  A model's credit, as its licence asks (https links only), as a line:
     //  "LABEL: TEXT, LICENCE", the hub's simplified copy said (a change to
-    //  the work), or its maker's lighter version's own credit
-    function modelCredit(label, model) {
+    //  the work), or its maker's lighter version's own credit; |changed|, what
+    //  else was, in words
+    function modelCredit(label, model, changed) {
         var c = model && model.credit;
         if (!c || 'string' !== typeof c.text) { return; }
         var p = document.createElement('p'), link = function (text, url) {
@@ -743,6 +745,7 @@
         p.className = 'system';
         p.appendChild(document.createTextNode(label + ': '));
         credit(c);
+        if (changed) { p.appendChild(document.createTextNode('; ' + changed)); }
         var low = model.low;
         if (low && low.hub) {
             p.appendChild(document.createTextNode('; ' + SimplifiedNote));

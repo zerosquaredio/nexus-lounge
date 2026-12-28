@@ -212,6 +212,17 @@ export class BuildingParse {
                 const said = found ? unquote(found.rest).trim().toLowerCase() : '';
                 return found && ('on' === said || 'off' === said) ? { op: 'facts', thing: found.thing.id, solid: 'on' === said } : r('build.usage.solid');
             }
+            case 'part': {
+                //  /part THING PART hide|show|remove|up 0.2|turn 30|size 2...:
+                //  its model's parts; alone, what they are
+                const whole = rest ? this.b.findThing(did, place.id, rest) : null;
+                const found = whole ? null : this.b.thingAndRest(did, place.id, rest);
+                if (!found) {
+                    return this.b.parts.parting(whole, t);
+                }
+                const parts = this.b.parts.typed(found.thing, found.rest, t);
+                return 'said' in parts ? (parts as EditReply) : { op: 'facts', thing: found.thing.id, parts };
+            }
             case 'pose': {
                 //  /pose THING floppy|stand|sit...: a standing avatar's
                 const found = this.b.thingAndRest(did, place.id, rest);

@@ -10,6 +10,7 @@ import { outlineOf, turnOf as wallTurn } from './room_shape.js';
 import {
     BuildPitch, BuildPitchHigh, BuildPitchLow, lines, onTop, rad, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
+import { nodeOf, outlineOfPart } from './model_parts.js';
 import { label } from './space_labels.js';
 
 const Grid = 0.25;
@@ -257,8 +258,59 @@ export class Builder {
         d.all = to;
     }
 
+    //  The model a thing's group wears, where its nodes are its file's own: a
+    //  light copy's are merged, unless made for its changed parts
+    partedModel(group) {
+        let model = null;
+        group.traverse(o => {
+            const look = o.userData.wornLook;
+            if (!model && look && (look.parts || o.userData.wornUrl === look.url)) {
+                model = o;
+            }
+        });
+        return model;
+    }
+
+    //  The part chosen in the panel, a box of lines round it, on its model
+    //  (made again as that is)
+    showPart() {
+        const on = this.v.build.on ? this.v.map.partOn() : null;
+        const m = on && this.v.movers.get(on.thing);
+        const was = this.v.partLines;
+        const model = m && (was && was.n === on.n && was.group === m.group && was.lines.parent && was.model.parent ? was.model : this.partedModel(m.group));
+        if (was && (!model || was.model !== model || was.n !== on.n)) {
+            was.lines.removeFromParent();
+            was.lines.geometry.dispose();
+            was.lines.material.dispose();
+            this.v.partLines = null;
+        }
+        if (model && !this.v.partLines) {
+            const node = nodeOf(model, on.n);
+            const lines = node && outlineOfPart(model, node, this.v.colours.accent);
+            if (lines) {
+                model.add(lines);
+                this.v.partLines = { lines, model, n: on.n, group: m.group };
+            }
+        }
+    }
+
+    //  The parts of its file that |hit|, on the thing |id|, is of: the
+    //  smallest first
+    partsAt(hit, id) {
+        const m = this.v.movers.get(id);
+        const model = m && hit && this.partedModel(m.group);
+        const on = [];
+        for (let o = hit; model && o && o !== model; o = o.parent) {
+            if (Number.isInteger(o.userData.hubNode)) {
+                on.push(o.userData.hubNode);
+            }
+        }
+        return on;
+    }
+
     //  The handles kept with their thing (as it moves, or is dragged)
     placeHandles() {
+        this.showPart();
         const h = this.v.handles;
         if (!h) {
             return;
@@ -377,7 +429,7 @@ export class Builder {
                 while (('door' === k || 'gate' === k) && o.parent && o.parent.userData.kind === k) {
                     o = o.parent;
                 }
-                return { kind: k, o, point: hit.point };
+                return { kind: k, o, point: hit.point, on: hit.object };
             }
             if ('floor' === k) {
                 return { kind: 'floor', point: hit.point };
@@ -755,6 +807,11 @@ export class Builder {
             }
             if (this.v.map.picking() && !this.v.map.armed()) {
                 this.v.map.selectMore(hit.o.userData.id);
+                return;
+            }
+            //  the one selected already: the part of it clicked, while its
+            //  panel shows its parts
+            if (hit.o.userData.id === this.v.map.selected() && !this.v.map.armed() && this.v.map.pickPart(hit.o.userData.id, this.partsAt(hit.on, hit.o.userData.id))) {
                 return;
             }
             this.v.map.select(hit.o.userData.id);

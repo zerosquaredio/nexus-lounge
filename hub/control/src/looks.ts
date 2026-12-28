@@ -19,6 +19,7 @@ import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
 import { budgetForLevel, type CheckedModel, checkGlb, type ModelFigures } from './gltf.ts';
 import { modelSize } from './model_bounds.ts';
+import { type ModelParts, readParts } from './model_parts.ts';
 import { LevelNames, classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
@@ -1231,27 +1232,53 @@ export class WorldLooks {
     //  |look| with the hub's own lighter copy as its low version, where it
     //  is a model with none of its maker's and the copy is made (asked for
     //  otherwise: hub_cuts.ts)
+    private readonly partsRead = new Map<string, ModelParts | null>();
     private withLow(look: LookRef, kind: SlotKind | undefined, slot: string): LookRef {
         const cuts = this.deps.cuts;
         if (!cuts || 'model' !== kind) {
             return look;
         }
-        const read = (): Buffer | null => {
-            const f = this.file(look.sha256) ?? this.deps.hub?.file(look.sha256) ?? null;
-            try {
-                return f ? readFileSync(f.path) : null;
-            } catch {
-                return null;
-            }
-        };
         const cls = classOfSlot(slot);
-        const free = <T extends { sha256: string }>(c: T | null): T | null => (c && !this.deps.blocked?.(c.sha256) ? c : null);
-        const light = look.low ? null : free(cuts.low(look.sha256, cls, read));
-        const mid = free(cuts.mid(look.sha256, cls, read));
+        const read = () => this.read(look.sha256);
+        const light = look.low ? null : this.free(cuts.low(look.sha256, cls, read));
+        const mid = this.free(cuts.mid(look.sha256, cls, read));
         //  no light copy to be had: Medium's is still lighter than the model
         const low = light ?? (!look.low && 'failed' === cuts.state(look.sha256, cls) ? mid : null);
         const bytes = low || mid || look.low ? this.bytesOf(look.sha256) : null;
         return { ...look, ...(low ? { low: { ...low, hub: true } } : {}), ...(mid ? { mid: { ...mid, hub: true } } : {}), ...(null !== bytes ? { bytes } : {}) };
+    }
+
+    private free<T extends { sha256: string }>(c: T | null): T | null {
+        return c && !this.deps.blocked?.(c.sha256) ? c : null;
+    }
+
+    private read(sha256: string): Buffer | null {
+        const f = this.file(sha256) ?? this.deps.hub?.file(sha256) ?? null;
+        try {
+            return f ? readFileSync(f.path) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    //  |look| for a thing whose parts are changed: its lighter copies, whose
+    //  parts are merged, or another's by hand, left out for one that keeps them
+    forParts(look: LookRef): LookRef {
+        const { low: _, mid: __, bytes: ___, ...whole } = look;
+        const light = this.free(this.deps.cuts?.parts(look.sha256, 'object', () => this.read(look.sha256)) ?? null);
+        const bytes = light ? this.bytesOf(look.sha256) : null;
+        return { ...whole, ...(light ? { low: { ...light, hub: true } } : {}), ...(null !== bytes ? { bytes } : {}) };
+    }
+
+    //  The parts of the served model |sha256|, read once
+    partsOf(sha256: string): ModelParts | null {
+        let known = this.partsRead.get(sha256);
+        if (undefined === known) {
+            const body = this.read(sha256);
+            known = body && readParts(body);
+            this.partsRead.set(sha256, known);
+        }
+        return known;
     }
 
     //  the size of the served model |sha256|, asked of the disk once

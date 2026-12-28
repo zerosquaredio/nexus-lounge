@@ -45,6 +45,9 @@ export interface CutTarget {
     //  its pictures left as they are (PNG, JPEG): for a model made light to
     //  go into the library, which takes no KTX2, not for the hub's own copy
     keepPictures?: boolean;
+    //  its nodes left each in its place in the file, none merged, so parts of
+    //  it can still be told apart (building_parts.ts)
+    keepParts?: boolean;
 }
 
 export interface CutFigures {
@@ -976,7 +979,9 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     //  bones first, so what's simplified is weighted as it'll be drawn
     const folded = foldBones(doc, nodes, bones, vrm?.plan ?? null);
     //  parts riding moved nodes skinned to them, so they can be merged
-    skinRiders(doc, bones);
+    if (!target.keepParts) {
+        skinRiders(doc, bones);
+    }
     //  plain colours onto the vertices first, so the simplifier weighs them
     foldColours(doc);
     if (target.place && trianglesBefore > target.triangles) {
@@ -1018,7 +1023,9 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     //  then the parts made fewer draw calls: after simplifying, since the
     //  shape's limit is a share of each part's own size, and of a merged
     //  whole a small part (an eye) would lose its shape
-    mergeParts(doc);
+    if (!target.keepParts) {
+        mergeParts(doc);
+    }
     prune(doc);
     packVertices(doc);
 

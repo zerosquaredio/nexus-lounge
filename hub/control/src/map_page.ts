@@ -312,6 +312,15 @@ ${WorldCss}
 .build-panel .tint { display: inline-flex; align-items: center; gap: var(--s1); }
 .build-panel .tint input[type=color] { width: 2.4rem; min-width: 2.4rem; height: 1.8rem; padding: 2px; }
 .build-panel .tint input.unset { opacity: 0.35; }
+.build-panel ul.parts { list-style: none; margin: var(--s1) 0; padding: 0; max-height: 11rem; overflow-y: auto; }
+.build-panel ul.parts li { display: flex; gap: var(--s1); align-items: center; margin: 1px 0; }
+.build-panel ul.parts .part { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.build-panel ul.parts .part[aria-pressed=true] { font-weight: 600; }
+.build-panel ul.parts .part.changed::after { content: ' (changed)'; font-weight: 400; opacity: .75; }
+.build-panel ul.parts .hidden-part .part { opacity: .5; }
+.build-panel .part-one { border-left: 3px solid var(--accent); padding-left: var(--s2); margin: var(--s2) 0; }
+.build-panel .part-one .trio { gap: .3rem .45rem; }
+.build-panel .part-one .trio input { width: 5em; }
 .build-panel .foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) calc(-1 * var(--s3)) 0; padding: var(--s2) var(--s3); background: var(--surface); border-top: 1px solid var(--line); }
 .build-panel .foot .danger { margin-left: auto; }
 .build-panel label { display: block; margin: .2rem 0; }
