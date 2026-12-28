@@ -769,7 +769,8 @@ bounce (a builder sets them in the panel's Physics, or `/physics ball
 weight 200 g, bounce 0.6`) and the place's gravity, through a gate only
 if it may go there. It tumbles as it goes, bounces off the walls and
 what stands there, and rests on what it lands on: aim at a table to put
-a cup on it. It lies as it fell until someone picks it up. People don't
+a cup on it. It lies as it fell until someone picks it up, and falls if
+what it lies on is moved or taken away. People don't
 stop it, and it doesn't knock things over. A paper plane glides, and in
 a weightless or round place a thing flies as before, past the furniture.
 
