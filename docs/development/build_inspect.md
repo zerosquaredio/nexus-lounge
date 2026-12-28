@@ -5,8 +5,8 @@ holds, its dev tool and the inspector opened on any object, and avatars that are
 objects like any other: copied, left standing in the air, edited, and put on like
 a suit of clothes.
 
-Status: steps 1 to 3 are live (2026-12-28); §5's step 1 is live too (parts), its
-step 2 (materials) built, on the test hub; the rest
+Status: steps 1 to 3 are live (2026-12-28); §5's steps 1 and 2 are live too (parts,
+materials); the rest
 is proposed.
 
 ## 1. What Resonite does
@@ -278,7 +278,7 @@ Later, for this step: another model's part put on (a visor, a hat); a part pulle
 of its own; a part dragged by handles in 3D; the parts of a standing avatar; several parts at
 once; what's solid of a thing following its parts (its box stays as it was).
 
-### Step 2 as built, 2026-12-28 (space 1.60; not live yet)
+### Step 2, live 2026-12-28 (space 1.60)
 
 A part's **Material**, under Parts: its colour, metal, rough, clear, glow and brightness; for one
 with a picture, whether that's seen through the colour, kept only as light and dark, or left

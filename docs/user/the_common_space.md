@@ -523,7 +523,8 @@ changed on this one thing: its model's file, and others made of it, stay as they
 - With Parts open, clicking the selected thing in 3D chooses the part under the pointer.
   Click again for the larger part it belongs to, where there is one.
 - **Take off** removes a part with all that's on it. **Put back** returns it.
-- **As made** puts back the part you've chosen; **Every part as made**, all of them.
+- **As made** puts back the part you've chosen; **Every part as made**, all of them and
+  their materials.
 
 Undo takes back each change. Copies of the thing, and kits made from it, keep its parts as
 you've changed them. Choosing another look for it starts afresh.
@@ -539,7 +540,32 @@ Some things can't be changed:
 - The parts of an avatar standing as a thing can't be changed yet.
 - A solid thing stops people where it did before, even if you move a part of it.
 
-`/look THING` says who made its model, and whether its parts were changed.
+`/look THING` says who made its model, and whether any of it was changed.
+
+#### What a part is made of
+
+Choose a part under **Parts**, and its **Material** is below it. Each change shows at once,
+and Undo takes it back.
+
+- **Put on** has ready ones: chrome, gold, copper, glass, neon, matte and glossy.
+- **Colour** sets its colour. If the part has a picture on it, **Its picture** says whether
+  that is seen through the colour, kept only as light and dark, or left off.
+- **Metal** and **Rough** set how it shines: low roughness is a polish, high is dull.
+- **Clear** makes it see-through.
+- **Glow** and **Brightness** light it up. If its maker said where it glows, such as the
+  letters of a sign, only that glows.
+- **Change it on** is there when several parts share the material: this part only, or all
+  of them.
+- **Copy material**, then **Paste** on another part or another thing. A picture stays behind.
+- **Material as made** puts it back.
+
+Metal shows what's around it, so chrome looks dark in a dark room. At Low, metal is drawn
+as if painted.
+
+You can type it too. `/material THING` lists a thing's materials, and
+`/material THING MATERIAL` followed by one of these changes it on every part that has it:
+a ready one's name, `colour red`, `metal 0.8`, `rough 0.2`, `clear 0.5`, `glow teal 3`,
+`glow off` or `as made`. `/part THING PART` with the same changes that part alone.
 
 #### Your avatar as a thing
 
