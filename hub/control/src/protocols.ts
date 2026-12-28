@@ -165,7 +165,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.51: another like a thing (the clone edit); a terminal's slot and
         //  saves as its builder set them; the games and servers there are, in
         //  build mode (space.building's games and servers)
-        version: '1.51',
+        //  1.52: a thing's own choices, for its wheel (a reaction's choice;
+        //  touch's name)
+        version: '1.52',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -79,7 +79,7 @@ ${RoomSoundCss}
   font-size: 1.5rem; line-height: 1; background: var(--bg); border: 1px solid var(--line); }
 .face-wheel button:hover, .face-wheel button:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); }
 .face-wheel button.worded { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; width: 4.4rem; height: 4.4rem; margin: -2.2rem 0 0 -2.2rem; font-size: 1.4rem; }
-.face-wheel button.worded span { font-size: .72rem; line-height: 1.05; text-align: center; }
+.face-wheel button.worded span { font-size: .72rem; line-height: 1.05; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .face-wheel button.danger { border-color: var(--danger, #c0392b); }
 .face-wheel .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--t-xs); color: var(--dim); text-align: center; width: 6rem; pointer-events: none; }
 .world:not(.full):not(:fullscreen) .map-stage .map { max-height: 78vh; }

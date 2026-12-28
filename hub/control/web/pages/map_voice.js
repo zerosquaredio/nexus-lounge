@@ -284,22 +284,119 @@ wheel.addEventListener('keydown', function (e) {
     if (step) { e.preventDefault(); items[(at + step + items.length) % items.length].focus(); }
 });
 wheel.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+//  the middle button on it: closed again
+wheel.addEventListener('mousedown', function (e) { if (1 === e.button) { e.preventDefault(); closeWheel(); } });
 //  R: in build mode, what's to do with the thing selected; else the faces
 //  round the middle and the emoji round them
 function openWheel(from) {
     if (building.on) { openBuildWheel(from); return; }
+    ownWheel(from);
+}
+//  The middle button's (the owner's, 2026-12-28, after Resonite's two): one's
+//  own; and with the right button held, that of what's under the pointer
+function ownWheel(from, at) {
+    if (building.on) { openAddWheel(from, at); return; }
+    //  with something in one's hand: what it does, and the faces a step on
+    var held = null;
+    if (state) { state.entities.forEach(function (e) { if (e.heldBy === you && 'built' === e.type) { held = e; } }); }
+    if (held) {
+        showItems(held.title, withThing(held).filter(function (x) { return 'Go to' !== x.words; }).concat([{ icon: '😊', label: 'Faces and emoji', words: 'Faces', stays: true, does: function () { facesWheel(from, at); } }]), from, at);
+        return;
+    }
+    facesWheel(from, at);
+}
+//  As many choices as fit round it; the rest on another, a step on
+var WheelFits = 9;
+function showItems(name, items, from, at) {
+    var more = items.length > WheelFits, now = more ? items.slice(0, WheelFits - 1) : items;
+    if (more) {
+        now = now.concat([{ icon: '…', label: 'More', words: 'More', stays: true, does: function () { showItems(name, items.slice(WheelFits - 1), from, at); } }]);
+    }
+    showWheel(name, [{ r: 35, items: now }], from, at);
+}
+function facesWheel(from, at) {
     showWheel('Faces and emoji (R)', [
         { r: 21, items: FaceList.map(function (f) { return { icon: f[1], label: f[2], does: function () { express({ face: f[0] }); } }; }) },
         { r: 41, items: EmojiList.map(function (em) { return { icon: em, label: 'Emoji ' + em, does: function () { express({ emoji: em }); } }; }) },
-    ], from);
+    ], from, at);
 }
+function wheelOn(id, from, at) {
+    if (building.on && 0 === id.indexOf('built:')) { select(id, true); openBuildWheel(from, at); return; }
+    var o = state && state.entities.get(id), items = !o ? [] : 'person' === o.type ? withPerson(o) : withThing(o);
+    if (items.length) { showItems(o.title || nameOf(o) || o.label || o.kind, items, from, at); } else { ownWheel(from, at); }
+}
+//  What anyone may do with a person, and with a thing: what its panel has
+//  buttons for, and its ways in, its own choices first; the hub says no where it isn't theirs to do
+function withPerson(p) {
+    if (p.id === you) { return []; }
+    var items = [
+        { icon: '🚶', label: 'Walk over to them', words: 'Go to', does: function () { send('approach', { near: p.id }); } },
+        { icon: '👋', label: 'Turn to them and wave', words: 'Wave', does: function () { send('face', { toward: p.id }); express({ emoji: '👋' }); } },
+        { icon: '👀', label: 'Turn to face them', words: 'Face', does: function () { send('face', { toward: p.id }); } },
+    ];
+    if (threeD && view3d && view3d.trace) { items.push(wiresItem(p.id)); }
+    return items;
+}
+//  What the tool in one's hand does: then a click on the thing it's for
+function toolChoices(o) {
+    var aim = function (icon, words, label, how) {
+        return { icon: icon, words: words, label: label, does: function () { useAim = how; setStatus('Click the thing.'); if (state) { draw(); } } };
+    };
+    return 'paint' === o.tool ? [['🟥', 'red'], ['🟨', 'yellow'], ['🟩', 'green'], ['🟦', 'blue'], ['🟪', 'purple']].map(function (c) { return aim(c[0], c[1].charAt(0).toUpperCase() + c[1].slice(1), 'Paint something ' + c[1], { colour: c[1] }); }).concat([{ icon: '🎨', label: 'Every colour, in its panel', words: 'Colours', does: function () { openObject(o.id, true); } }])
+        : 'inflate' === o.tool ? [aim('⊕', 'Grow', 'Make something bigger', { grow: true }), aim('⊖', 'Shrink', 'Make something smaller', { grow: false })]
+        : 'grab' === o.tool ? [aim('🧲', 'Grab', 'Hold something out in front of you; Throw launches it', {})]
+        : 'trace' === o.tool ? [aim('〰', 'Trace', 'Show what something is connected to, or hide it again', { trace: true })] : [];
+}
+function wiresItem(id) {
+    return { icon: '〰', label: 'Show what it’s connected to, or hide it again (in your view)', words: 'Wires', does: function () { useAim = { trace: true }; useOn(id); } };
+}
+function withThing(o) {
+    var built = 'built' === o.type, tid = o.id.replace(/^built:/, ''), items = [], seat = mySeat();
+    var add = function (icon, words, label, does) { items.push({ icon: icon, words: words, label: label, does: does }); };
+    var tell = function (op) { return function () { edit({ op: op, thing: tid }, sitSaid); }; };
+    if (canAct()) { items = ownChoices(o); }
+    if (built && canAct()) {
+        if (o.heldBy === you && o.tool) { toolChoices(o).forEach(function (x) { items.push(x); }); }
+        var casting = 'cast' === o.screen && !o.arcade && castingTo(o), by = handUse(o);
+        if (o.arcade) { add('🎮', 'Play', 'Play ' + o.arcade.title, function () { openArcade(o.id); }); }
+        if (casting) { add('📺', 'Watch', 'Watch what’s on it', function () { openArcade(casting.id); }); }
+        if (o.terminal) { add('🗄', 'Open', 'Open what it serves', function () { openTerminal(o.id, 'files'); }); }
+        if (o.takes) { add('🌀', 'Go in', 'To ' + o.takes.title, function () { send('go', { exit: o.id }); }); }
+        if (seat && seat.thing === tid) { add('🧍', 'Stand up', 'Stand up', standUp); }
+        else if ((o.seats || []).length && !o.heldBy) { add('🪑', 'Sit', 'Sit on it (walking over first)', function () { sitOn(o.id); }); }
+        if (by) { add('✋', by.label, by.tip, tell('touch')); }
+        if (o.heldBy === you) {
+            add('⤓', 'Put down', 'Put it down where you stand', tell('drop'));
+            add('⤴', 'Throw', 'Then click where to throw it', function () { throwAim = tid; setStatus('Click where to throw it.'); });
+        } else if (o.carry && !o.heldBy) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
+    }
+    add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { openObject(o.id, true); });
+    if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }); }
+    if (threeD && view3d && view3d.trace) { items.push(wiresItem(o.id)); }
+    if (built && buildAvail && 'full' !== buildAvail.mode && window.hubMap.here()) {
+        add('🔧', 'Change', 'Build mode, with this selected', function () { edit({ op: 'mode', on: true }, function (r) { if (r.ok) { select(o.id); } else { setStatus(String(r.said || '')); } }); });
+    }
+    return items;
+}
+//  On the 2D map: the middle button, alone or with the right one held; the
+//  right one's own menu or use, as it's then let go, kept from following
+var chorded = false;
+document.addEventListener('mousedown', function (e) { chorded = 1 === e.button && !!(e.buttons & 2); }, true);
+document.addEventListener('contextmenu', function (e) { if (chorded) { chorded = false; e.preventDefault(); e.stopPropagation(); } }, true);
+svg.addEventListener('mousedown', function (e) {
+    if (1 !== e.button) { return; }
+    e.preventDefault();
+    var at = { x: e.clientX, y: e.clientY }, on = chorded && e.target.closest && e.target.closest('[data-built], [data-person]');
+    if (on) { wheelOn(on.getAttribute('data-built') || on.getAttribute('data-person'), svg, at); } else { ownWheel(svg, at); }
+});
 function closeWheel() {
     if (wheel.hidden) { return; }
     wheel.hidden = true;
     if (wheelFrom && wheelFrom.focus) { wheelFrom.focus(); }
     wheelFrom = null;
 }
-document.addEventListener('click', function (e) { if (!wheel.hidden && !wheel.contains(e.target) && e.target !== byId('face-open')) { closeWheel(); } });
+//  (a choice that opens another wheel is gone by the time its click gets here)
+document.addEventListener('click', function (e) { if (!wheel.hidden && e.target.isConnected && !wheel.contains(e.target) && e.target !== byId('face-open')) { closeWheel(); } });
 byId('map-wires').addEventListener('click', function () { setWires(!wires3d); });
 byId('map-debug').addEventListener('click', function () {
     var to = 'debug' === detail3d ? detailBefore : 'debug';

@@ -85,7 +85,8 @@ export const ViewCalls = {
         'playMove', //  a move on a chessboard, square to square
         'edit', //  a building edit (build mode)
         'buildAt',
-        'wheelOn',
+        'wheelOn', //  the wheel of what may be done with a thing or a person
+        'ownWheel', //  the viewer's own: faces and emoji, or what there is to add
         'select', //  what the viewer picked, for the page's panels
     ],
     //  asking the page to open something in its own panels (the view never

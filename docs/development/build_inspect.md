@@ -5,7 +5,7 @@ holds, its dev tool and the inspector opened on any object, and avatars that are
 objects like any other: copied, left standing in the air, edited, and put on like
 a suit of clothes.
 
-Status: steps 1 and 2 are built, on the test hub; the rest is proposed.
+Status: steps 1 and 2 are live (2026-12-28); step 3 is built, on the test hub; the rest is proposed.
 
 ## 1. What Resonite does
 
@@ -50,6 +50,21 @@ there; that is the owner's own account.
 3. **The wheel outside build mode**, on what one holds or points at: what it lets
    anyone do (pick up, sit, use, throw, look at closely), so there is one way to
    ask "what can I do with this?".
+   *Built*, on the middle button (the owner's, recalling Resonite's): a click opens
+   one's own wheel; with the right button held, that of what's under the pointer
+   (`ownWheel`, `wheelOn` in `map_voice.js`). The middle button held and moved is
+   still the free look, and in build mode slides the camera. To come: a finger's way
+   to it on a phone outside build mode (a held finger uses the thing), and more for a
+   person (their node's offers, muting).
+   **A thing's own segments** (the owner's, 2026-12-28: "the object could have its
+   own wheel segments … to do special functions"). *Built* (space 1.52): a reaction
+   to being used may be named (`choice`), and each name is a segment, sent as `touch`
+   with that name; a board object's actions are segments as they are; what one holds
+   adds its own to one's own wheel. More than nine go on a second wheel (`showItems`).
+   Later: choices that depend on what's so (Open, then Close), segments that open a
+   wheel of their own, a program's (live objects made here, and WebAssembly ones)
+   saying its choices as it runs, and more a choice can do than the five reactions:
+   play a clip of the model's, a sound, take people somewhere, set a terminal's game.
 4. **Several selected at once**: moved, turned, copied or removed together, as one
    undo. A room's furniture could then be copied in one go.
 5. **Pinning** the panel over the view, and two at once, to compare or to copy a

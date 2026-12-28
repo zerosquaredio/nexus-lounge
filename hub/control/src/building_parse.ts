@@ -251,14 +251,15 @@ export class BuildingParse {
                 //  added to what it has
                 const list = [...((thing.data.reacts as Reaction[] | undefined) ?? [])];
                 for (const part of m[2]!.split(/\s*;\s*/).filter(Boolean)) {
-                    const x = /^when\s+(thrown|landed|taken|picked up|dropped|put down|used|painted)\s+(colou?r|glow|light|grow|shrink|say)\s*([\s\S]*)$/i.exec(part.trim());
+                    const x = /^when\s+("[^"]+"|thrown|landed|taken|picked up|dropped|put down|used|painted)\s+(colou?r|glow|light|grow|shrink|say)\s*([\s\S]*)$/i.exec(part.trim());
                     if (!x) {
                         return r('build.usage.react');
                     }
-                    const on = x[1]!.toLowerCase().replace('picked up', 'taken').replace('put down', 'dropped');
+                    const choice = x[1]!.startsWith('"') ? x[1]!.slice(1, -1) : undefined;
+                    const on = choice ? 'used' : x[1]!.toLowerCase().replace('picked up', 'taken').replace('put down', 'dropped');
                     const doing = x[2]!.toLowerCase().replace('color', 'colour').replace('light', 'glow');
                     const value = x[3]!.trim() || ('glow' === doing ? 'toggle' : '');
-                    const one = reactionOf({ on, do: doing, ...(value ? { value } : {}) });
+                    const one = reactionOf({ on, do: doing, ...(value ? { value } : {}), ...(choice ? { choice } : {}) });
                     if (!one) {
                         return r('build.usage.react');
                     }

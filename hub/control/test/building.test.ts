@@ -1158,6 +1158,30 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(building.loose.get('i1'), null);
     });
 
+    it('has choices of its own, for its wheel: each does what was given its name, and no more', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        const me = world.whereNow(world.where.get(Ana)!);
+        await building.edit(Ana, { op: 'make', kind: 'light', title: 'lamp', at: { x: me.x, z: me.z } });
+        assert.match(await building.say(Ana, '/react lamp when "Party mode" colour red; when "Party mode" grow; when "Calm" colour blue'), /chosen as "Party mode"/);
+        assert.deepEqual((store.byId('i1')!.data.reacts as object[])[0], { on: 'used', do: 'colour', value: 'red', choice: 'Party mode' });
+        const lamp = () => building.entities('en').find(x => 'built:i1' === x.id)! as unknown as { play?: Record<string, unknown> };
+        assert.equal((await building.edit(Ana, { op: 'touch', thing: 'i1', name: 'party MODE' })).code, 'react.chosen');
+        const party = { ...lamp().play };
+        assert.ok(party.colour && Number(party.scale) > 1 && undefined === party.glow, 'both of its name, and the light left on');
+        assert.match(await building.say(Ana, '/touch lamp "calm"'), /You choose "Calm" on the lamp/);
+        assert.notEqual(lamp().play!.colour, party.colour);
+        assert.equal(lamp().play!.scale, party.scale);
+        //  used plainly, it is a light still
+        assert.equal((await building.edit(Ana, { op: 'touch', thing: 'i1' })).code, 'react.used');
+        assert.equal(lamp().play!.glow, false);
+        assert.equal((await building.edit(Ana, { op: 'touch', thing: 'i1', name: 'Explode' })).code, 'react.choice.unknown');
+        for (const bad of [{ on: 'thrown', choice: 'x' }, { on: 'used', choice: ' ' }, { on: 'used', choice: 'x'.repeat(25) }, { on: 'used', choice: 'a"b' }, { on: 'used', choice: 5 }]) {
+            assert.equal((await building.edit(Ana, { op: 'facts', thing: 'i1', reacts: [{ do: 'grow', ...bad }] })).code, 'edit.bad');
+        }
+    });
+
     it('reacts without code (10e): when thrown, landed or used, a colour, a light, a size or a line; not to its own reactions', async () => {
         const { building, world, store, quiet, told } = made();
         world.enter(Ana);
@@ -1759,7 +1783,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.51', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.52', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });

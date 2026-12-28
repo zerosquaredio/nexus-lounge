@@ -132,7 +132,7 @@ export class BuildingKits {
 
     //  A thing's reactions, in words
     reactsWords(list: Reaction[], t: T): string {
-        return list.length ? list.map(x => t('react.line', { on: x.on, do: x.do, value: x.value ?? '' })).join('; ') : t('react.none');
+        return list.length ? list.map(x => t('react.line', { on: x.choice ? t('react.choice', { choice: x.choice }) : x.on, do: x.do, value: x.value ?? '' })).join('; ') : t('react.none');
     }
 
     //  Who may change or remove |kit|: its maker, and the hub's admins (the

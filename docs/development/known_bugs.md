@@ -104,7 +104,10 @@ error was captured yet: the next time, run
 **Workaround.** Run the failed file alone, then the suite again.
 
 *Again 2026-12-28:* `node_files`, then `admin_page`, in two of five full
-runs; 36 runs of the two alone under load all passed.
+runs; 36 runs of the two alone under load all passed. Then `leaf_kinds`
+once, with its exit code kept for the first time: 3221226505, which is
+Windows' 0xC0000409. So it's Node's own process that crashes (v24.15.0
+here), not a test that fails. What makes it crash isn't known.
 
 ### Some of the fork's prompt tests fail at random
 

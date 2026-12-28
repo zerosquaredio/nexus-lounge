@@ -7,7 +7,7 @@ the games and the saved games, and serves them to the deck. Each has one role,
 and can be copied, have its code changed, and be connected to a store in the
 hub or in someone's node.
 
-Status: step 1 is live (2026-12-28 UTC); step 2 is built, on the test hub; the rest is proposed.
+Status: step 1 is live (2026-12-28 UTC); so is step 2; the rest is proposed.
 
 ## 1. The parts
 

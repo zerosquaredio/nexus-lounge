@@ -133,6 +133,7 @@ const Done = new Set([
     'build.facts.reacts',
     'build.facts.flight',
     'react.used',
+    'react.chosen',
     'react.heights.raised',
     'react.heights.true',
     'build.dug',

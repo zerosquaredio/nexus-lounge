@@ -181,6 +181,8 @@ export const throwSpeed = (kg: number) => Math.min(ThrowMaxSpeed, ArmSpeed / Mat
 export interface ThingEvent {
     thing: string;
     event: 'taken' | 'dropped' | 'thrown' | 'landed' | 'home' | 'changed' | 'used';
+    //  for used: the choice made on its wheel, where one was
+    choice?: string;
     //  for changed: what (colour, size) and to what
     what?: string;
     to?: unknown;
@@ -446,6 +448,9 @@ export interface Reaction {
     on: (typeof ReactWhen)[number];
     do: (typeof ReactDo)[number];
     value?: string;
+    //  for used: the choice it is on the thing's wheel, by name (the owner's,
+    //  2026-12-28); those of one name go together. None: using it plainly
+    choice?: string;
 }
 export const MaxReactions = 8;
 //  the nodes a thing may be driven by or a node terminal open
@@ -531,6 +536,7 @@ export interface UploadRoom {
     used: number;
 }
 const MaxSaid = 140;
+export const MaxChoice = 24;
 export const ReactionsPerMinute = 30;
 //  how near one must be to use a thing by hand
 export const TouchReach = 3;
@@ -544,6 +550,10 @@ export function reactionOf(v: unknown): Reaction | null {
     if (undefined !== value && ('string' !== typeof value || value.length > MaxSaid)) {
         return null;
     }
+    const choice = 'string' === typeof r.choice ? r.choice.trim() : undefined;
+    if (undefined !== r.choice && (!choice || 'used' !== r.on || choice.length > MaxChoice || /["\p{C}]/u.test(choice))) {
+        return null;
+    }
     const ok =
         'colour' === r.do
             ? 'string' === typeof value && (['random', 'next'].includes(value) || !!colourOf(value))
@@ -552,7 +562,7 @@ export function reactionOf(v: unknown): Reaction | null {
               : 'say' === r.do
                 ? 'string' === typeof value && !!value.trim()
                 : true;
-    return ok ? { on: r.on as Reaction['on'], do: r.do as Reaction['do'], ...(undefined !== value && 'grow' !== r.do && 'shrink' !== r.do ? { value: (value as string).trim() } : {}) } : null;
+    return ok ? { on: r.on as Reaction['on'], do: r.do as Reaction['do'], ...(undefined !== value && 'grow' !== r.do && 'shrink' !== r.do ? { value: (value as string).trim() } : {}), ...(choice ? { choice } : {}) } : null;
 }
 
 //  The colours one paints with, by name

@@ -914,7 +914,7 @@ function useOn(id) {
     var m = { op: 'use', thing: id.replace(/^built:/, '') };
     if (aim && aim.colour) { m.colour = aim.colour; }
     if (aim && false === aim.grow) { m.grow = false; }
-    edit(m, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+    edit(m, sitSaid);
     if (state) { draw(); }
 }
 //  Sitting (H43 step c): on |id|'s seat |seat|, or its nearest free
@@ -1218,6 +1218,40 @@ function seatWords(o) {
     return (who.length ? 'Sitting here: ' + who.join(', ') + '.' : 'No one is sitting here.') +
         (o.plays ? ' A player\u2019s seat at ' + (game ? game.title : 'a game') + ', as ' + o.plays.side + ': sitting here before the game starts takes that seat.' : '');
 }
+//  What using it by hand does, where it does anything: a light switched, a
+//  globe's satellites raised, what it was made to do when used
+function handUse(o) {
+    if ('built' !== o.type) { return null; }
+    if (o.globe && o.orbits) {
+        return 'raised' === satHeightsOf(o)
+            ? { label: 'True heights', tip: 'Put the satellites back at their true heights, for everyone here (you must be near it)' }
+            : { label: 'Raise satellites', tip: 'Raise the satellites so low orbits show, for everyone here; geostationary stays where it is (you must be near it)' };
+    }
+    var made = (o.reacts || []).some(function (x) { return 'used' === x.on && !x.choice; });
+    return 'light' === o.kind || made ? { label: 'light' === o.kind ? 'Switch' : 'Use', tip: 'Use it by hand (you must be near it)' } : null;
+}
+//  A thing's own choices, as its builder named them (a reaction's choice), and
+//  those of a board's object (its actions): each {icon, words, label, does}.
+//  An action that asks for something opens its panel, where its form is
+function ownChoices(o) {
+    if ('built' !== o.type) {
+        return (o.actions || []).map(function (a) {
+            var asks = Object.keys(a.args || {}).length, said = iconed(a.label || a.name);
+            return { icon: said.icon, words: said.words, label: said.words + (WhoSaid[a.who] ? ', ' + WhoSaid[a.who] : ''), does: function () { if (asks) { openObject(o.id, true); } else { useAction(o, a, {}); } } };
+        });
+    }
+    var names = [];
+    (o.reacts || []).forEach(function (x) { if (x.choice && names.indexOf(x.choice) < 0) { names.push(x.choice); } });
+    return names.map(function (n) {
+        var said = iconed(n);
+        return { icon: said.icon, words: said.words, label: said.words + ' (you must be near it)', does: function () { edit({ op: 'touch', thing: o.id.replace(/^built:/, ''), name: n }, sitSaid); } };
+    });
+}
+//  |name|'s picture, the emoji it begins with, and the rest of it
+function iconed(name) {
+    var m = /^(\p{Extended_Pictographic}[\u200d\ufe0f\p{Extended_Pictographic}\p{Emoji_Modifier}]*)\s*(.+)$/u.exec(name);
+    return m ? { icon: m[1], words: m[2] } : { icon: '◆', words: name };
+}
 function updateObject() {
     if (!shown) { return; }
     if (shown.iface) { if (state) { updateIface(); } return; }
@@ -1276,20 +1310,27 @@ function updateObject() {
         //  or sent home by its keepers (the hub says who may)
         //  a globe with satellites (H50): their heights switched for
         //  everyone there, true or raised
-        var orbiting = 'built' === o.type && !!o.globe && !!o.orbits;
-        var usable = 'built' === o.type && ('light' === o.kind || orbiting || (o.reacts || []).some(function (x) { return 'used' === x.on; }));
+        var usable = handUse(o);
         if (inWorld && usable) {
-            var raisedNow = orbiting && 'raised' === satHeightsOf(o);
-            var urow = html('div', undefined, 'row'), ub0 = html('button', 'light' === o.kind ? 'Switch' : orbiting ? (raisedNow ? 'True heights' : 'Raise satellites') : 'Use');
+            var urow = html('div', undefined, 'row'), ub0 = html('button', usable.label);
             ub0.type = 'button';
-            ub0.title = orbiting
-                ? (raisedNow ? 'Put the satellites back at their true heights, for everyone here (you must be near it)' : 'Raise the satellites so low orbits show, for everyone here; geostationary stays where it is (you must be near it)')
-                : 'Use it by hand (you must be near it)';
+            ub0.title = usable.tip;
             ub0.addEventListener('click', function () {
                 edit({ op: 'touch', thing: o.id.replace(/^built:/, '') }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
             });
             urow.appendChild(ub0);
             shown.forms.appendChild(urow);
+        }
+        if (inWorld && 'built' === o.type && ownChoices(o).length) {
+            var crow = html('div', undefined, 'row');
+            ownChoices(o).forEach(function (c) {
+                var cb0 = html('button', c.words);
+                cb0.type = 'button';
+                cb0.title = c.label;
+                cb0.addEventListener('click', c.does);
+                crow.appendChild(cb0);
+            });
+            shown.forms.appendChild(crow);
         }
         if (inWorld && 'built' === o.type && (o.carry || o.away)) {
             var row = html('div', undefined, 'row'), tid = o.id.replace(/^built:/, '');

@@ -782,6 +782,7 @@ function turnThing(id, by) {
     var t = state && state.entities.get(id);
     if (t) { edit({ op: 'move', thing: id.replace(/^built:/, ''), facing: ((t.facing || 0) + by + 360) % 360 }); }
 }
+function undoLast() { edit({ op: 'undo' }); }
 function removeThing(id) { edit({ op: 'remove', thing: id.replace(/^built:/, '') }); select(null); }
 //  its panel, open at everything there is to say of it
 function inspect(id) {
@@ -794,7 +795,7 @@ function inspect(id) {
     buildPanel.focus({ preventScroll: true });
 }
 function openBuildWheel(from, at) {
-    var t = selected && state && state.entities.get(selected), undo = { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: function () { edit({ op: 'undo' }); } };
+    var t = selected && state && state.entities.get(selected), undo = { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast };
     if (t && 'built' === t.type) {
         var items = [
             { icon: '⧉', label: 'Copy it: another like it, beside it', words: 'Copy', does: function () { copyThing(t.id); } },
@@ -808,6 +809,10 @@ function openBuildWheel(from, at) {
         showWheel(t.title || t.kind, [{ r: 35, items: 'light' === t.kind ? items.filter(function (x) { return 'Turn' !== x.words; }) : items }], from, at);
         return;
     }
+    openAddWheel(from, at);
+}
+//  What there is to add here
+function openAddWheel(from, at) {
     if ('full' === building.mode || !building.mode) { setStatus(building.said || 'You can’t build here.'); return; }
     var Icons = { seat: '🪑', sign: '🪧', light: '💡', partition: '🧱', decoration: '📦' };
     showWheel('Add', [{ r: 35, items: kinds.filter(function (k) { return 'tool' !== k; }).map(function (k) {
@@ -817,7 +822,7 @@ function openBuildWheel(from, at) {
             setStatus('Click the floor where the ' + armedName() + ' goes.');
             focusView();
         } };
-    }).concat([undo]) }], from, at);
+    }).concat([{ icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: undoLast }]) }], from, at);
 }
 //  Copying and undoing by the keys everything else has, on the view
 function buildKeys(e) {
@@ -825,7 +830,7 @@ function buildKeys(e) {
     var t = e.target;
     if (!t || !(t === svg || 'CANVAS' === t.tagName || wheel.contains(t))) { return; }
     if ('KeyD' === e.code && selected && 0 === selected.indexOf('built:')) { e.preventDefault(); if (!e.repeat) { copyThing(selected); } }
-    else if ('KeyZ' === e.code) { e.preventDefault(); edit({ op: 'undo' }); }
+    else if ('KeyZ' === e.code) { e.preventDefault(); undoLast(); }
 }
 document.addEventListener('keydown', buildKeys);
 //  a built thing in build mode: dragged to move it, clicked to select it
@@ -841,8 +846,7 @@ function buildThing(node, t, zone) {
     node.addEventListener('contextmenu', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        select(t.id, true);
-        openBuildWheel(svg, { x: e.clientX, y: e.clientY });
+        wheelOn(t.id, svg, { x: e.clientX, y: e.clientY });
     });
     //  from the keyboard (H44 step 4): Enter or Space selects it, its
     //  panel then changing it as a click would
@@ -1157,14 +1161,14 @@ function fillPanel() {
     var reacts = (t.reacts || []).slice();
     var rbox = html('div', undefined, 'reacts');
     rbox.appendChild(html('span', 'Reactions:'));
-    var WhenSaid = { thrown: 'thrown', landed: 'landed', taken: 'picked up', dropped: 'put down', used: 'used', painted: 'painted' };
+    var WhenSaid = { thrown: 'thrown', landed: 'landed', taken: 'picked up', dropped: 'put down', used: 'used', painted: 'painted', chosen: 'chosen on its wheel' };
     var DoSaid = { colour: 'turns', glow: 'light', grow: 'grows', shrink: 'shrinks', say: 'says' };
     reacts.forEach(function (x, n) {
-        var line = html('div', 'when ' + WhenSaid[x.on] + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
+        var line = html('div', 'when ' + (x.choice ? '"' + x.choice + '" is chosen' : WhenSaid[x.on]) + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
         var rm = html('button', '×');
         rm.type = 'button';
         rm.title = 'Take this reaction away';
-        rm.setAttribute('aria-label', 'Take away: when ' + WhenSaid[x.on] + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
+        rm.setAttribute('aria-label', 'Take away: when ' + (x.choice ? '"' + x.choice + '" is chosen' : WhenSaid[x.on]) + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
         //  (focus let go, so the panel shows the change when it comes)
         rm.addEventListener('click', function () { rm.blur(); edit({ op: 'facts', thing: id, reacts: reacts.filter(function (_, k) { return k !== n; }) }); });
         line.appendChild(rm);
@@ -1181,6 +1185,14 @@ function fillPanel() {
         };
         add.appendChild(html('span', 'when '));
         var onSel = sel(Object.keys(WhenSaid).map(function (k) { return [k, WhenSaid[k]]; }), 'A new reaction: when');
+        //  a choice of its own on its wheel: by what name
+        var named = document.createElement('input');
+        named.setAttribute('aria-label', 'What the choice is called on its wheel');
+        named.placeholder = 'its name there: 🎉 Party mode';
+        named.maxLength = 24;
+        named.hidden = true;
+        add.appendChild(named);
+        onSel.addEventListener('change', function () { named.hidden = 'chosen' !== onSel.value; if (!named.hidden) { named.focus(); } });
         var doSel = sel([['colour', 'turn a colour'], ['glow', 'light'], ['grow', 'grow'], ['shrink', 'shrink'], ['say', 'say']], 'it does');
         var val = document.createElement('input');
         val.setAttribute('aria-label', 'with (a colour, on or off, or a line to say)');
@@ -1193,6 +1205,11 @@ function fillPanel() {
         ab.addEventListener('click', function () {
             var v = val.value.trim() || ('glow' === doSel.value ? 'toggle' : 'colour' === doSel.value ? 'next' : '');
             var one = { on: onSel.value, do: doSel.value };
+            if ('chosen' === one.on) {
+                if (!named.value.trim()) { named.focus(); return; }
+                one.on = 'used';
+                one.choice = named.value.trim();
+            }
             if (v && 'grow' !== doSel.value && 'shrink' !== doSel.value) { one.value = v; }
             ab.blur();
             edit({ op: 'facts', thing: id, reacts: reacts.concat([one]) });

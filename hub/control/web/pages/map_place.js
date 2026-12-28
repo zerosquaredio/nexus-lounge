@@ -30,6 +30,7 @@ function pressable(node, go, use) {
 svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 //  someone: go walks up to them; use (they've nothing to open) faces them
 function pressPerson(node, id) {
+    node.setAttribute('data-person', id);
     pressable(node, function () { send('approach', { near: id }); }, function () { send('face', { toward: id }); });
 }
 //  A small point at the edge of a marker (|r| from its middle), the way

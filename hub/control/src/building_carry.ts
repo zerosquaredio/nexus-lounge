@@ -72,9 +72,9 @@ export class BuildingCarry {
             return;
         }
         const i = this.b.kits.resolve(raw);
-        const list = ((i.data.reacts as Reaction[] | undefined) ?? []).filter(x => x.on === on);
+        const list = ((i.data.reacts as Reaction[] | undefined) ?? []).filter(x => x.on === on && (x.choice ?? '') === (e.choice ?? ''));
         //  a light switches on and off when used, with no reactions said
-        if ('used' === on && !list.length && 'light' === i.data.kind) {
+        if ('used' === on && !e.choice && !list.length && 'light' === i.data.kind) {
             list.push({ on: 'used', do: 'glow', value: 'toggle' });
         }
         if (!list.length) {
@@ -203,9 +203,17 @@ export class BuildingCarry {
         if ('touch' === name) {
             //  using a thing by hand (10e): its reactions to being used, a
             //  light switched; near it
-            const thing = pick(text, here);
+            //  one of its wheel's choices: by |name|, or typed after it in quotes
+            const typed = 'line' in input ? /^(.+?)\s+"([^"]+)"$/.exec(text ?? '') : null;
+            const wanted = ('line' in input ? typed?.[2] : input.op.name)?.trim().toLowerCase();
+            const thing = pick(typed ? typed[1]! : text, here);
             if (!thing) {
                 return text ? r('build.thing.unknown', { name: unquote(text) }) : r('react.usage.touch');
+            }
+            const used = ((thing.data.reacts as Reaction[] | undefined) ?? []).filter(x => 'used' === x.on);
+            const choice = wanted ? used.find(x => x.choice?.toLowerCase() === wanted)?.choice : undefined;
+            if (wanted && !choice) {
+                return r('react.choice.unknown', { thing: cap(the(thing)), choice: wanted });
             }
             const s = this.b.deps.world.where.get(did)!;
             const me = this.b.deps.world.whereNow(s);
@@ -214,7 +222,7 @@ export class BuildingCarry {
             //  raised, for everyone there (the owner's, 2026-12-22); its
             //  builders' choice is where it starts. Within reach of its
             //  surface, however big it is
-            if ('string' === typeof thing.data.globe) {
+            if (!choice && 'string' === typeof thing.data.globe) {
                 const box = thing.data.size as { x: number; y: number; z: number } | undefined;
                 const radius = box ? Math.min(box.x, box.y, box.z) / 2 : 0;
                 if (Math.hypot(me.x - at.x, me.z - at.z) > TouchReach + radius) {
@@ -226,15 +234,14 @@ export class BuildingCarry {
                 this.imposeOn(did, thing, { heights: next === set ? undefined : next });
                 return r(`react.heights.${next}`, { thing: cap(the(thing)) });
             }
-            const reacts = ((thing.data.reacts as Reaction[] | undefined) ?? []).some(x => 'used' === x.on) || 'light' === thing.data.kind;
-            if (!reacts) {
+            if (!choice && !used.some(x => !x.choice) && 'light' !== thing.data.kind) {
                 return r('react.nothing', { thing: cap(the(thing)) });
             }
             if (Math.hypot(me.x - at.x, me.z - at.z) > TouchReach) {
                 return r('react.far', { thing: the(thing) });
             }
-            this.event({ thing: thing.id, event: 'used', by: did, place: place.id, at });
-            return r('react.used', { thing: the(thing) });
+            this.event({ thing: thing.id, event: 'used', ...(choice ? { choice } : {}), by: did, place: place.id, at });
+            return choice ? r('react.chosen', { thing: the(thing), choice }) : r('react.used', { thing: the(thing) });
         }
         if ('drop' === name) {
             //  what a grabber holds out goes first (10d), where it is

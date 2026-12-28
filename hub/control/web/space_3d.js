@@ -776,7 +776,7 @@ class View3D {
             //  the camera round one without turning one, back when let go
             if ('mouse' === e.pointerType && 1 === e.button) {
                 e.preventDefault();
-                down = { x: e.clientX, y: e.clientY, free: { yaw: this.look.yaw, pitch: this.look.pitch }, moved: true, at: performance.now() };
+                down = { x: e.clientX, y: e.clientY, free: { yaw: this.look.yaw, pitch: this.look.pitch }, moved: true, kept: this.look.kept, at: performance.now() };
                 this.look.held = true;
                 this.capture(e.pointerId);
                 return;
@@ -809,9 +809,19 @@ class View3D {
             this.capture(e.pointerId);
         });
         //  (the middle button's scrolling, the browser's, kept away)
+        //  With the right button held it opens the wheel of what's under the
+        //  pointer (the owner's, 2026-12-28, as Resonite's), and lets go of
+        //  what the right one began. (A second button pressed is a mousedown,
+        //  not a pointerdown)
         this.on(this.canvas, 'mousedown', e => {
-            if (1 === e.button) {
-                e.preventDefault();
+            if (1 !== e.button) {
+                return;
+            }
+            e.preventDefault();
+            if (e.buttons & 2) {
+                this.press = null;
+                this.drag = null;
+                this.wheelAt(e);
             }
         });
         this.on(this.canvas, 'pointerleave', () => {
@@ -847,6 +857,11 @@ class View3D {
             const dx = e.clientX - down.x;
             const dy = e.clientY - down.y;
             if (down.free) {
+                //  (a few pixels are a click's: the wheel, as it's let go)
+                down.swung ||= Math.abs(dx) + Math.abs(dy) > 6;
+                if (!down.swung) {
+                    return;
+                }
                 this.look.yaw = down.free.yaw + dx * 0.008;
                 this.look.pitch = Math.min(1.2, Math.max(-1.2, down.free.pitch - dy * 0.005));
                 return;
@@ -892,6 +907,11 @@ class View3D {
                 //  let go: the camera stays where it was looked (the owner's,
                 //  2026-12-22), till one moves; then it goes back behind
                 this.look.held = false;
+                if (!was.swung) {
+                    this.look.kept = was.kept;
+                    this.map.ownWheel(this.canvas, { x: e.clientX, y: e.clientY });
+                    return;
+                }
                 this.look.kept = this.me ? { x: this.me.x, y: this.me.y || 0, z: this.me.z } : null;
                 return;
             }
@@ -1032,6 +1052,35 @@ class View3D {
         this.setYaw(this.yaw + Math.sign(by) * step, true);
     }
 
+    //  What the first of |hits| to be seen is (its userData), oneself aside
+    firstOf(hits) {
+        for (const hit of hits) {
+            let o = hit.object;
+            while (o && !o.userData.kind) {
+                o = o.parent;
+            }
+            const d = o && o.userData;
+            if (d && !unseen(hit, d.kind) && !('person' === d.kind && d.id === this.map.you())) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    //  The wheel of what's under the pointer at |e|: a thing, a board's
+    //  object or a person; one's own where it's none of them
+    wheelAt(e) {
+        const r = this.canvas.getBoundingClientRect();
+        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        const d = this.firstOf(this.raycaster.intersectObjects(this.scene.children, true));
+        const at = { x: e.clientX, y: e.clientY };
+        if (d && ['built', 'object', 'chess', 'person'].includes(d.kind)) {
+            this.map.wheelOn(d.id, this.canvas, at);
+        } else {
+            this.map.ownWheel(this.canvas, at);
+        }
+    }
+
     //  What a click at |e| is on, and |how|: 'go' (turn and walk there, or
     //  through a door) or 'use' (open it, enter it, or face someone)
     click(e, how) {
@@ -1049,21 +1098,11 @@ class View3D {
         //  a right-click (the secondary use, F's): a thing's status and
         //  settings, in its panel; on anything else, as a held click
         if ('configure' === how) {
-            for (const hit of hits) {
-                let o = hit.object;
-                while (o && !o.userData.kind) {
-                    o = o.parent;
-                }
-                const d = o && o.userData;
-                if (!d || unseen(hit, d.kind) || ('person' === d.kind && d.id === this.map.you())) {
-                    continue;
-                }
-                if ('object' === d.kind || 'built' === d.kind || 'chess' === d.kind) {
-                    this.map.openObject(d.id, 'configure');
-                    this.tell(d.id);
-                    return;
-                }
-                break;
+            const d = this.firstOf(hits);
+            if (d && ('object' === d.kind || 'built' === d.kind || 'chess' === d.kind)) {
+                this.map.openObject(d.id, 'configure');
+                this.tell(d.id);
+                return;
             }
             how = 'use';
         }

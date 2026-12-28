@@ -144,6 +144,33 @@ VRM avatars move with you too, in 3D: they wave as you show 👋, dance
 while 🎉 shows, talk with their hands while your voice is speaking (sat
 down too), and jump and land when you do.
 
+## The wheels
+
+With a mouse, on the map or in 3D:
+
+- **Click the middle button** for your own wheel: your faces and emoji, or in
+  build mode what there is to add.
+- **Hold the right button on something and click the middle button** for its
+  wheel. A thing has what you can do with it: **Play**, **Watch**, **Sit**, **Pick
+  up**, **Put down**, **Throw**, **Use**, **Go in**, whichever it allows, and
+  **Look** (its panel), **Go to**, **Wires** (what it's connected to, in 3D) and, where
+  you may build, **Change**. A person has **Go to**, **Wave**, **Face** and **Wires**. In
+  build mode a thing has its build wheel.
+
+**A thing can have choices of its own** on its wheel, first among the rest. A
+builder adds them in the panel's **Reactions**: when **chosen on its wheel**, its name
+there, and what it does. An emoji at the start of the name is its picture:
+"🎉 Party mode". Give several reactions the same name and they happen together.
+Typed: `/react lamp when "Party mode" colour random; when "Party mode" grow`,
+and to choose it, `/touch lamp "Party mode"`. You must be near it. What a board's
+object can do is on its wheel too, without anyone adding it.
+
+**While you hold something**, your own wheel has what it does (a paint gun's
+colours, **Throw**, **Put down**), with **Faces** a step on.
+
+Without a middle button: R is your own wheel, and a thing's panel has the same
+buttons as its wheel (in 3D, right-click it).
+
 ## The keys
 
 Most are as VRChat and Resonite have them, where a browser allows: **W A
@@ -153,7 +180,8 @@ the status and settings of what you stand by. In 3D, E and F work on
 what the pointer is over (in first person, the middle of the view) when
 it's within reach, and otherwise on what you stand by. Hold the **middle
 mouse button** and drag to swing the camera round yourself, to see your
-look from any side without turning; let go and it comes back behind you (a right-click on a thing in
+look from any side without turning; let go and it comes back behind you. **Click** it without moving
+for the wheels (below) (a right-click on a thing in
 3D does the same; a controller's Y or triangle too). **<** and
 **>** turn you where you stand, **R** opens the face wheel, **M** turns
 your mic on or off, **Z** held talks, **Y** or **Enter** goes to the chat,
@@ -642,6 +670,8 @@ painted. Does: turn a colour (one, `random` or `next`), light (`on`,
 them, `/react ball none` takes them away. A thing that reacts to being
 used has a **Use** button (`/touch THING`), and a light a **Switch**:
 stand near it.
+
+To put a named choice on the thing's wheel, see [The wheels](#the-wheels).
 
 **Paper planes:** a thing's **Flight** (in its panel, or `/flight plane
 lift 0.85, drift 2`) makes it fall slower (lift) and wander (drift)
