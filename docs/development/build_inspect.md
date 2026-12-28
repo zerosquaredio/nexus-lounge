@@ -66,7 +66,7 @@ there; that is the owner's own account.
    saying its choices as it runs, and more a choice can do than the five reactions:
    play a clip of the model's, a sound, take people somewhere, set a terminal's game.
 4. **Several selected at once**: moved, turned, copied or removed together, as one
-   undo. A room's furniture could then be copied in one go. *Built on the test hub*
+   undo. A room's furniture could then be copied in one go. *Live since 2026-12-28*
    (space 1.53, `building_group.ts`; view API 1.9): one edit, `group`, for up to 40
    things of one place, all checked before any is changed. Shift-click, or "Select
    more" on the wheel; in 3D one ring and one arrow for them all. Copies' own
