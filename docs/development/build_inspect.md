@@ -5,7 +5,7 @@ holds, its dev tool and the inspector opened on any object, and avatars that are
 objects like any other: copied, left standing in the air, edited, and put on like
 a suit of clothes.
 
-Status: steps 1 and 2 are live (2026-12-28); step 3 is built, on the test hub; the rest is proposed.
+Status: steps 1 to 3 are live (2026-12-28); the rest is proposed.
 
 ## 1. What Resonite does
 
