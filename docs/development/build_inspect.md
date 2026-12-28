@@ -108,7 +108,7 @@ there; the owner's screenshots show it (2026-12-27).
       grabbed with the right button and carried about the room, nearer and farther with
       the mouse wheel, and left where it's let go. A pin keeps it when something
       else is selected, so two can be compared, and a setting copied across. On the flat
-      map and on phones it stays where it is now. *Built on the test hub*
+      map and on phones it stays where it is now. *Live since 2026-12-28*
       (`web/space_panel.js` places the page's own panel over the view with a CSS
       matrix from the camera; `web/pages/map_stood.js` opens, pins, fills and closes
       them; `thingPanel` in `map_build.js` fills any panel for any thing). Things
