@@ -151,7 +151,7 @@ figure.
 3. Limp ("floppy") by default, with poses to choose from, for viewing and for avatar
    galleries.
 
-### Step 1, built 2026-12-28 (test hub; space 1.56)
+### Step 1, live 2026-12-28 (space 1.56)
 
 - **My avatar** in the build bar and on the Add wheel stands a copy of what one
   wears. Kind `figure`: `src/building_figures.ts`; drawn by `web/figure_pose.js`.

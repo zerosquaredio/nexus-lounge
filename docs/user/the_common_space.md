@@ -424,6 +424,7 @@ straight into the place, or into a draft. The bar is in groups:
 - **Add** — **Decoration**, **Sign**, **Seat**, **Light** and any kits: pick
   one, then click (or tap) the floor where it goes. **Tools** — the paint
   gun, inflator and grabber, things anyone may pick up, placed the same way.
+  **My avatar** stands a copy of the avatar you wear (see below).
 - **Change** — the rest below, with **Upload a look** and **Floor & walls**
   opening under the view.
 - **Name a spot**: click the floor, then type the spot's name in the bar
@@ -506,6 +507,24 @@ A thing's panel, wherever it's shown, has these too:
   resets the size too.
 
 Undo takes back any of them.
+
+#### Your avatar as a thing
+
+**My avatar**, in the bar or under **Add…** on the wheel, stands a copy of the avatar
+you're wearing where you click. Change what you wear afterwards and the copy stays as it
+was, so you can line up several.
+
+- It's **floppy** at first: it hangs limp, eyes shut, and swings when it's carried.
+- **Pose…** on its wheel, or **Pose** in its panel, holds it still instead: standing,
+  walking, running, sitting, waving, talking, dancing or jumping. Or type
+  `/pose THING wave` (`/pose THING floppy` for limp again).
+- Only you can pose it, or say who may copy it: only you, unless you choose **anyone who
+  builds here** under **Copied by** (`/copies THING any`, or `own`). Anyone who builds in
+  the place can move, turn, rename or remove it.
+- A place holds up to eight. If you lose that look, its copies go too.
+
+Only avatars in the VRM format go limp. The simple figures, such as the Knight, stand
+instead, but take the poses.
 
 #### Carrying a thing with the right button
 
