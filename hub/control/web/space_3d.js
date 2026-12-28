@@ -2435,7 +2435,7 @@ class View3D {
             //  for a copy of its material made for this alone: a deck's lights)
             if (o.userData.shared) {
                 if (o.userData.ownMaterial) {
-                    o.material.dispose();
+                    [o.material].flat().forEach(m => m.dispose());
                 }
                 return;
             }

@@ -41,7 +41,7 @@ describe('look options', () => {
     it("reads a file's options, and nothing that isn't as it should be", () => {
         const read = readOptions({ hubLookOptions: Options });
         assert.equal(read.length, 3);
-        assert.deepEqual(read[1].choices[1], { label: 'Thin', shapes: ['Tail Thinner'], show: ['TailEnd1'], hide: [] });
+        assert.deepEqual(read[1]!.choices[1], { label: 'Thin', shapes: ['Tail Thinner'], show: ['TailEnd1'], hide: [] });
         assert.deepEqual(readOptions({}), []);
         assert.deepEqual(readOptions(null), []);
         assert.deepEqual(readOptions({ hubLookOptions: 'no' }), []);
@@ -50,7 +50,7 @@ describe('look options', () => {
         assert.deepEqual(readOptions({ hubLookOptions: [{ name: 'Build', choices: [{ label: 'A' }, { shapes: ['x'] }] }] }), []);
         //  names too long, or with control characters, left out
         const long = readOptions({ hubLookOptions: [{ name: 'B', choices: [{ label: 'A' }, { label: 'B', shapes: ['x'.repeat(81), 'ok', 'a\u0007b'] }] }] });
-        assert.deepEqual(long[0].choices[1].shapes, ['ok']);
+        assert.deepEqual(long[0]!.choices[1]!.shapes, ['ok']);
         //  at most 16 options
         const many = Array.from({ length: 20 }, (_, i) => ({ name: `O${i}`, choices: [{ label: 'A' }, { label: 'B' }] }));
         assert.equal(readOptions({ hubLookOptions: many }).length, 16);

@@ -303,6 +303,15 @@ ${WorldCss}
 .build-panel > h3 { margin: 0; font-size: var(--t-md); }
 .build-panel details.bsec { border-top: 1px solid var(--line); padding: var(--s1) 0; }
 .build-panel details.bsec > summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: var(--s1) 0; }
+.build-panel .fits > label { display: flex; align-items: center; gap: var(--s2); margin: var(--s1) 0; }
+.build-panel .fits > label > button { white-space: nowrap; margin-left: auto; }
+.build-panel .fits > label > button + input { margin-left: 0 !important; }
+.build-panel .fits > label > select, .build-panel .fits > label > input { width: 11rem; max-width: 60%; margin-left: auto; }
+.build-panel .tints { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; margin: var(--s2) 0; }
+.build-panel .tints > span:first-child { flex-basis: 100%; }
+.build-panel .tint { display: inline-flex; align-items: center; gap: var(--s1); }
+.build-panel .tint input[type=color] { width: 2.4rem; min-width: 2.4rem; height: 1.8rem; padding: 2px; }
+.build-panel .tint input.unset { opacity: 0.35; }
 .build-panel .foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) calc(-1 * var(--s3)) 0; padding: var(--s2) var(--s3); background: var(--surface); border-top: 1px solid var(--line); }
 .build-panel .foot .danger { margin-left: auto; }
 .build-panel label { display: block; margin: .2rem 0; }

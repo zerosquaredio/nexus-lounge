@@ -17,26 +17,42 @@ import { type PageTheme, pageThemePicker, ThemeChoicePath } from './page_themes.
 import { MaxLookHeight, MinLookHeight, type Profile } from './profiles.ts';
 import type { WebSession } from './signin.ts';
 import type { LivePicture } from './site.ts';
+import type { FigureLook, FigureLooks } from './building_figures.ts';
+import { type LookOption, readOptions } from '../web/look_options.js';
 import { spacePageBody } from './space_page.ts';
 import { ThemePath } from './theme_page.ts';
 import { fileVoiceId, isFileVoice, shaOfVoice, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type VoiceSettings, voiceTitle } from './voice_words.ts';
 import type { SiteContext } from './site_context.ts';
 
-//  How tall the look kept at |path| is drawn where its wearer set no height
-//  (web/space_wear.js): an avatar as made, unless that's no person's height; a
-//  plain figure at a figure's
-function lookTall(path: string | null): number {
+//  What the look kept at |path| has of its own: how tall it is drawn where its
+//  wearer set no height (web/space_wear.js: an avatar as made, unless that's no
+//  person's height; a plain figure at a figure's), its options, and its parts
+//  that may be coloured, its materials by name
+interface LookFacts {
+    tall: number;
+    options: LookOption[];
+    parts: string[];
+}
+const MaxParts = 16;
+function lookFacts(path: string | null): LookFacts {
+    const none = { options: [], parts: [] };
+    if (!path) {
+        return { tall: 1.35, ...none };
+    }
     try {
-        const glb = path ? readFileSync(path) : null;
-        const says = glb?.toString('latin1', 20, 20 + glb.readUInt32LE(12)) ?? '';
-        if (!glb || !/"(VRM|VRMC_vrm)"/.test(says)) {
-            return 1.35;
-        }
+        const glb = readFileSync(path);
+        const text = glb.toString('utf8', 20, 20 + glb.readUInt32LE(12));
+        const json = JSON.parse(text) as { extras?: unknown; materials?: { name?: unknown }[] };
+        const names = (json.materials ?? []).flatMap(m => ('string' === typeof m.name && m.name.trim() && m.name.length <= 80 && '__proto__' !== m.name ? [m.name] : []));
         const y = modelSize(glb)?.y ?? 0;
-        return y >= 0.3 && y <= 2.5 ? y : 1.7;
+        return {
+            tall: !/"(VRM|VRMC_vrm)"/.test(text) ? 1.35 : y >= 0.3 && y <= 2.5 ? y : 1.7,
+            options: readOptions(json.extras),
+            parts: [...new Set(names)].slice(0, MaxParts),
+        };
     } catch {
-        return 1.7;
+        return { tall: 1.7, ...none };
     }
 }
 
@@ -80,11 +96,11 @@ export function makeProfilePages(site: SiteContext) {
             : look;
     }
 
-    //  The look |from| as |did| may have it now, and how tall it's drawn, for
+    //  The look |from| as |did| may have it now, and what it has, for
     //  their avatar standing as a thing; null where it's gone, or they are
     //  (building_figures.ts)
-    const talls = new Map<string, number>();
-    function figureLook(did: string, from: string): { look: LookRef; tall: number } | null {
+    const factsOf = new Map<string, LookFacts>();
+    function figureLook(did: string, from: string): FigureLook | null {
         const looks = deps.worldLooks;
         if (!looks || !profiles?.get(did)) {
             return null;
@@ -98,17 +114,17 @@ export function makeProfilePages(site: SiteContext) {
         if (!look) {
             return null;
         }
-        let tall = talls.get(look.sha256);
-        if (undefined === tall) {
-            tall = lookTall((looks.file(look.sha256) ?? deps.hubLooks?.file(look.sha256))?.path ?? null);
-            talls.set(look.sha256, tall);
+        let facts = factsOf.get(look.sha256);
+        if (!facts) {
+            facts = lookFacts((looks.file(look.sha256) ?? deps.hubLooks?.file(look.sha256))?.path ?? null);
+            factsOf.set(look.sha256, facts);
         }
-        return { look, tall };
+        return { look, ...facts };
     }
 
     //  What |did| wears now, to stand a copy of: which look it is, however
     //  they came by it, and how they have it
-    function figureWorn(did: string): { from: string; title: string; height?: number; options?: number[] } | null {
+    function figureWorn(did: string): { from: string; title: string; height?: number; options?: number[]; deck?: string } | null {
         const profile = profiles?.get(did);
         const worn = lookOf(did);
         if (!profile || !worn) {
@@ -125,8 +141,17 @@ export function makeProfilePages(site: SiteContext) {
             title: offered ?? (from.startsWith('board:') ? `${from.slice(6)} avatar` : 'avatar'),
             ...(profile.lookHeight ? { height: profile.lookHeight } : {}),
             ...(profile.lookOptions ? { options: profile.lookOptions } : {}),
+            ...('none' === profile.deckFrom ? {} : { deck: profile.deckFrom ?? 'auto' }),
         };
     }
+
+    //  What avatars standing as things are made of (building_figures.ts)
+    const figures: FigureLooks = {
+        worn: figureWorn,
+        look: figureLook,
+        decks: () => (deps.worldLooks?.decks() ?? []).map(d => ({ name: d.name, title: deckTitle(d) })),
+        deck: name => deps.worldLooks?.personDeck(name),
+    };
 
     //  The looks offered someone, and what they wear now in words; null
     //  where there's nothing to choose (looks.ts person)
@@ -603,5 +628,5 @@ the name the system gives, never as your own account.</p>
             who
         );
     }
-    return { pictureOf, lookOf, figureLook, figureWorn, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage };
+    return { pictureOf, lookOf, figures, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage };
 }

@@ -81,6 +81,10 @@ export class BuildingApply {
         if ('kits' === name) {
             return this.b.kits.kitsSaid(did, 'line' in input ? unquote(rest) : (input.op.name ?? ''), t);
         }
+        if ('fitting' === name && !('line' in input)) {
+            const id = input.op.thing;
+            return this.b.figures.fitting(did, this.b.thingsIn(place.id).find(i => i.id === id) ?? null, t);
+        }
         const owns = this.b.deps.rights.owns(me, place.id);
         //  agreeing to a place's house rules at its door (H48 step 7)
         if ('agree' === name) {
@@ -434,7 +438,7 @@ export class BuildingApply {
                 const wakes = undefined !== op.wakes;
                 const cable = undefined !== op.cable;
                 const takes = undefined !== op.takes || undefined !== op.taken;
-                const posed = undefined !== op.pose || undefined !== op.copies;
+                const posed = undefined !== op.pose || undefined !== op.copies || !!op.fit;
                 if (!size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes && !posed) {
                     return r('build.usage.facts');
                 }
@@ -840,7 +844,7 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people', undefined !== op.pose && 'pose', undefined !== op.copies && 'who may copy it'].filter(Boolean) as string[];
+                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people', undefined !== op.pose && 'pose', undefined !== op.copies && 'who may copy it', op.fit && 'how it is drawn'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && size) {
@@ -898,6 +902,9 @@ export class BuildingApply {
                 }
                 if (1 === given.length && posed) {
                     const f = after.data.figure as FigureData;
+                    if (op.fit) {
+                        return r('build.figure.fitted', { thing: the(after), what: this.b.figures.fitted(op.fit, after, t) });
+                    }
                     return undefined !== op.pose ? r(f.pose ? 'build.figure.posed' : 'build.figure.floppy', { thing: the(after), pose: f.pose ?? '' }) : r(f.copies ? 'build.figure.copies.any' : 'build.figure.copies.own', { thing: the(after) });
                 }
                 if (1 === given.length && takes) {

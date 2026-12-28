@@ -4,7 +4,7 @@
 
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
-import type { FigureInfo } from './building_figures.ts';
+import type { FigureInfo, Fitting } from './building_figures.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
 import type { Piece } from './physics.ts';
@@ -49,6 +49,7 @@ export const Commands = [
     'solid',
     'pose',
     'copies',
+    'fit',
     'wakes',
     'cable',
     'takes',
@@ -147,6 +148,7 @@ export const EditOps = [
     'mode',
     'door',
     'facts',
+    'fitting',
     'kit',
     'kits',
     'rules',
@@ -275,6 +277,8 @@ export interface EditOp {
     //  and who may copy it (own: its owner alone; any)
     pose?: string;
     copies?: string;
+    //  and how it's drawn (step 2 of build_inspect.md §4)
+    fit?: Fit;
     //  step 10a: for facts, who may carry it and where it may go; for
     //  items, what the place lets be carried out and in, and how many
     //  things from elsewhere it holds
@@ -663,12 +667,47 @@ export interface EditReply {
     build?: { mode: 'live' | 'draft' | 'full'; why?: string };
     //  to conflicts: each clash, named as keep takes it, both sides in words
     clashes?: { name: string; thing: boolean; mine: string; theirs: string }[];
+    //  to fitting: what one may change of one's avatar standing as a thing
+    fitting?: Fitting;
     //  to kits: the kits one may make here
     kits?: KitInfo[];
     //  to gates: those waiting for one's yes, or one's own
     asks?: AskInfo[];
     //  to a change, in build mode: what may be taken back or done again now
     undoing?: Undoing;
+}
+
+//  What to change of how a standing avatar is drawn: its height (metres;
+//  null: as made), choices of its look's options, by their names, its parts'
+//  colours, by theirs (null: as made), and its deck (auto: the room's; none)
+export interface Fit {
+    height?: number | null;
+    options?: Record<string, string>;
+    colours?: Record<string, string | null>;
+    deck?: string;
+}
+function fitOf(given: unknown): Fit | null {
+    const words = (v: unknown, max: number): v is string => 'string' === typeof v && v.length > 0 && v.length <= max;
+    const record = (v: unknown): v is Record<string, unknown> => !!v && 'object' === typeof v && !Array.isArray(v) && Object.keys(v).length <= 32 && Object.keys(v).every(k => words(k, 80));
+    if (!record(given)) {
+        return null;
+    }
+    const { height, options, colours, deck } = given;
+    if (
+        (undefined !== height && null !== height && !('number' === typeof height && Number.isFinite(height))) ||
+        (undefined !== options && !(record(options) && Object.values(options).every(v => words(v, 80)))) ||
+        (undefined !== colours && !(record(colours) && Object.values(colours).every(v => null === v || words(v, 24)))) ||
+        (undefined !== deck && !words(deck, 100))
+    ) {
+        return null;
+    }
+    const fit = {
+        ...(undefined !== height ? { height } : {}),
+        ...(undefined !== options ? { options } : {}),
+        ...(undefined !== colours ? { colours } : {}),
+        ...(undefined !== deck ? { deck } : {}),
+    } as Fit;
+    return Object.keys(fit).length ? fit : null;
 }
 
 //  An edit as sent, checked field by field: the edit, or what's wrong
@@ -798,6 +837,13 @@ export function checkOp(raw: unknown): EditOp | string {
             return 'tilt';
         }
         op.tilt = { forward: a.forward as number, side: a.side as number };
+    }
+    if (undefined !== m.fit) {
+        const fit = fitOf(m.fit);
+        if (!fit) {
+            return 'fit';
+        }
+        op.fit = fit;
     }
     if (undefined !== m.size) {
         const a = m.size as Record<string, unknown> | null;

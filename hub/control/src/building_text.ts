@@ -47,6 +47,8 @@ const Done = new Set([
     'build.figure.floppy',
     'build.figure.copies.any',
     'build.figure.copies.own',
+    'build.figure.fitted',
+    'build.figure.fitting',
     'build.group.moved',
     'build.group.turned',
     'build.group.copied',

@@ -222,6 +222,17 @@ export class BuildingParse {
                 const found = this.b.thingAndRest(did, place.id, rest);
                 return found && found.rest.trim() ? { op: 'facts', thing: found.thing.id, copies: unquote(found.rest) } : r('build.usage.copies');
             }
+            case 'fit': {
+                //  /fit THING height|deck|colour|OPTION ...: how a standing
+                //  avatar is drawn; alone, what there is to change
+                const whole = rest ? this.b.findThing(did, place.id, rest) : null;
+                const found = whole ? null : this.b.thingAndRest(did, place.id, rest);
+                if (!found) {
+                    return this.b.figures.fitting(did, whole, t);
+                }
+                const fit = this.b.figures.typed(found.thing, unquote(found.rest), t);
+                return 'said' in fit ? fit : { op: 'facts', thing: found.thing.id, fit };
+            }
             case 'wakes': {
                 //  /wakes THING near|room: when a thing that wakes wakes
                 const found = this.b.thingAndRest(did, place.id, rest);

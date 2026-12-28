@@ -1,13 +1,17 @@
 //  Avatars standing as things (build_inspect.md §4): a copy of one of one's
 //  looks, put in a place one builds in. It hangs limp till it's given a pose.
 //  It stays its owner's, whoever moves it: who else may copy it is theirs to
-//  say, and it goes when the look does.
+//  say, and it goes when the look does. How it's drawn (its look's options,
+//  its height, its parts' colours, the deck it carries) is its own from then
+//  on: what one wears is left alone.
 
 import type { Building } from './building.ts';
-import { type EditOp, type EditReply, isBuilt } from './building_ops.ts';
+import { colourName, colourOf, type EditOp, type EditReply, type Fit, isBuilt } from './building_ops.ts';
 import { cap, replier, type T, title } from './building_text.ts';
-import type { LookRef } from './looks.ts';
+import type { LookRef, PersonDeck } from './looks.ts';
 import { withArticle } from './placement.ts';
+import { MaxLookHeight, MinLookHeight } from './profiles.ts';
+import { choicesFor, type LookOption } from '../web/look_options.js';
 import type { Place } from './world.ts';
 import type { Instance } from './world_store.ts';
 
@@ -30,21 +34,55 @@ export interface FigureData {
     options?: number[];
     pose?: Pose;
     copies?: 'any';
+    //  its parts' colours (its file's materials, by name: #rrggbb), and its
+    //  deck: one of the library's by name, 'auto' the room's; left out, none
+    colours?: Record<string, string>;
+    deck?: string;
 }
 //  As the views are told it
 export interface FigureInfo {
     of: string;
     pose: Pose;
     copies?: 'any';
+    colours?: Record<string, string>;
+    //  'room': the room's own, as someone who chose none carries
+    deck?: 'room' | (PersonDeck & { name: string });
+}
+
+//  A look as |did| may have it, and what of it may be changed
+export interface FigureLook {
+    look: LookRef;
+    //  how tall it is drawn as made (metres)
+    tall: number;
+    options: LookOption[];
+    //  its parts one may colour, by name
+    parts: string[];
+}
+
+//  What may be changed of one (space.edited's fitting)
+export interface Fitting {
+    thing: string;
+    tall: number;
+    heights: [number, number];
+    options: { name: string; choices: string[]; now: number }[];
+    parts: string[];
+    decks: { name: string; title: string }[];
 }
 
 //  The looks people have, as the site knows them
 export interface FigureLooks {
     //  what |did| wears now, to stand a copy of; null: a plain figure, nothing to copy
-    worn: (did: string) => { from: string; title: string; height?: number; options?: number[] } | null;
-    //  |from| as |did| may still have it, and how tall it is (metres); null: gone
-    look: (did: string, from: string) => { look: LookRef; tall: number } | null;
+    worn: (did: string) => { from: string; title: string; height?: number; options?: number[]; deck?: string } | null;
+    //  |from| as |did| may still have it; null: gone
+    look: (did: string, from: string) => FigureLook | null;
+    //  the decks there are, and what one of a name is drawn as; undefined:
+    //  none of that name
+    decks: () => { name: string; title: string }[];
+    deck: (name: string) => PersonDeck | null | undefined;
 }
+
+//  Names as people type them
+const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export const figureOf = (i: Instance): FigureData | null => ('figure' === i.data.kind && i.data.figure ? (i.data.figure as FigureData) : null);
 
@@ -88,7 +126,7 @@ export class BuildingFigures {
         const r = replier(t);
         const the = () => cap(withArticle(title(thing), 'the'));
         const f = figureOf(thing);
-        const asked = undefined !== op.pose || undefined !== op.copies;
+        const asked = undefined !== op.pose || undefined !== op.copies || !!op.fit;
         if (!f) {
             return asked ? r('build.figure.not', { thing: the() }) : null;
         }
@@ -124,8 +162,170 @@ export class BuildingFigures {
                 delete next.copies;
             }
         }
+        if (op.fit) {
+            const no = this.fit(next, op.fit, data, t);
+            if (no) {
+                return no;
+            }
+        }
         data.figure = next;
         return null;
+    }
+
+    //  |fit| put on |f|, each named as its look's file names it (its size in
+    //  |data| with it); why not, if it can't be
+    private fit(f: FigureData, fit: Fit, data: Record<string, unknown>, t: T): EditReply | null {
+        const r = replier(t);
+        const now = this.b.deps.figures!.look(f.of, f.from);
+        if (!now) {
+            return r('build.figure.gone');
+        }
+        if (undefined !== fit.height) {
+            const height = null === fit.height ? null : Math.round(fit.height * 100);
+            if (null !== height && !(height >= MinLookHeight && height <= MaxLookHeight)) {
+                return r('build.figure.height', { least: MinLookHeight / 100, most: MaxLookHeight / 100 });
+            }
+            if (null === height) {
+                delete f.height;
+            } else {
+                f.height = height;
+            }
+            data.size = { x: 0.6, y: Math.round((height ? height / 100 : now.tall) * 100) / 100, z: 0.5 };
+        }
+        if (fit.options) {
+            const picks = choicesFor(now.options, f.options);
+            for (const [name, label] of Object.entries(fit.options)) {
+                const i = now.options.findIndex(o => same(o.name, name));
+                const n = now.options[i]?.choices.findIndex(c => same(c.label, label)) ?? -1;
+                if (i < 0) {
+                    return r('build.figure.option.unknown', { option: name, options: now.options.map(o => o.name).join(', ') || t('build.none') });
+                }
+                if (n < 0) {
+                    return r('build.figure.choice.unknown', { option: now.options[i]!.name, choice: label, choices: now.options[i]!.choices.map(c => c.label).join(', ') });
+                }
+                picks[i] = n;
+            }
+            if (picks.some(Boolean)) {
+                f.options = picks;
+            } else {
+                delete f.options;
+            }
+        }
+        if (fit.colours) {
+            const colours = { ...f.colours };
+            for (const [name, said] of Object.entries(fit.colours)) {
+                const part = now.parts.find(p => same(p, name));
+                if (!part) {
+                    return r('build.figure.part.unknown', { part: name, parts: now.parts.join(', ') || t('build.none') });
+                }
+                const hex = null === said ? null : colourOf(said);
+                if (null !== said && !hex) {
+                    return r('build.figure.colour.unknown', { colour: said });
+                }
+                if (hex) {
+                    colours[part] = hex;
+                } else {
+                    delete colours[part];
+                }
+            }
+            if (Object.keys(colours).length) {
+                f.colours = colours;
+            } else {
+                delete f.colours;
+            }
+        }
+        if (undefined !== fit.deck) {
+            const said = fit.deck.trim();
+            const known = this.b.deps.figures!.decks();
+            const deck = known.find(d => same(d.name, said) || same(d.title, said))?.name;
+            if ('none' === said) {
+                delete f.deck;
+            } else if ('auto' === said || deck) {
+                f.deck = deck ?? 'auto';
+            } else {
+                return r('build.figure.deck.unknown', { deck: said, decks: known.map(d => d.title).join(', ') || t('build.none') });
+            }
+        }
+        return null;
+    }
+
+    //  What |fit| changed, in words
+    fitted(fit: Fit, after: Instance, t: T): string {
+        const f = figureOf(after)!;
+        const options = this.b.deps.figures?.look(f.of, f.from)?.options ?? [];
+        const deck = f.deck && 'auto' !== f.deck ? (this.b.deps.figures?.decks().find(d => d.name === f.deck)?.title ?? f.deck) : null;
+        return [
+            undefined !== fit.height && t('build.figure.is.height', { metres: (after.data.size as { y: number }).y }),
+            ...Object.keys(fit.options ?? {}).map(name => {
+                const i = options.findIndex(o => same(o.name, name));
+                return i >= 0 && `${options[i]!.name}: ${options[i]!.choices[f.options?.[i] ?? 0]?.label}`;
+            }),
+            ...Object.entries(fit.colours ?? {}).map(([name, c]) => `${name}: ${c ? colourName(colourOf(c)!) : t('build.figure.is.made')}`),
+            undefined !== fit.deck && (deck ? t('build.figure.is.deck', { deck }) : t(f.deck ? 'build.figure.is.deck.auto' : 'build.figure.is.deck.none')),
+        ]
+            .filter(Boolean)
+            .join(', ');
+    }
+
+    //  What |did| may change of |thing|, for its panel and in words
+    fitting(did: string, thing: Instance | null, t: T): EditReply {
+        const r = replier(t);
+        const f = thing && figureOf(thing);
+        if (!f) {
+            return thing ? r('build.figure.not', { thing: cap(withArticle(title(thing), 'the')) }) : r('build.usage.fit');
+        }
+        if (f.of !== did) {
+            return r('build.figure.theirs', { who: this.b.nameOf(f.of) });
+        }
+        const now = this.b.deps.figures?.look(f.of, f.from);
+        if (!now) {
+            return r('build.figure.gone');
+        }
+        const picks = choicesFor(now.options, f.options);
+        const fitting: Fitting = {
+            thing: thing.id,
+            tall: Math.round(now.tall * 100) / 100,
+            heights: [MinLookHeight / 100, MaxLookHeight / 100],
+            options: now.options.map((o, i) => ({ name: o.name, choices: o.choices.map(c => c.label), now: picks[i]! })),
+            parts: now.parts,
+            decks: this.b.deps.figures!.decks(),
+        };
+        return {
+            ...r('build.figure.fitting', {
+                thing: cap(withArticle(title(thing), 'the')),
+                options: fitting.options.map(o => `${o.name} (${o.choices.join(', ')})`).join('; ') || t('build.none'),
+                parts: fitting.parts.join(', ') || t('build.none'),
+            }),
+            fitting,
+        };
+    }
+
+    //  "/fit THING WORDS" as typed: a height, a deck, a part's colour, or one
+    //  of its look's options and a choice of it
+    typed(thing: Instance, words: string, t: T): Fit | EditReply {
+        const usage = replier(t)('build.usage.fit');
+        const [, first = '', rest = ''] = /^(\S+)\s*([\s\S]*)$/.exec(words.trim()) ?? [];
+        const own = /^(own|made|as made)$/i;
+        switch (first.toLowerCase()) {
+            case 'height': {
+                const metres = Number(rest.replace(/\s*m(etres)?$/i, ''));
+                return own.test(rest) ? { height: null } : rest && Number.isFinite(metres) ? { height: metres } : usage;
+            }
+            case 'deck':
+                return rest ? { deck: rest } : usage;
+            case 'colour':
+            case 'color': {
+                const m = /^(.+?)\s+(as made|\S+)$/i.exec(rest);
+                return m ? { colours: { [m[1]!]: own.test(m[2]!) ? null : m[2]! } } : usage;
+            }
+            default: {
+                const f = figureOf(thing);
+                const options = (f && this.b.deps.figures?.look(f.of, f.from)?.options) ?? [];
+                const said = words.trim().toLowerCase();
+                const o = options.filter(x => said.startsWith(`${x.name.toLowerCase()} `)).sort((a, b) => b.name.length - a.name.length)[0];
+                return o ? { options: { [o.name]: words.trim().slice(o.name.length).trim() } } : replier(t)('build.figure.option.unknown', { option: words.trim(), options: options.map(x => x.name).join(', ') || t('build.none') });
+            }
+        }
     }
 
     //  What the views are told of |i|: its look as its owner had it; null
@@ -135,10 +335,20 @@ export class BuildingFigures {
         const now = f && this.b.deps.figures?.look(f.of, f.from);
         return now
             ? {
-                  figure: { of: `person:${f.of}`, pose: f.pose ?? 'floppy', ...(f.copies ? { copies: f.copies } : {}) },
+                  figure: { of: `person:${f.of}`, pose: f.pose ?? 'floppy', ...(f.copies ? { copies: f.copies } : {}), ...(f.colours ? { colours: f.colours } : {}), ...this.deckOf(f) },
                   model: { ...now.look, ...(f.height ? { heightCm: f.height } : {}), ...(f.options ? { options: f.options } : {}) },
               }
             : null;
+    }
+
+    //  the deck it carries, as the views draw it: the room's, where the one
+    //  chosen has gone
+    private deckOf(f: FigureData): Pick<FigureInfo, 'deck'> {
+        if (!f.deck) {
+            return {};
+        }
+        const deck = 'auto' === f.deck ? null : this.b.deps.figures?.deck(f.deck);
+        return { deck: deck ? { ...deck, name: f.deck } : 'room' };
     }
 
     private all(): Instance[] {

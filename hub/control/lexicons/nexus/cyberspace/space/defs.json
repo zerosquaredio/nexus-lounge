@@ -1300,7 +1300,7 @@
         },
         "figure": {
           "type": "unknown",
-          "description": "A figure's: an avatar standing as a thing (1.56), {of, pose, copies}: whose it is, their person's id; its pose, floppy (hanging limp, swinging as it's moved), or stand, walk, run, sit, wave, talk, dance or jump (still, in one moment of that motion; one a view doesn't know, standing); copies, any where anyone who builds there may copy it. Its model is the look, with heightCm and options as its owner wore it."
+          "description": "A figure's: an avatar standing as a thing (1.56), {of, pose, copies}: whose it is, their person's id; its pose, floppy (hanging limp, swinging as it's moved), or stand, walk, run, sit, wave, talk, dance or jump (still, in one moment of that motion; one a view doesn't know, standing); copies, any where anyone who builds there may copy it. (1.57) colours, {part: #rrggbb}, its parts by its file's materials' names: what's painted on one kept as light and dark, in that colour; deck, the deck it carries, a look with its name and hip (as a person's), or room, the room's usual one; left out, none. Its model is the look, with heightCm and options, the figure's own."
         },
         "solid": {
           "type": "unknown",

@@ -61,11 +61,13 @@ export class HipDecks {
     //  device that works the electronics around them. A person whose node
     //  offers something here "with me" (a station, a screen, as the room
     //  says) carries it in theirs: their node's wires end at it. Nobody
-    //  else's node is shown
+    //  else's node is shown. An avatar standing as a thing carries what its
+    //  owner gave it (building_figures.ts), once its look has come
     syncDecks(zone) {
         const offers = [...(zone.stations || []), ...(zone.screens || [])].filter(s => s.with);
         for (const [id, m] of this.v.movers) {
-            if (!id.startsWith('person:')) {
+            const figure = (m.item && m.item.figure) || null;
+            if (figure ? !m.group.userData.dressed : !id.startsWith('person:')) {
                 continue;
             }
             //  everyone carries one: the device that works the electronics
@@ -73,7 +75,7 @@ export class HipDecks {
             const mine = offers.find(s => s.with === id);
             let deck = m.group.getObjectByName('deck');
             //  the one they chose (null: none, so none drawn), or the room's
-            const chose = this.v.map.state()?.entities?.get(id)?.deck;
+            const chose = figure ? ('room' === figure.deck ? undefined : figure.deck || null) : this.v.map.state()?.entities?.get(id)?.deck;
             if (null === chose) {
                 if (deck) {
                     m.group.remove(deck);
@@ -100,7 +102,7 @@ export class HipDecks {
             if (!deck) {
                 deck = new Group();
                 deck.name = 'deck';
-                deck.userData = { kind: 'deck', id, lookKey };
+                deck.userData = { kind: figure ? 'built' : 'deck', id, lookKey };
                 if (hipLook) {
                     //  stood on end, its screen facing out from their side
                     const worn = new Group();
@@ -394,7 +396,7 @@ export class HipDecks {
         }
         const station = (zone?.stations || []).find(s => s.with === id);
         return {
-            name: state?.entities?.get(id)?.label || '',
+            name: state?.entities?.get(id)?.label || state?.entities?.get(id)?.title || '',
             place: zone?.title || zone?.name || '',
             busy: activity?.busy || 0,
             compute: activity?.compute || 0,

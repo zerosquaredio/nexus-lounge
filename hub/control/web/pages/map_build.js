@@ -95,13 +95,15 @@ function makeUploadBox() {
     box.room = room;
     return box;
 }
-var editRefs = {}, editSeq = 0, dragging = null, turning = null, lastSaid = null;
+var editRefs = {}, quietRefs = {}, editSeq = 0, dragging = null, turning = null, lastSaid = null;
 //  a touch screen: larger handles (4c)
 var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 var Grid = 0.25;
-function edit(fields, then) {
+//  (|quiet|: its answer is for |then| alone, not said)
+function edit(fields, then, quiet) {
     var ref = 'm' + (++editSeq);
     if (then) { editRefs[ref] = then; }
+    if (quiet) { quietRefs[ref] = true; }
     var m = { version: 1, ref: ref };
     for (var k in fields) { m[k] = fields[k]; }
     send('edit', m);
@@ -617,6 +619,79 @@ function kindWord(k) { return 'figure' === k ? 'avatar' : k; }
 //  How an avatar standing as a thing is posed (building_figures.ts Poses)
 var PoseList = [['floppy', '🧸', 'Floppy'], ['stand', '🧍', 'Standing'], ['walk', '🚶', 'Walking'], ['run', '🏃', 'Running'], ['sit', '🪑', 'Sitting'], ['wave', '👋', 'Waving'], ['talk', '💬', 'Talking'], ['dance', '💃', 'Dancing'], ['jump', '⬆', 'Jumping']];
 function poseAs(id, pose) { edit({ op: 'facts', thing: id.replace(/^built:/, ''), pose: pose }); }
+//  What may be changed of how one is drawn, as the hub says it: kept by its
+//  look, whose files say it
+var fittings = {};
+function fitFigure(id, fit) { edit({ op: 'facts', thing: id.replace(/^built:/, ''), fit: fit }); }
+//  How the avatar |t| is drawn, put in |box|: each changed at once
+function fitRows(t, box) {
+    var key = t.model && t.model.url, has = key && fittings[key];
+    if (!key) { return; }
+    if (!has) {
+        edit({ op: 'fitting', thing: t.id.replace(/^built:/, '') }, function (r) {
+            if (r.ok && r.fitting) { fittings[key] = r.fitting; fitRows(t, box); }
+        }, true);
+        return;
+    }
+    var row = function (words, el) {
+        var l = html('label', words + ' ');
+        l.appendChild(el);
+        box.appendChild(l);
+        return l;
+    };
+    var pick = function (words, now, list, does) {
+        var s = document.createElement('select');
+        list.forEach(function (x) { var o = html('option', x[1]); o.value = x[0]; s.appendChild(o); });
+        s.value = now;
+        s.addEventListener('change', function () { s.blur(); does(s.value); });
+        row(words, s);
+    };
+    var small = function (words, tip, does) {
+        var b = html('button', words, 'small');
+        b.type = 'button';
+        b.title = tip;
+        b.setAttribute('aria-label', tip);
+        b.addEventListener('click', function () { b.blur(); does(); });
+        return b;
+    };
+    var cm = t.model.heightCm, tall = document.createElement('input');
+    tall.type = 'number';
+    tall.min = String(has.heights[0]);
+    tall.max = String(has.heights[1]);
+    tall.step = '0.05';
+    tall.value = String(cm ? cm / 100 : has.tall);
+    tall.addEventListener('change', function () { tall.blur(); if (tall.value) { fitFigure(t.id, { height: Number(tall.value) }); } });
+    var line = row('Height, m', tall);
+    if (cm) { line.insertBefore(small('As made', 'As tall as its look is made: ' + has.tall + ' m', function () { fitFigure(t.id, { height: null }); }), tall); }
+    has.options.forEach(function (o, i) {
+        var n = (t.model.options || [])[i] || 0;
+        pick(o.name, o.choices[n] ? o.choices[n] : o.choices[0], o.choices.map(function (c) { return [c, c]; }), function (v) { var options = {}; options[o.name] = v; fitFigure(t.id, { options: options }); });
+    });
+    var deck = t.figure.deck;
+    if (has.decks.length) {
+        pick('Deck', !deck ? 'none' : 'room' === deck ? 'auto' : deck.name, [['none', 'none'], ['auto', 'the room’s usual one']].concat(has.decks.map(function (d) { return [d.name, d.title]; })), function (v) { fitFigure(t.id, { deck: v }); });
+    }
+    if (has.parts.length) {
+        var parts = html('div', undefined, 'tints');
+        parts.setAttribute('role', 'group');
+        parts.setAttribute('aria-label', 'Colours');
+        parts.appendChild(html('span', 'Colours:'));
+        has.parts.forEach(function (p) {
+            var now = t.figure.colours && Object.prototype.hasOwnProperty.call(t.figure.colours, p) ? t.figure.colours[p] : null, l = html('label', p.replace(/_/g, ' ') + ' '), i = document.createElement('input');
+            var set = function (c) { var colours = {}; colours[p] = c; fitFigure(t.id, { colours: colours }); };
+            i.type = 'color';
+            i.value = now || '#808080';
+            if (!now) { i.className = 'unset'; i.title = p + ': as made'; }
+            i.addEventListener('change', function () { i.blur(); set(i.value); });
+            l.appendChild(i);
+            var one = html('span', undefined, 'tint');
+            one.appendChild(l);
+            if (now) { one.appendChild(small('×', p + ': as made', function () { set(null); })); }
+            parts.appendChild(one);
+        });
+        box.appendChild(parts);
+    }
+}
 function openPoseWheel(from, at) {
     var t = selected && state && state.entities.get(selected);
     if (!t || !t.figure) { openBuildWheel(from, at); return; }
@@ -1617,9 +1692,11 @@ function thingPanel(panel, t, opens, close) {
             //  (at once, so it's seen as it's chosen; focus let go so the panel shows it)
             poseSel.addEventListener('change', function () { poseSel.blur(); poseAs(t.id, poseSel.value); });
             copySel.addEventListener('change', function () { copySel.blur(); edit({ op: 'facts', thing: id, copies: copySel.value }); });
-            parts = [labelOf(poseSel), labelOf(copySel)];
+            var fits = html('div', undefined, 'fits');
+            fitRows(t, fits);
+            parts = [labelOf(poseSel), fits, labelOf(copySel)];
         }
-        parts.push(html('p', mine ? 'Your avatar as you wore it when you put it here: changing what you wear leaves it alone. It goes if you lose that look.' : 'It’s ' + (owner && owner.label ? owner.label + '’s' : 'someone else’s') + ' avatar: only they say how it’s posed' + (t.figure.copies ? '. They let anyone who builds here copy it.' : ', and who may copy it.'), 'dim'));
+        parts.push(html('p', mine ? 'Your avatar as you wore it when you put it here: changing what you wear leaves it alone. It goes if you lose that look.' : 'It’s ' + (owner && owner.label ? owner.label + '’s' : 'someone else’s') + ' avatar: only they say how it’s posed and drawn' + (t.figure.copies ? '. They let anyone who builds here copy it.' : ', and who may copy it.'), 'dim'));
         var stance = section('Avatar', []);
         parts.forEach(function (x) { stance.appendChild(x); });
         section('Solid, and what it does', [labelOf(solidSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel)]);

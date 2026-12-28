@@ -34,7 +34,9 @@ function made() {
     const looks = new Set([`offer:${Sha}`]);
     const figures: FigureLooks = {
         worn: did => wears.get(did) ?? null,
-        look: (_did, from) => (looks.has(from) ? { look: { url: `/assets/${Sha}`, sha256: Sha }, tall: 1.7 } : null),
+        look: (_did, from) => (looks.has(from) ? { look: { url: `/assets/${Sha}`, sha256: Sha }, tall: 1.7, options: Options, parts: ['Body', 'Alt Tail'] } : null),
+        decks: () => [{ name: 'deck hip worn 2', title: 'Tablet' }],
+        deck: name => ('deck hip worn 2' === name ? { url: '/assets/deck', sha256: 'd', hip: true } : undefined),
     };
     const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), now: () => now, drafts: new Drafts(registry.db, () => now), figures, nameOf: did => (Ana === did ? '@ana' : '@ben') });
     world.enter(Ana);
@@ -43,6 +45,68 @@ function made() {
     const stand = async () => (await edit(Ana, { op: 'make', kind: 'figure', at: { x: 1, z: 1 } })).ids![0]!;
     return { building, store, edit, stand, wears, looks, wait: (ms: number) => (now += ms) };
 }
+
+const option = (name: string, ...labels: string[]) => ({ name, choices: labels.map(label => ({ label, shapes: [], show: [], hide: [] })) });
+const Options = [option('Build', 'Slim', 'Standard'), option('Tail', 'Feathered', 'Thin', 'Fan')];
+
+describe('an avatar changed where it stands', () => {
+    it('has its own height, options, colours and deck, and leaves what one wears alone', async () => {
+        const { building, edit, stand, wears } = made();
+        const id = await stand();
+        const worn = structuredClone(wears.get(Ana));
+        const fit = (f: unknown, who = Ana) => edit(who, { op: 'facts', thing: id, fit: f });
+        const r = await fit({ height: 1.234, options: { tail: 'thin' }, colours: { body: 'red', 'alt tail': '#102030' }, deck: 'tablet' });
+        assert.equal(r.code, 'build.figure.fitted');
+        assert.match(r.said, /1\.23 m tall, Tail: Thin, body: red/);
+        let e = building.entities()[0]!;
+        assert.deepEqual([e.size!.y, (e.model as { heightCm: number }).heightCm, (e.model as { options: number[] }).options], [1.23, 123, [0, 1]]);
+        assert.match(e.figure!.colours!.Body!, /^#/);
+        assert.equal(e.figure!.colours!['Alt Tail'], '#102030');
+        assert.deepEqual(e.figure!.deck, { url: '/assets/deck', sha256: 'd', hip: true, name: 'deck hip worn 2' });
+        assert.deepEqual(wears.get(Ana), worn);
+        //  back as made, each by itself
+        await fit({ height: null, options: { Tail: 'Feathered' }, colours: { Body: null }, deck: 'none' });
+        e = building.entities()[0]!;
+        assert.deepEqual([e.size!.y, e.model, e.figure], [1.7, { url: `/assets/${Sha}`, sha256: Sha }, { of: `person:${Ana}`, pose: 'floppy', colours: { 'Alt Tail': '#102030' } }]);
+        //  and undone
+        await edit(Ana, { op: 'undo' });
+        assert.equal(building.entities()[0]!.size!.y, 1.23);
+    });
+
+    it('refuses what its look has none of, anyone else, and what is no such change', async () => {
+        const { building, edit, stand } = made();
+        const id = await stand();
+        const code = async (f: unknown, who = Ana) => (await edit(who, { op: 'facts', thing: id, fit: f })).code;
+        const before = JSON.stringify(building.entities());
+        assert.equal(await code({ height: 9 }), 'build.figure.height');
+        assert.equal(await code({ options: { Wings: 'Large' } }), 'build.figure.option.unknown');
+        assert.equal(await code({ options: { Tail: 'Square' } }), 'build.figure.choice.unknown');
+        assert.equal(await code({ colours: { Hat: 'red' } }), 'build.figure.part.unknown');
+        assert.equal(await code({ colours: { Body: 'plaid' } }), 'build.figure.colour.unknown');
+        assert.equal(await code({ deck: 'brick' }), 'build.figure.deck.unknown');
+        for (const bad of [{}, [], 'red', { height: '1.6' }, { options: [1] }, { colours: { Body: 3 } }, { deck: '' }]) {
+            assert.equal((await edit(Ana, { op: 'facts', thing: id, fit: bad })).ok, false, JSON.stringify(bad));
+        }
+        assert.notEqual(await code({ height: 1.5 }, Ben), 'build.figure.fitted');
+        assert.equal(JSON.stringify(building.entities()), before, 'none of it changed anything');
+    });
+
+    it('is told what there is to change, and takes it typed', async () => {
+        const { building, edit, stand } = made();
+        const id = await stand();
+        const f = (await edit(Ana, { op: 'fitting', thing: id })).fitting!;
+        assert.deepEqual([f.tall, f.parts, f.options[1], f.decks[0]!.title], [1.7, ['Body', 'Alt Tail'], { name: 'Tail', choices: ['Feathered', 'Thin', 'Fan'], now: 2 }, 'Tablet']);
+        assert.equal((await edit(Ben, { op: 'fitting', thing: id })).fitting, undefined);
+        assert.match(await building.say(Ana, '/fit fox'), /Tail \(Feathered, Thin, Fan\).*Body, Alt Tail/);
+        assert.match(await building.say(Ana, '/fit fox tail thin'), /Tail: Thin/);
+        assert.match(await building.say(Ana, '/fit fox colour alt tail teal'), /alt tail: teal/i);
+        assert.match(await building.say(Ana, '/fit fox colour alt tail as made'), /as made/);
+        assert.match(await building.say(Ana, '/fit fox height 2 m'), /2 m tall/);
+        assert.match(await building.say(Ana, '/fit fox deck auto'), /the room's deck/);
+        assert.equal(building.entities()[0]!.figure!.deck, 'room');
+        assert.match(await building.say(Ana, '/fit fox hat big'), /no option/);
+    });
+});
 
 describe('an avatar standing as a thing', () => {
     it("is a copy of what one wears, limp, and what one wears next leaves it alone", async () => {

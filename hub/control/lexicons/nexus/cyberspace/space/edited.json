@@ -78,6 +78,10 @@
           },
           "description": "In answer to conflicts: each clash between the draft and changes made since it began."
         },
+        "fitting": {
+          "type": "unknown",
+          "description": "In answer to fitting (1.57): {thing, tall, heights, options, parts, decks}: how tall its look is as made and the least and most it may be, in metres; its look's options, each {name, choices, now}, now which of the choices it has; the names of its parts that may be coloured; and the decks, each {name, title}."
+        },
         "kits": {
           "type": "array",
           "maxLength": 500,

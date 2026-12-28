@@ -6,6 +6,7 @@ import { AnimationMixer, Box3, LoopOnce, Vector3, WebGLRenderTarget } from '../v
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { firstDetail, heldBytes, KeepSpare, lightFirst, seenSize, tooSlow, toLetGo, WorthSeeing } from './detail_guess.js';
 import { holdPose, Limp } from './figure_pose.js';
+import { colourParts } from './look_colours.js';
 import { applyOptions, readOptions } from './look_options.js';
 import { anotherOf, avatarClips, fetchGlb, fitArms, freeModel, plainGlass, plainMetal, restingPose, sharedArmFit } from './model_load.js';
 import { WakeNear, Waker } from './model_wake.js';
@@ -509,6 +510,7 @@ export class Wearing {
         //  copied mesh has its own shape weights and shows or hides by
         //  itself; only its geometry is shared)
         applyOptions(model, readOptions(gltf.userData), someone && look ? look.options : null);
+        colourParts(model, look && look.colours);
         if (clickAs) {
             model.userData = { ...clickAs, shared: !vrm };
         }
@@ -527,6 +529,9 @@ export class Wearing {
             model.userData.vrm = vrm;
             //  and on what wears it, for its hand (inHand)
             group.userData.vrm = vrm;
+            if (group.userData.figure) {
+                group.userData.figure.userData.vrm = vrm;
+            }
             this.v.vrms.add(vrm);
             //  its springs start from where it now stands
             if (vrm.springBoneManager) {
@@ -542,7 +547,14 @@ export class Wearing {
         }
         //  someone's look come: their deck again, at the hip now it has
         //  hips (it hovered while the look was on its way)
-        if ('person' === group.userData.kind && !this.v.stopped) {
+        const figure = group.userData.figure;
+        if (figure) {
+            //  (its joints are looked for anew, now they're there)
+            figure.userData.dressed = true;
+            delete figure.userData.hips;
+            delete figure.userData.rightLeg;
+        }
+        if (('person' === group.userData.kind || figure) && !this.v.stopped) {
             const z = this.v.map.zone();
             if (z && z.layout) {
                 this.v.hipDecks.syncDecks(z);
@@ -765,7 +777,7 @@ export class Wearing {
         delete group.userData.moves;
         old.traverse(o => {
             if (o.userData.ownMaterial) {
-                o.material.dispose();
+                [o.material].flat().forEach(m => m.dispose());
             }
         });
         this.v.lampsWanted = (this.v.lampsWanted || []).filter(w => w.model !== old);

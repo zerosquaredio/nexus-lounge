@@ -170,6 +170,23 @@ figure.
 - Found too: the panel showed the arcade's game settings, in no section, on seats,
   signs and the rest. Only decorations and terminals have them now.
 
+### Step 2, built 2026-12-28 (test hub; space 1.57)
+
+- The panel's Avatar section has its height, each of its look's options, its deck and a
+  colour for each of its parts, every one seen on it at once; "as made" puts one back.
+  Typed: `/fit THING height 1.6`, `/fit THING tail fan`, `/fit THING colour body red`,
+  `/fit THING deck none`; `/fit THING` says what it has. Its owner's alone, and Undo
+  takes each back. What one wears isn't touched.
+- The hub reads a look's options and parts from its file (`site_profile.ts lookFacts`)
+  and holds each change to them, so the panel works on the flat map too.
+- A part is one of the file's materials, by its maker's name for it. Its paint is kept as
+  light and dark, in the colour chosen (`web/look_colours.js`), so a dark feather can be
+  made red. A look with one material, as many are, is all one colour.
+- One stood now carries the deck its owner does. Those stood before have none till
+  they're given one.
+
 Later: limp for looks that aren't VRM avatars (the plain figures have no joints the
 hub knows, so they stand); a pose that moves; one's own poses, joint by joint; a room
-as a gallery of avatars, past 8.
+as a gallery of avatars, past 8;
+changing which look a figure has; colours for what one wears (step 3 needs it, to put a
+coloured one on).

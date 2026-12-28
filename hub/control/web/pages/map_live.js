@@ -6,8 +6,10 @@ function heard(message) {
     if (/\.edited$/.test(message.$type)) {
         var then = editRefs[message.ref];
         delete editRefs[message.ref];
+        var quiet = quietRefs[message.ref] && message.ok;
+        delete quietRefs[message.ref];
         //  status is asked quietly; every other answer is said
-        if ('build.status.owner' !== message.code && 'build.status.builder' !== message.code && 'build.status.not' !== message.code) {
+        if (!quiet && 'build.status.owner' !== message.code && 'build.status.builder' !== message.code && 'build.status.not' !== message.code) {
             //  (while building, the bar says it: once)
             if (!building.on) { setStatus(clip(String(message.said || ''), 200)); }
             //  and in the bar, where a builder is looking (on a phone the
