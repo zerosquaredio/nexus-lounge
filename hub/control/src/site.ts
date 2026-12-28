@@ -512,6 +512,7 @@ export function createSite(deps: SiteDeps): Site {
         get registerPage() { return registerPage; },
         get pictureOf() { return pictureOf; },
         get lookOffers() { return lookOffers; },
+        get lookParts() { return lookParts; },
         get lookPage() { return lookPage; },
         get deckPage() { return deckPage; },
         get profilePage() { return profilePage; },
@@ -606,7 +607,7 @@ export function createSite(deps: SiteDeps): Site {
         accountDid,
     } = makeAccountPages(site);
     const {
-        pictureOf, lookOf, figures, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage,
+        pictureOf, lookOf, figures, lookParts, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage,
     } = makeProfilePages(site);
     const { mayPreview, previewPage, uploadRoom, uploadLook, libraryPage } = makeLibraryPages(site);
     const {

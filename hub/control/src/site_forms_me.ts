@@ -7,7 +7,7 @@ import { esc, page } from './html.ts';
 import { LookPath } from './look_page.ts';
 import { isPersonId, Moderation } from './moderation.ts';
 import { MudPagePath } from './mud_keys.ts';
-import { lookOptionsOf, MaxLookHeight, MinLookHeight } from './profiles.ts';
+import { lookColoursOf, lookOptionsOf, MaxLookHeight, MinLookHeight } from './profiles.ts';
 import type { WebSession } from './signin.ts';
 import { NodeArranges } from './node_arrange.ts';
 import { NodeDescribes } from './node_describe.ts';
@@ -273,7 +273,16 @@ export function makeMyForms(site: SiteContext) {
                 return send(res, 400, page('Not choices', "<p>Those aren't choices of a look's options.</p>", who));
             }
             profiles.get(who.did) ?? profiles.signedIn(who);
-            profiles.setLookFrom(who.did, 'auto' === value ? null : value, options);
+            //  and its parts' colours, likewise: {part: #rrggbb}, each one of
+            //  the look's own
+            const from = 'auto' === value ? null : value;
+            const dyed = form.get('colours');
+            const colours = null === dyed || '' === dyed.trim() ? undefined : lookColoursOf(dyed);
+            const parts = colours && Object.keys(colours).length ? site.lookParts(who.did, from) : [];
+            if (null === colours || Object.keys(colours ?? {}).some(p => !parts.includes(p))) {
+                return send(res, 400, page('Not its parts', "<p>Those aren't colours of that look's parts.</p>", who));
+            }
+            profiles.setLookFrom(who.did, from, options, colours);
             site.live?.tick();
             return redirect(res, LookPath);
         }

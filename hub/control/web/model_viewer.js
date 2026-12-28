@@ -51,7 +51,9 @@
 //  A look with options for its wearer (look_options.js): choices: the
 //  choices drawn at first; onReady(lookOptions): called once it's drawn,
 //  with the options its file gives ([] for none); viewer.choose(choices)
-//  draws others.
+//  draws others. Its parts' colours (look_colours.js) likewise: colours,
+//  {part: '#rrggbb'}; onReady's second, its parts by name; and
+//  viewer.colour(colours).
 //
 //  Nothing is fetched or drawn until load() is called. The viewer puts its
 //  own elements inside the container (a status line, the canvas, a row of
@@ -93,7 +95,8 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { animationLabel } from './model_file.js';
-import { applyOptions, readOptions } from './look_options.js';
+import { recolour } from './look_colours.js';
+import { applyOptions, readOptions, readParts } from './look_options.js';
 import { freeModel, parseGlb, restingPose } from './model_load.js';
 import { backdropButton, fitStage, frameOn, stageRenderer } from './model_stage.js';
 
@@ -755,6 +758,9 @@ export function createModelViewer(container, url, options = {}) {
             //  as its wearer chose, where the page says (options.choices)
             lookOptions = readOptions(gltf.userData);
             applyOptions(root, lookOptions, options.choices);
+            if (options.colours) {
+                recolour(root, options.colours);
+            }
             //  its glowing parts as strong as the gallery says
             if (1 !== show.glow) {
                 root.traverse(o => {
@@ -829,7 +835,7 @@ export function createModelViewer(container, url, options = {}) {
             setState('ready');
             frameRequest = view.requestAnimationFrame(tick);
             if (options.onReady) {
-                options.onReady(lookOptions);
+                options.onReady(lookOptions, readParts(gltf.parser && gltf.parser.json.materials));
             }
         } catch (error) {
             if (!root && gltf.scene) {
@@ -861,5 +867,6 @@ export function createModelViewer(container, url, options = {}) {
         //  of them drawn
         lookOptions: () => lookOptions,
         choose: chosen => applyOptions(root, lookOptions, chosen),
+        colour: colours => recolour(root, colours),
     };
 }

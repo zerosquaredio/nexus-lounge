@@ -175,7 +175,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  thing's figure, facts' pose and copies)
         //  1.57: how such an avatar is drawn changed where it stands (facts'
         //  fit, the fitting edit, a figure's colours and deck)
-        version: '1.57',
+        //  1.58: such an avatar put on by whose it is (the wear edit), what they
+        //  wore left in its place (swap); a person's look's parts' colours (a
+        //  look's colours)
+        version: '1.58',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

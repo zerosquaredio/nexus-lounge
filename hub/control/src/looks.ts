@@ -999,6 +999,8 @@ export interface LookRef {
     //  a person's look: what they chose of the options its file gives
     //  (H43 look options, space 1.28), a choice for each in order
     options?: number[];
+    //  and its parts' colours (space 1.58): its materials by name, #rrggbb
+    colours?: Record<string, string>;
     //  a model's lighter version (`3d-low`, build_asset_levels decision 3):
     //  made by hand, where its board gave one, or else the hub's own copy
     //  (decision 10, `hub` then true), once made: drawn at the viewer's

@@ -38,6 +38,37 @@ export function coloured(material, hex) {
     return own;
 }
 
+//  each mesh recoloured, with what it wore as made
+const asMade = new WeakMap();
+
+//  |colours| put on |model| in place of any put on it before: for a page
+//  where they're being chosen
+export function recolour(model, colours) {
+    const old = new Set();
+    model.traverse(o => {
+        if (!o.isMesh || !o.material) {
+            return;
+        }
+        if (asMade.has(o)) {
+            for (const m of [].concat(o.material)) {
+                old.add(m);
+            }
+            o.material = asMade.get(o);
+        } else {
+            asMade.set(o, o.material);
+        }
+    });
+    colourParts(model, colours);
+    model.traverse(o => {
+        for (const m of o.isMesh && o.material ? [].concat(o.material, asMade.get(o)) : []) {
+            old.delete(m);
+        }
+    });
+    for (const m of old) {
+        m.dispose();
+    }
+}
+
 //  |colours| ({part: '#rrggbb'}) put on |model|, on this copy alone
 export function colourParts(model, colours) {
     if (!colours || 'object' !== typeof colours) {

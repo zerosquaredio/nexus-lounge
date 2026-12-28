@@ -413,6 +413,7 @@ function withThing(o) {
         if (o.arcade) { add('🎮', 'Play', 'Play ' + o.arcade.title, function () { openArcade(o.id); }); }
         if (casting) { add('📺', 'Watch', 'Watch what’s on it', function () { openArcade(casting.id); }); }
         if (o.terminal) { add('🗄', 'Open', 'Open what it serves', function () { openTerminal(o.id, 'files'); }); }
+        if (o.figure && o.figure.of === you) { wearItems(o, sitSaid).slice(0, buildAvail && 'live' === buildAvail.mode ? 2 : 1).forEach(function (x) { items.push(x); }); }
         if (o.takes) { add('🌀', 'Go in', 'To ' + o.takes.title, function () { send('go', { exit: o.id }); }, 'moves'); }
         if (seat && seat.thing === tid) { add('🧍', 'Stand up', 'Stand up', standUp); }
         else if ((o.seats || []).length && !o.heldBy) { add('🪑', 'Sit', 'Sit on it (walking over first)', function () { sitOn(o.id); }, 'moves'); }

@@ -12,7 +12,8 @@
 //  they're drawn at once, and sent with the button ("0,2,1"); the one worn
 //  now starts as its wearer chose (the stage's data-options), another as
 //  its gallery entry sets them (data-preset, by option name and choice
-//  label). A tile from a gallery says how the stage shows it (data-show).
+//  label). A look's parts have colours beside them, on the page that says
+//  so (data-colours), as its options do; one with none set is as made. A tile from a gallery says how the stage shows it (data-show).
 
 import { createModelViewer } from './model_viewer.js';
 
@@ -25,6 +26,9 @@ const sources = [...document.querySelectorAll('.chooser-source')];
 const optionBox = document.getElementById('chooser-options');
 const optionList = document.getElementById('chooser-option-list');
 const picks = document.getElementById('chooser-picks');
+const colourBox = document.getElementById('chooser-colours');
+const colourList = document.getElementById('chooser-colour-list');
+const dyes = document.getElementById('chooser-dyes');
 const buttons = [...document.querySelectorAll('.chooser-strip button, .chooser-strip a.chooser-tile')];
 //  the models the viewer may show: the hub's, and those on nodes
 const shown = model => model.startsWith('/assets/') || model.startsWith('/node/files/');
@@ -51,17 +55,24 @@ const presetChoices = (options, preset) =>
 //  the choices now, and those of the one worn as it's worn
 let chosen = [];
 let worn = null;
+//  its parts' colours, likewise ({part: '#rrggbb'}); null: not read yet
+let colours = null;
+let dyed = null;
+const asText = c => JSON.stringify(Object.entries(c).sort());
 
 //  the button: choosing another, or keeping new choices of the one worn
 function showButton(current) {
     if (!choose) {
         return;
     }
-    const changed = current && null !== worn && chosen.join(',') !== worn.join(',');
+    const changed = current && null !== worn && (chosen.join(',') !== worn.join(',') || (null !== dyed && asText(colours) !== asText(dyed)));
     choose.disabled = current && !changed;
     choose.textContent = changed ? 'Keep these choices' : current ? stage.dataset.chosen : stage.dataset.choose;
     if (picks) {
         picks.value = chosen.length ? chosen.join(',') : '';
+    }
+    if (dyes) {
+        dyes.value = colours ? JSON.stringify(colours) : '';
     }
 }
 
@@ -95,6 +106,54 @@ function showOptions(options, start, current) {
     showButton(current);
 }
 
+//  a colour for each of its |parts|, as |start| has them
+function showColours(parts, start, current) {
+    colourList.textContent = '';
+    colourBox.hidden = !parts.length;
+    colours = Object.fromEntries(parts.filter(p => Object.hasOwn(start, p)).map(p => [p, start[p]]));
+    dyed = current ? { ...colours } : null;
+    for (const part of parts) {
+        const name = part.replace(/_/g, ' ');
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        const made = document.createElement('button');
+        const show = () => {
+            const set = Object.hasOwn(colours, part);
+            box.value = set ? colours[part] : '#808080';
+            box.className = set ? '' : 'unset';
+            box.title = set ? name : `${name}: as made`;
+            made.hidden = !set;
+        };
+        const changed = () => {
+            show();
+            if (viewer) {
+                viewer.colour(colours);
+            }
+            showButton(current);
+        };
+        box.type = 'color';
+        box.addEventListener('input', () => {
+            colours[part] = box.value;
+            changed();
+        });
+        made.type = 'button';
+        made.textContent = '×';
+        made.title = `${name}: as made`;
+        made.setAttribute('aria-label', made.title);
+        made.addEventListener('click', () => {
+            delete colours[part];
+            changed();
+            box.focus();
+        });
+        label.append(`${name} `, box);
+        const one = document.createElement('span');
+        one.append(label, made);
+        colourList.append(one);
+        show();
+    }
+    showButton(current);
+}
+
 //  one choice on the stage, and ready to be chosen
 function pick(button) {
     for (const b of buttons) {
@@ -108,8 +167,12 @@ function pick(button) {
     //  no options until its file is read
     chosen = [];
     worn = null;
-    if (optionBox) {
-        optionBox.hidden = true;
+    colours = null;
+    dyed = null;
+    for (const box of [optionBox, colourBox]) {
+        if (box) {
+            box.hidden = true;
+        }
     }
     showButton(current);
     const name = button.dataset.title || '';
@@ -137,19 +200,24 @@ function pick(button) {
         //  the one worn, as its wearer chose; else as its gallery entry sets
         const worn = current && stage.dataset.options ? stage.dataset.options.split(',').map(Number) : null;
         const preset = jsonOf(button.dataset.preset);
+        const wornColours = (current && jsonOf(stage.dataset.colours)) || {};
         viewer = createModelViewer(container, model, {
             label: name,
             spin: true,
             backdrop: true,
             show: jsonOf(button.dataset.show),
             choices: worn || [],
-            onReady: options => {
+            colours: wornColours,
+            onReady: (options, parts) => {
                 const start = worn || presetChoices(options, preset);
                 if (!worn && preset && viewer) {
                     viewer.choose(start);
                 }
                 if (optionBox && optionList) {
                     showOptions(options, start, current);
+                }
+                if (colourBox && colourList) {
+                    showColours(parts, wornColours, current);
                 }
             },
         });

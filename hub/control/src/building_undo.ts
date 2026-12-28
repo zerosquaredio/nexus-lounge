@@ -7,6 +7,7 @@ import type { Building } from './building.ts';
 import type { EditReply } from './building_ops.ts';
 import { replier, stableKey, type T, title } from './building_text.ts';
 import { DraftSpace, type Space } from './drafts.ts';
+import type { Wearing } from './profiles.ts';
 import type { Place } from './world.ts';
 import type { Instance, Kit } from './world_store.ts';
 
@@ -21,10 +22,12 @@ export interface Change {
     things?: Was<Instance>[];
     places?: Was<Record<string, unknown>>[];
     kit?: Was<Kit>;
+    //  what they wore, where it put one of their avatars on them
+    wore?: Wearing;
 }
 //  what it did, for the words ("moving the lamp")
 type Act = 'made' | 'removed' | 'moved' | 'turned' | 'changed';
-type What = { act: Act; thing: string } | { act: Act; count: number } | { act: 'place' | 'kit' };
+type What = { act: Act; thing: string } | { act: Act; count: number } | { act: 'place' | 'kit' | 'wore' };
 interface Kept extends Change {
     //  the world's ('') or a draft's
     scope: string;
@@ -148,6 +151,11 @@ export class BuildingUndo {
     private putBack(did: string, c: Change, note: string): Change {
         const { sp, store } = this.b;
         const other: Change = { place: c.place };
+        const worn = c.wore && this.b.deps.figures?.wearing(did);
+        if (c.wore && worn) {
+            other.wore = worn;
+            this.b.deps.figures!.wear(did, c.wore);
+        }
         if (c.places) {
             const now = sp.rawPlaces() as Record<string, unknown>[];
             other.places = c.places.map(p => ({ id: p.id, before: now.find(x => x.id === p.id) ?? null }));
@@ -188,6 +196,9 @@ export class BuildingUndo {
 
     private whatOf(c: Change): What {
         const things = c.things ?? [];
+        if (c.wore) {
+            return { act: 'wore' };
+        }
         if (c.kit || !things.length) {
             return { act: c.kit ? 'kit' : 'place' };
         }

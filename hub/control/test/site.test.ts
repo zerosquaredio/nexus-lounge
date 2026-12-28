@@ -1891,6 +1891,12 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
             //  another look: cleared
             await call('POST', '/me/look', { cookie, form: { look: 'auto' } });
             assert.equal(new Profiles(registry.db).get(Alice)?.lookOptions, null);
+            clock += 61 * 60 * 1000;
+            //  its parts' colours, only of parts it has
+            assert.match((await call('GET', '/me/look', { cookie })).body, /<fieldset id="chooser-colours"/);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}`, colours: '{"No such part":"#ff0000"}' } })).status, 400);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}`, colours: 'red' } })).status, 400);
+            checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, colours: { Body: '#ff0000' } });
             checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, options: [0, 3, 7] });
             assert.throws(() => checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, options: [8] }));
         } finally {

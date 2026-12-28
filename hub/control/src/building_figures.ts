@@ -3,14 +3,14 @@
 //  It stays its owner's, whoever moves it: who else may copy it is theirs to
 //  say, and it goes when the look does. How it's drawn (its look's options,
 //  its height, its parts' colours, the deck it carries) is its own from then
-//  on: what one wears is left alone.
+//  on: what one wears is left alone, till one puts it on (wear).
 
 import type { Building } from './building.ts';
 import { colourName, colourOf, type EditOp, type EditReply, type Fit, isBuilt } from './building_ops.ts';
 import { cap, replier, type T, title } from './building_text.ts';
 import type { LookRef, PersonDeck } from './looks.ts';
 import { withArticle } from './placement.ts';
-import { MaxLookHeight, MinLookHeight } from './profiles.ts';
+import { MaxLookHeight, MinLookHeight, type Wearing } from './profiles.ts';
 import { choicesFor, type LookOption } from '../web/look_options.js';
 import type { Place } from './world.ts';
 import type { Instance } from './world_store.ts';
@@ -72,13 +72,18 @@ export interface Fitting {
 //  The looks people have, as the site knows them
 export interface FigureLooks {
     //  what |did| wears now, to stand a copy of; null: a plain figure, nothing to copy
-    worn: (did: string) => { from: string; title: string; height?: number; options?: number[]; deck?: string } | null;
+    worn: (did: string) => { from: string; title: string; height?: number; options?: number[]; colours?: Record<string, string>; deck?: string } | null;
     //  |from| as |did| may still have it; null: gone
     look: (did: string, from: string) => FigureLook | null;
+    //  what a copy of |from| is called
+    title: (from: string) => string;
     //  the decks there are, and what one of a name is drawn as; undefined:
     //  none of that name
     decks: () => { name: string; title: string }[];
     deck: (name: string) => PersonDeck | null | undefined;
+    //  what |did|'s profile has on them, and all of it changed
+    wearing: (did: string) => Wearing | null;
+    wear: (did: string, w: Wearing) => void;
 }
 
 //  Names as people type them
@@ -103,8 +108,7 @@ export class BuildingFigures {
             return replier(t)('build.figure.none');
         }
         const { title: name, ...rest } = worn;
-        const tall = Math.round((rest.height ? rest.height / 100 : now.tall) * 100) / 100;
-        return { title: name, data: { figure: { of: did, ...rest } satisfies FigureData, size: { x: 0.6, y: tall, z: 0.5 } } };
+        return { title: name, data: { figure: { of: did, ...rest } satisfies FigureData, size: this.sizeOf(rest.height, now.tall) } };
     }
 
     //  Why |more| may not stand here, if they may not
@@ -190,7 +194,7 @@ export class BuildingFigures {
             } else {
                 f.height = height;
             }
-            data.size = { x: 0.6, y: Math.round((height ? height / 100 : now.tall) * 100) / 100, z: 0.5 };
+            data.size = this.sizeOf(height, now.tall);
         }
         if (fit.options) {
             const picks = choicesFor(now.options, f.options);
@@ -265,6 +269,67 @@ export class BuildingFigures {
         ]
             .filter(Boolean)
             .join(', ');
+    }
+
+    //  |thing| put on by |did|, whose it is, exactly as it looks; with |swap|,
+    //  what they wore left standing in its place, posed as it was. Undo takes
+    //  either back, what they wore with it
+    wear(did: string, place: Place, thing: Instance | null, swap: boolean, t: T): EditReply {
+        const r = replier(t);
+        const f = thing && figureOf(thing);
+        if (!f) {
+            return thing ? r('build.figure.not', { thing: cap(withArticle(title(thing), 'the')) }) : r('build.usage.wear');
+        }
+        if (f.of !== did) {
+            return r('build.figure.wear.theirs', { who: this.b.nameOf(f.of) });
+        }
+        const looks = this.b.deps.figures!;
+        const before = looks.wearing(did);
+        if (!before || !looks.look(did, f.from)) {
+            return r('build.figure.gone');
+        }
+        const name = title(thing);
+        const words = { thing: cap(withArticle(name, 'the')) };
+        if (swap) {
+            const mine = looks.worn(did);
+            const now = mine && looks.look(did, mine.from);
+            if (!mine || !now) {
+                return r('build.figure.wear.plain');
+            }
+            const { title: worn, ...rest } = mine;
+            //  named for its look, unless it was given a name of its own
+            const plain = name.replace(/ \d+$/, '') === looks.title(f.from);
+            const { figure: _, ...data } = thing.data;
+            this.b.change(
+                did,
+                place.id,
+                thing,
+                {
+                    ...data,
+                    ...(plain ? { title: worn } : {}),
+                    figure: { of: did, ...rest, ...(f.pose ? { pose: f.pose } : {}), ...(f.copies ? { copies: f.copies } : {}) } satisfies FigureData,
+                    size: this.sizeOf(rest.height, now.tall),
+                },
+                `${name} changed for the one worn`,
+                before
+            );
+        } else {
+            this.b.undoing.remember(did, { place: place.id, wore: before });
+        }
+        looks.wear(did, {
+            lookFrom: f.from,
+            lookHeight: f.height ?? null,
+            lookOptions: f.options ?? null,
+            lookColours: f.colours ?? null,
+            deckFrom: !f.deck ? 'none' : 'auto' === f.deck ? null : f.deck,
+        });
+        this.b.deps.changed?.();
+        return r(swap ? 'build.figure.swapped' : 'build.figure.worn', words);
+    }
+
+    //  the room one takes up, |height| (cm) tall, else |tall| as made (metres)
+    private sizeOf(height: number | null | undefined, tall: number): { x: number; y: number; z: number } {
+        return { x: 0.6, y: Math.round((height ? height / 100 : tall) * 100) / 100, z: 0.5 };
     }
 
     //  What |did| may change of |thing|, for its panel and in words

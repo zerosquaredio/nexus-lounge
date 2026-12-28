@@ -77,8 +77,9 @@ export class Chooser {
 
     //  The page's body: |intro| (HTML) over the stage and the strip;
     //  |options|, what was chosen of the current one's options (a look's:
-    //  web/look_options.js), its choices offered under the stage
-    page(intro: string, choices: Choice[], back = '<p><a href="/me">Back to your profile</a></p>', options: number[] | null = null): string {
+    //  web/look_options.js), its choices offered under the stage; |colours|,
+    //  its parts' (web/look_colours.js), likewise; null: none to choose
+    page(intro: string, choices: Choice[], back = '<p><a href="/me">Back to your profile</a></p>', options: number[] | null = null, colours: Record<string, string> | null = null): string {
         const w = this.words;
         return `<style>${ChooserStyle}</style>
 ${intro}
@@ -87,11 +88,12 @@ ${sectionTree(choices)}
 <ul class="chooser-strip">
 ${choices.map(c => (c.heading ? `<li class="chooser-heading"><h3>${esc(c.heading.title)}</h3>${c.heading.about ? `<p class="dim">${esc(c.heading.about)}</p>` : ''}</li>\n` : '') + this.tile(c)).join('\n')}
 </ul>
-<div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}"${options ? ` data-options="${options.join(',')}"` : ''} hidden>
+<div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}"${options ? ` data-options="${options.join(',')}"` : ''}${colours ? ` data-colours="${esc(JSON.stringify(colours))}"` : ''} hidden>
 <div id="model-viewer"></div>
 <p><span id="chooser-about"></span>${choices.map(c => (c.source || c.licenceUrl || c.changes ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden>${c.source || c.licenceUrl ? ` (${creditLinks(c)})` : ''}${c.changes ? `<br><span class="dim">This copy: ${esc(c.changes)}</span>` : ''}</span>` : '')).join('')}</p>
 <fieldset id="chooser-options" class="chooser-options" hidden><legend>Options</legend><div id="chooser-option-list"></div></fieldset>
-${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><input type="hidden" name="options" id="chooser-picks"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
+${colours ? '<fieldset id="chooser-colours" class="chooser-options" hidden><legend>Colours</legend><p class="dim">Each part in a colour of your own; its light and dark stay as they are.</p><div id="chooser-colour-list"></div></fieldset>' : ''}
+${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><input type="hidden" name="options" id="chooser-picks">${colours ? '<input type="hidden" name="colours" id="chooser-dyes">' : ''}<button id="chooser-choose">${esc(w.choose)}</button></form>`}
 </div>
 ${back}
 <script type="module" src="/web/chooser.js"></script>`;
@@ -204,6 +206,11 @@ export const ChooserStyle = `${ViewerStyle}
 #chooser-option-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--s2) var(--s3); }
 #chooser-option-list label { margin: 0; font-size: var(--t-sm); }
 #chooser-option-list select { width: 100%; }
+#chooser-colour-list { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+#chooser-colour-list > span { display: inline-flex; align-items: center; gap: .3rem; }
+#chooser-colour-list label { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-size: var(--t-sm); }
+#chooser-colour-list input { width: 3rem; height: 2rem; padding: 0; }
+#chooser-colour-list input.unset { opacity: .45; }
 .chooser-words { font-size: .85em; }
 /* the strip's sections as a tree to pick from (sectionTree) */
 .chooser-tree { margin: var(--s2) 0; max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s1) var(--s2); }

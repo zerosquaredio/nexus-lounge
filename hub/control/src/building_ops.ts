@@ -50,6 +50,7 @@ export const Commands = [
     'pose',
     'copies',
     'fit',
+    'wear',
     'wakes',
     'cable',
     'takes',
@@ -149,6 +150,7 @@ export const EditOps = [
     'door',
     'facts',
     'fitting',
+    'wear',
     'kit',
     'kits',
     'rules',
@@ -279,6 +281,8 @@ export interface EditOp {
     copies?: string;
     //  and how it's drawn (step 2 of build_inspect.md §4)
     fit?: Fit;
+    //  for wear: what one wore left in its place
+    swap?: boolean;
     //  step 10a: for facts, who may carry it and where it may go; for
     //  items, what the place lets be carried out and in, and how many
     //  things from elsewhere it holds
@@ -796,7 +800,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'swap'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;

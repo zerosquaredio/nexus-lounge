@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
 import { Building } from '../src/building.ts';
+import type { Wearing } from '../src/profiles.ts';
 import { type FigureLooks, MaxFigures, Poses } from '../src/building_figures.ts';
 import type { EditReply } from '../src/building_ops.ts';
 import { makeConfig } from '../src/config.ts';
@@ -30,11 +31,17 @@ function made() {
     const world = new World(store.configFor(config));
     const rights = new BuildRights({ store, config, inAny: (p, sets) => sets.some(s => 'person' === s.kind && s.did === p.did), isAdmin: () => false });
     //  what each wears, and the looks there are
-    const wears = new Map([[Ana, { from: `offer:${Sha}`, title: 'Fox', height: 150, options: [0, 2] }]]);
-    const looks = new Set([`offer:${Sha}`]);
+    const wears = new Map<string, NonNullable<ReturnType<FigureLooks['worn']>>>([[Ana, { from: `offer:${Sha}`, title: 'Fox', height: 150, options: [0, 2] }]]);
+    const looks = new Set([`offer:${Sha}`, 'hub']);
+    //  their profiles, as Undo keeps them
+    const none = { lookFrom: null, lookHeight: null, lookOptions: null, lookColours: null, deckFrom: null };
+    const profiles = new Map<string, Wearing>([[Ana, { ...none, lookFrom: `offer:${Sha}`, lookHeight: 150, lookOptions: [0, 2] }], [Ben, none]]);
     const figures: FigureLooks = {
         worn: did => wears.get(did) ?? null,
         look: (_did, from) => (looks.has(from) ? { look: { url: `/assets/${Sha}`, sha256: Sha }, tall: 1.7, options: Options, parts: ['Body', 'Alt Tail'] } : null),
+        title: from => ('hub' === from ? 'avatar' : 'Fox'),
+        wearing: did => profiles.get(did) ?? null,
+        wear: (did, w) => void profiles.set(did, w),
         decks: () => [{ name: 'deck hip worn 2', title: 'Tablet' }],
         deck: name => ('deck hip worn 2' === name ? { url: '/assets/deck', sha256: 'd', hip: true } : undefined),
     };
@@ -43,7 +50,7 @@ function made() {
     world.enter(Ben);
     const edit = (did: string, op: Record<string, unknown>): Promise<EditReply> => building.edit(did, op);
     const stand = async () => (await edit(Ana, { op: 'make', kind: 'figure', at: { x: 1, z: 1 } })).ids![0]!;
-    return { building, store, edit, stand, wears, looks, wait: (ms: number) => (now += ms) };
+    return { building, store, edit, stand, profiles, wears, looks, wait: (ms: number) => (now += ms) };
 }
 
 const option = (name: string, ...labels: string[]) => ({ name, choices: labels.map(label => ({ label, shapes: [], show: [], hide: [] })) });
@@ -119,6 +126,58 @@ describe('an avatar standing as a thing', () => {
         assert.deepEqual(e.model, { url: `/assets/${Sha}`, sha256: Sha, heightCm: 150, options: [0, 2] });
         assert.equal(e.size!.y, 1.5);
         assert.equal((await edit(Ben, { op: 'make', kind: 'figure', at: { x: 0, z: 0 } })).code, 'build.figure.none');
+    });
+
+    it('are put on by whose they are, exactly as they look, builder or not', async () => {
+        const { building, edit, stand, profiles, store } = made();
+        const id = await stand();
+        await edit(Ana, { op: 'facts', thing: id, fit: { height: 1.2, colours: { body: '#102030' }, deck: 'tablet' } });
+        const was = profiles.get(Ana);
+        assert.equal((await edit(Ben, { op: 'wear', thing: id })).code, 'build.figure.wear.theirs');
+        assert.equal((await edit(Ana, { op: 'wear', thing: id })).code, 'build.figure.worn');
+        assert.deepEqual(profiles.get(Ana), { lookFrom: `offer:${Sha}`, lookHeight: 120, lookOptions: [0, 2], lookColours: { Body: '#102030' }, deckFrom: 'deck hip worn 2' });
+        assert.equal(store.instances('garden').length, 1, 'it stays');
+        assert.match(await building.say(Ana, '/undo'), /Undone: changing what you wear/);
+        assert.deepEqual(profiles.get(Ana), was);
+        //  and what Undo would do is told after each, in build mode
+        await edit(Ana, { op: 'mode', on: true });
+        assert.match((await edit(Ana, { op: 'facts', thing: id, pose: 'sit' })).undoing!.undo!, /changing Fox/);
+        assert.match((await edit(Ana, { op: 'undo' })).undoing!.redo!, /changing Fox/);
+        assert.match((await edit(Ana, { op: 'wear', thing: id })).undoing!.undo!, /what you wear/);
+        await edit(Ana, { op: 'mode', on: false });
+        await building.say(Ana, '/undo');
+        assert.match(await building.say(Ana, '/redo'), /changing what you wear/);
+        assert.equal(profiles.get(Ana)!.lookHeight, 120);
+        assert.match(await building.say(Ana, '/wear fox'), /You wear Fox now/);
+        assert.match(await building.say(Ana, '/wear nobody'), /\/wear THING/);
+        assert.match(await building.say(Ana, '/wear fox sideways'), /\/wear THING/);
+        const box = (await edit(Ana, { op: 'make', kind: 'decoration', title: 'box', at: { x: 0, z: 0 } })).ids![0]!;
+        assert.equal((await edit(Ana, { op: 'wear', thing: box })).code, 'build.figure.not');
+    });
+
+    it('are swapped for the one worn, which stands as it stood; Undo puts both back', async () => {
+        const { building, edit, stand, profiles, wears } = made();
+        const id = await stand();
+        await edit(Ana, { op: 'facts', thing: id, pose: 'wave' });
+        wears.set(Ana, { from: 'hub', title: 'avatar', height: 200, colours: { Body: '#ff0000' }, deck: 'auto' });
+        profiles.set(Ana, { lookFrom: 'hub', lookHeight: 200, lookOptions: null, lookColours: { Body: '#ff0000' }, deckFrom: null });
+        const was = profiles.get(Ana);
+        const before = building.entities()[0]!;
+        assert.equal((await edit(Ana, { op: 'wear', thing: id, swap: true })).code, 'build.figure.swapped');
+        assert.deepEqual(profiles.get(Ana), { lookFrom: `offer:${Sha}`, lookHeight: 150, lookOptions: [0, 2], lookColours: null, deckFrom: 'none' });
+        const e = building.entities()[0]!;
+        assert.deepEqual([e.title, e.size!.y, e.at, e.figure], ['avatar', 2, before.at, { of: `person:${Ana}`, pose: 'wave', colours: { Body: '#ff0000' }, deck: 'room' }]);
+        assert.equal((await edit(Ana, { op: 'undo' })).ok, true);
+        assert.deepEqual(profiles.get(Ana), was);
+        assert.deepEqual(building.entities()[0]!.figure, before.figure);
+        assert.equal(building.entities()[0]!.title, 'Fox');
+        //  one given a name of its own keeps it
+        await edit(Ana, { op: 'set', thing: id, title: 'Reynard' });
+        assert.match(await building.say(Ana, '/wear reynard swap'), /stands in its place/);
+        assert.equal(building.entities()[0]!.title, 'Reynard');
+        //  nothing to leave
+        wears.delete(Ana);
+        assert.equal((await edit(Ana, { op: 'wear', thing: id, swap: true })).code, 'build.figure.wear.plain');
     });
 
     it('is posed by its owner alone, by an edit or typed', async () => {

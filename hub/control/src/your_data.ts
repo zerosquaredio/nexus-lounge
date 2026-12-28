@@ -110,7 +110,7 @@ export class YourData {
         const q = (sql: string) => this.rows(sql, did);
         return {
             'profile.json': {
-                profile: q('SELECT * FROM profile WHERE did = ?').map(r => YourData.parsed(r, 'controls', 'look_options', 'voice')),
+                profile: q('SELECT * FROM profile WHERE did = ?').map(r => YourData.parsed(r, 'controls', 'look_options', 'look_colours', 'voice')),
                 boardAnswers: q('SELECT bbs, answer, answered_at FROM profile_bbs WHERE did = ?'),
                 themeChosen: q('SELECT view FROM theme_choice WHERE did = ?'),
                 picture: elsewhere.picture ?? null,

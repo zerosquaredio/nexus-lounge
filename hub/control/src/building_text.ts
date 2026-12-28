@@ -49,6 +49,8 @@ const Done = new Set([
     'build.figure.copies.own',
     'build.figure.fitted',
     'build.figure.fitting',
+    'build.figure.worn',
+    'build.figure.swapped',
     'build.group.moved',
     'build.group.turned',
     'build.group.copied',

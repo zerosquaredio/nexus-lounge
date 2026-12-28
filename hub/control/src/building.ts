@@ -33,6 +33,7 @@ import { BuildingResets } from './building_resets.ts';
 import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
 import { BuildingFigures, type FigureLooks } from './building_figures.ts';
+import type { Wearing } from './profiles.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
 import { HubServerId } from './game_server.ts';
@@ -681,7 +682,8 @@ export class Building {
                 this.ranEdit(did, real.id, root.title, real.owner ? null : (this.drafts.draftFor(did, root.id)?.owner ?? null));
             }
         }
-        return done.ok && Changes.has(name) && this.modes.has(did) ? { ...done, undoing: this.buildingOf(did, lang).undoing ?? {} } : done;
+        //  (after any edit: facts and wear are taken back too)
+        return done.ok && this.modes.has(did) ? { ...done, undoing: this.buildingOf(did, lang).undoing ?? {} } : done;
     }
 
     //  One more edit in a run; the room told when none follows for a while
@@ -955,8 +957,9 @@ export class Building {
 
     //  |thing| (as it is) now |data|: a kit's keeps only what differs from
     //  its kit, and what was taken away (its seats, its lean) as none, so
-    //  the kit's doesn't show through
-    change(did: string, placeId: string, thing: Instance, data: Record<string, unknown>, note: string): Instance {
+    //  the kit's doesn't show through; |wore|, what they wore, where it
+    //  changed that too
+    change(did: string, placeId: string, thing: Instance, data: Record<string, unknown>, note: string, wore?: Wearing): Instance {
         const raw = this.sp.byId(thing.id) ?? thing;
         const kit = this.kits.kitOfType(raw.type);
         const full = { ...data };
@@ -986,7 +989,7 @@ export class Building {
                 this.loose.set({ ...l, play: { ...l.play, attrs } });
             }
         }
-        this.undoing.remember(did, { place: placeId, things: [{ before: raw, id: thing.id }] });
+        this.undoing.remember(did, { place: placeId, things: [{ before: raw, id: thing.id }], ...(wore ? { wore } : {}) });
         this.last.set(did, thing.id);
         this.deps.changed?.();
         return this.kits.resolve(after);

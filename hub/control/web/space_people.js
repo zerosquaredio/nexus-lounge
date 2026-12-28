@@ -258,7 +258,7 @@ export class People {
             }
             want.set(p.person, {
                 item: p,
-                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), person.model && person.model.heightCm, person.model && person.model.options, mine]),
+                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), person.model && person.model.heightCm, person.model && person.model.options, person.model && person.model.colours, mine]),
                 make: () => this.personSprite(person),
             });
         });

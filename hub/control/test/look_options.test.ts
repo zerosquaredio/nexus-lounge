@@ -3,8 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { lookColoursOf, Profiles } from '../src/profiles.ts';
+import { Registry } from '../src/registry.ts';
+import { makeConfig } from '../src/config.ts';
 // @ts-expect-error: a viewer script, plain JavaScript
-import { applyOptions, choicesFor, readOptions } from '../web/look_options.js';
+import { applyOptions, choicesFor, readOptions, readParts } from '../web/look_options.js';
 
 const Options = [
     { name: 'Build', choices: [{ label: 'Standard' }, { label: 'Slim', shapes: ['Slimmer bodyshape'] }] },
@@ -85,5 +88,32 @@ describe('look options', () => {
         assert.equal(m.parts.TailEnd1.visible, true);
         assert.equal(m.parts.TailEnd2.visible, false);
         assert.equal(m.parts.Wings.visible, true);
+    });
+});
+
+describe("a look's parts and their colours", () => {
+    it('are its materials by name, each once, no more than it may have', () => {
+        assert.deepEqual(readParts([{ name: 'Body' }, { name: 'Body' }, {}, { name: ' ' }, { name: '__proto__' }, null, { name: 'x'.repeat(81) }, { name: 'Tail' }]), ['Body', 'Tail']);
+        assert.equal(readParts(Array.from({ length: 40 }, (_, i) => ({ name: `m${i}` }))).length, 16);
+        assert.deepEqual(readParts('no'), []);
+        assert.deepEqual(lookColoursOf('{"Body":"#ff0000"}'), { Body: '#ff0000' });
+        for (const bad of ['red', '[]', '{"Body":"red"}', '{"__proto__":"#ff0000"}', { Body: 3 }, null]) {
+            assert.equal(lookColoursOf(bad), null, JSON.stringify(bad));
+        }
+    });
+
+    it('are kept while the look is worn, cleared with another, and put on whole', () => {
+        const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+        const p = new Profiles(new Registry(':memory:', makeConfig({}).registration).db);
+        assert.equal(p.setLookFrom(did, 'hub'), null, 'no profile, nothing worn');
+        p.signedIn({ did, handle: null });
+        assert.deepEqual(p.setLookFrom(did, 'hub', [1], { Body: '#ff0000' })!.lookColours, { Body: '#ff0000' });
+        assert.deepEqual(p.setLookFrom(did, 'hub')!.lookColours, { Body: '#ff0000' });
+        assert.deepEqual([p.setLookFrom(did, 'hub', undefined, {})!.lookColours, p.get(did)!.lookOptions], [null, [1]]);
+        p.setLookFrom(did, 'hub', undefined, { Body: '#ff0000' });
+        assert.deepEqual([p.setLookFrom(did, 'board:x')!.lookColours, p.get(did)!.lookOptions], [null, null]);
+        const w = { lookFrom: 'hub', lookHeight: 120, lookOptions: [0, 2], lookColours: { Tail: '#00ff00' }, deckFrom: 'none' };
+        const now = p.wear(did, w)!;
+        assert.deepEqual({ lookFrom: now.lookFrom, lookHeight: now.lookHeight, lookOptions: now.lookOptions, lookColours: now.lookColours, deckFrom: now.deckFrom }, w);
     });
 });

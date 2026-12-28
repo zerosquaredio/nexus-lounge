@@ -82,7 +82,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 57;
+const SchemaVersion = 58;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -929,6 +929,11 @@ export class Registry {
         //  options): a JSON list of choices, one for each option
         if (!profileColumns.some(c => 'look_options' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN look_options TEXT');
+        }
+        //  and the colours of its parts (schema 58, build_inspect.md §4):
+        //  JSON, {part: #rrggbb}
+        if (!profileColumns.some(c => 'look_colours' === c.name)) {
+            this.db.exec('ALTER TABLE profile ADD COLUMN look_colours TEXT');
         }
         //  how tall their look is drawn (schema 47, build_looks_content.md)
         if (!profileColumns.some(c => 'look_height' === c.name)) {

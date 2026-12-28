@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 // @ts-expect-error: plain JS
-import { colourParts } from '../web/look_colours.js';
+import { colourParts, recolour } from '../web/look_colours.js';
 // @ts-expect-error: plain JS
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from '../vendor/three/build/three.module.js';
 
@@ -24,5 +24,22 @@ describe('parts coloured', () => {
         assert.match(shader.fragmentShader, /hubPart \*/);
         assert.notEqual(a.material.customProgramCacheKey(), body.customProgramCacheKey());
         colourParts(model, undefined);
+    });
+
+    it('again and again as they are chosen, and back as made', () => {
+        const body = Object.assign(new MeshStandardMaterial(), { name: 'Body' });
+        const mesh = new Mesh(new BufferGeometry(), body);
+        const model = new Group();
+        model.add(mesh);
+        recolour(model, { Body: '#ff0000' });
+        const red = mesh.material;
+        let gone = 0;
+        red.addEventListener('dispose', () => gone++);
+        recolour(model, { Body: '#0000ff' });
+        const shader = { uniforms: {} as Record<string, { value: { r: number; b: number } }>, fragmentShader: '' };
+        mesh.material.onBeforeCompile(shader);
+        assert.deepEqual([shader.uniforms.hubPart!.value.r, shader.uniforms.hubPart!.value.b, gone], [0, 1, 1]);
+        recolour(model, {});
+        assert.equal(mesh.material, body);
     });
 });

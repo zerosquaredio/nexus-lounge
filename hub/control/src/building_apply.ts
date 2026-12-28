@@ -85,6 +85,31 @@ export class BuildingApply {
             const id = input.op.thing;
             return this.b.figures.fitting(did, this.b.thingsIn(place.id).find(i => i.id === id) ?? null, t);
         }
+        //  one's own avatar standing here, put on: anyone's to do with theirs,
+        //  but leaving what they wore in its place is building
+        if ('wear' === name) {
+            const whole = 'line' in input ? this.b.findThing(did, place.id, rest) : null;
+            const found = whole || !('line' in input) ? null : this.b.thingAndRest(did, place.id, rest);
+            const swap = 'line' in input ? /^(swap|and leave mine|leave mine)$/i.test(found?.rest ?? '') : !!input.op.swap;
+            const id = 'line' in input ? undefined : input.op.thing;
+            const thing = whole ?? (swap || !found ? found?.thing : null) ?? this.b.thingsIn(place.id).find(i => i.id === id) ?? null;
+            if (swap) {
+                const root = place.draftOf?.place ?? place.id;
+                const watching = this.b.deps.spectator?.(did, root);
+                if (watching) {
+                    return said('build.spectator', watching);
+                }
+                if (!drafting && !this.b.deps.rights.mayBuild(me, place.id)) {
+                    return r('build.mayNot', { place: placeName });
+                }
+            }
+            const most = this.b.deps.config.space.building.limits.editsPerMinute;
+            if (this.b.edits.full(did, most)) {
+                return r('build.limit.edits', { max: most });
+            }
+            this.b.edits.add(did);
+            return this.b.figures.wear(did, place, thing, swap, t);
+        }
         const owns = this.b.deps.rights.owns(me, place.id);
         //  agreeing to a place's house rules at its door (H48 step 7)
         if ('agree' === name) {

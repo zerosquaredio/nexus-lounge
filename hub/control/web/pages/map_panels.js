@@ -1332,7 +1332,7 @@ function updateObject() {
             });
             shown.forms.appendChild(crow);
         }
-        if (inWorld && 'built' === o.type && (o.carry || o.away)) {
+        if (inWorld && 'built' === o.type && (o.carry || o.away || (o.figure && o.figure.of === you))) {
             var row = html('div', undefined, 'row'), tid = o.id.replace(/^built:/, '');
             var act = function (label, tip, op) {
                 var b = html('button', label);
@@ -1376,6 +1376,15 @@ function updateObject() {
                     cb.addEventListener('click', function () { if (view3d && view3d.untrace) { view3d.untrace(); } shown.said.textContent = 'No longer tracing anything.'; });
                     row.appendChild(cb);
                 }
+            }
+            if (o.figure && o.figure.of === you) {
+                wearItems(o, sitSaid).slice(0, buildAvail && 'live' === buildAvail.mode ? 2 : 1).forEach(function (x) {
+                    var wb = html('button', x.words);
+                    wb.type = 'button';
+                    wb.title = x.label;
+                    wb.addEventListener('click', x.does);
+                    row.appendChild(wb);
+                });
             }
             if (o.heldBy === you) {
                 act('Put down', 'Put it down where you stand', 'drop');

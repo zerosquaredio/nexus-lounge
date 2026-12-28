@@ -185,9 +185,66 @@ figure.
 - One stood now carries the deck its owner does. Those stood before have none till
   they're given one.
 
+### Step 3, built 2026-12-28 (space 1.58), not live yet
+
+- "Wear this" and "Leave mine here", on the avatar's wheels (everyday, and Wear… in build
+  mode), in its panels, and typed (`/wear THING`, `/wear THING swap`). It is worn exactly as
+  it looks: its look, height, options, colours and deck (`building_figures.ts wear`).
+- Its owner's alone. Wearing needs no building rights; leaving the one worn in its place
+  does. That one keeps the place, pose and who may copy it, and is named for its look unless
+  the other had a name of its own.
+- Undo takes either back, what one wore with it.
+- What one wears has colours too, chosen on the look page beside its options and seen as
+  they're chosen (`profile.look_colours`, schema 58). Another look clears them.
+
+Next: others trying one on (4), once it's agreed.
+
 Later: limp for looks that aren't VRM avatars (the plain figures have no joints the
 hub knows, so they stand); a pose that moves; one's own poses, joint by joint; a room
 as a gallery of avatars, past 8;
-changing which look a figure has; colours for what one wears (step 3 needs it, to put a
-coloured one on); a gentler tint beside the recolouring, keeping a part's own colours
+changing which look a figure has; height, options and colours of what one wears changed in
+the world too, without standing a copy; a gentler tint beside the recolouring, keeping a part's own colours
 (green tips on red feathers), for light ones.
+
+## 5. The model itself changed in the world
+
+Agreed by the owner, 2026-12-28: as Resonite does it, as much as can be is changed in the
+world, on the thing itself; what needs finer work goes out to Blender and comes back.
+What Resonite has is in §1. In its inspector a thing is a tree of parts, each part, material
+and mesh open to change, and nothing says its maker is asked again. Not found there either:
+moving a mesh's points one by one. That is Blender's.
+
+What one can do, easiest first (each a step of its own, for things as for avatars):
+
+1. **Parts.** The panel lists a model's parts as a tree. One is hidden, moved, turned, sized
+   or taken off; another model's part or a library thing is put on (a visor, a hat), to a
+   bone where there is one. A part may be pulled out as a thing of its own.
+2. **Materials.** A part's material opened: its colour, tint or recolour (the gentler tint of
+   §4 comes here), how metallic and rough it is, its glow, how clear it is, its pictures.
+   Ready ones to put on: chrome, glass, neon, matte. One copied from a part and dropped on
+   another, or on every part that has the same.
+3. **The mesh as a whole.** Flat or smooth shading, inside out, both sides drawn, points that
+   meet joined, split by material, fewer triangles, a picture's place on it moved or sized.
+4. **Shape keys and bones.** A key set and kept, or taken out; a pose made its shape.
+5. **Out to Blender and back.** "Export" gives the thing as it looks now as one GLB, with its
+   credits and what was changed; the file brought back takes its place, checked as any
+   upload is, and Undo brings the old one back.
+
+How it's kept: the file as made, and a list of what was changed, as options, colours and
+height are now. Then Undo, credit and going back to "as made" cost nothing, a changed copy
+takes no room, and the maker's file isn't touched. The list is baked into a new file, one's
+own, only when it is exported or when a change can't be drawn as it goes (step 3's joining
+and splitting); the hub or one's own node does that, and the new file goes through the same
+checks and limits as an upload.
+
+To settle first, each with the step that needs it:
+
+- Whose models: one's own and those whose licence lets them be changed (CC0, CC BY). A
+  licence with no derivatives, and a VRM that says so, may only be posed and sized. What was
+  changed is said beside the credit, as CC BY asks.
+- Exporting someone else's thing gives away its file: only where its licence and its owner
+  let it be had.
+- Limits: how long a list may be, and how many parts one thing may carry.
+- Where a baked file is kept: one's node, as gathered models are, not a board.
+- How it's drawn: the list is applied in every view alike (3D at each Detail), and a lighter
+  copy must keep the parts' and materials' names for it to work at Low.

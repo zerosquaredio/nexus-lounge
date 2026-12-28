@@ -19,6 +19,15 @@ const MaxText = 80;
 const text = v => 'string' === typeof v && v.length > 0 && v.length <= MaxText && !/[\u0000-\u001f]/.test(v);
 const names = v => (Array.isArray(v) ? v.filter(text).slice(0, MaxNames) : []);
 
+//  A look's parts one may colour: its file's materials, by their maker's
+//  names for them (web/look_colours.js)
+export const MaxParts = 16;
+export const isPart = v => text(v) && '' !== v.trim() && '__proto__' !== v;
+export function readParts(materials) {
+    const given = Array.isArray(materials) ? materials.map(m => m && m.name).filter(isPart) : [];
+    return [...new Set(given)].slice(0, MaxParts);
+}
+
 //  A file's options, from its extras (gltf.userData), held to their shape:
 //  [] where it has none or they're not as they should be
 export function readOptions(extras) {

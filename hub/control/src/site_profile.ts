@@ -18,7 +18,7 @@ import { MaxLookHeight, MinLookHeight, type Profile } from './profiles.ts';
 import type { WebSession } from './signin.ts';
 import type { LivePicture } from './site.ts';
 import type { FigureLook, FigureLooks } from './building_figures.ts';
-import { type LookOption, readOptions } from '../web/look_options.js';
+import { type LookOption, readOptions, readParts } from '../web/look_options.js';
 import { spacePageBody } from './space_page.ts';
 import { ThemePath } from './theme_page.ts';
 import { fileVoiceId, isFileVoice, shaOfVoice, type VoiceFileOffer } from './voice_files.ts';
@@ -34,7 +34,6 @@ interface LookFacts {
     options: LookOption[];
     parts: string[];
 }
-const MaxParts = 16;
 function lookFacts(path: string | null): LookFacts {
     const none = { options: [], parts: [] };
     if (!path) {
@@ -43,13 +42,12 @@ function lookFacts(path: string | null): LookFacts {
     try {
         const glb = readFileSync(path);
         const text = glb.toString('utf8', 20, 20 + glb.readUInt32LE(12));
-        const json = JSON.parse(text) as { extras?: unknown; materials?: { name?: unknown }[] };
-        const names = (json.materials ?? []).flatMap(m => ('string' === typeof m.name && m.name.trim() && m.name.length <= 80 && '__proto__' !== m.name ? [m.name] : []));
+        const json = JSON.parse(text) as { extras?: unknown; materials?: unknown };
         const y = modelSize(glb)?.y ?? 0;
         return {
             tall: !/"(VRM|VRMC_vrm)"/.test(text) ? 1.35 : y >= 0.3 && y <= 2.5 ? y : 1.7,
             options: readOptions(json.extras),
-            parts: [...new Set(names)].slice(0, MaxParts),
+            parts: readParts(json.materials),
         };
     } catch {
         return { tall: 1.7, ...none };
@@ -90,9 +88,14 @@ export function makeProfilePages(site: SiteContext) {
         const profile = profiles?.get(did);
         const look = looks.person(profile?.lookFrom ?? null, presence?.confirmedBoards(did) ?? []);
         //  drawn as tall as they set it, where they did, with what they
-        //  chose of its options
-        return look && (profile?.lookHeight || profile?.lookOptions)
-            ? { ...look, ...(profile.lookHeight ? { heightCm: profile.lookHeight } : {}), ...(profile.lookOptions ? { options: profile.lookOptions } : {}) }
+        //  chose of its options and its parts' colours
+        return look && profile
+            ? {
+                  ...look,
+                  ...(profile.lookHeight ? { heightCm: profile.lookHeight } : {}),
+                  ...(profile.lookOptions ? { options: profile.lookOptions } : {}),
+                  ...(profile.lookColours ? { colours: profile.lookColours } : {}),
+              }
             : look;
     }
 
@@ -100,6 +103,14 @@ export function makeProfilePages(site: SiteContext) {
     //  their avatar standing as a thing; null where it's gone, or they are
     //  (building_figures.ts)
     const factsOf = new Map<string, LookFacts>();
+    function factsFor(look: LookRef): LookFacts {
+        let facts = factsOf.get(look.sha256);
+        if (!facts) {
+            facts = lookFacts((deps.worldLooks?.file(look.sha256) ?? deps.hubLooks?.file(look.sha256))?.path ?? null);
+            factsOf.set(look.sha256, facts);
+        }
+        return facts;
+    }
     function figureLook(did: string, from: string): FigureLook | null {
         const looks = deps.worldLooks;
         if (!looks || !profiles?.get(did)) {
@@ -114,17 +125,24 @@ export function makeProfilePages(site: SiteContext) {
         if (!look) {
             return null;
         }
-        let facts = factsOf.get(look.sha256);
-        if (!facts) {
-            facts = lookFacts((looks.file(look.sha256) ?? deps.hubLooks?.file(look.sha256))?.path ?? null);
-            factsOf.set(look.sha256, facts);
-        }
-        return { look, ...facts };
+        return { look, ...factsFor(look) };
+    }
+
+    //  What a copy of |from| is called where it stands
+    function lookTitle(from: string): string {
+        const offered = from.startsWith('offer:') ? deps.hubLooks?.offered().find(o => `offer:${o.sha256}` === from)?.title : null;
+        return offered ?? (from.startsWith('board:') ? `${from.slice(6)} avatar` : 'avatar');
+    }
+
+    //  The parts |did| may colour of a look they choose (null: chosen for them)
+    function lookParts(did: string, from: string | null): string[] {
+        const look = from ? figureLook(did, from)?.look : deps.worldLooks?.person(null, presence?.confirmedBoards(did) ?? []);
+        return look ? factsFor(look).parts : [];
     }
 
     //  What |did| wears now, to stand a copy of: which look it is, however
     //  they came by it, and how they have it
-    function figureWorn(did: string): { from: string; title: string; height?: number; options?: number[]; deck?: string } | null {
+    function figureWorn(did: string): ReturnType<FigureLooks['worn']> {
         const profile = profiles?.get(did);
         const worn = lookOf(did);
         if (!profile || !worn) {
@@ -135,12 +153,12 @@ export function makeProfilePages(site: SiteContext) {
         if (!from) {
             return null;
         }
-        const offered = from.startsWith('offer:') ? deps.hubLooks?.offered().find(o => `offer:${o.sha256}` === from)?.title : null;
         return {
             from,
-            title: offered ?? (from.startsWith('board:') ? `${from.slice(6)} avatar` : 'avatar'),
+            title: lookTitle(from),
             ...(profile.lookHeight ? { height: profile.lookHeight } : {}),
             ...(profile.lookOptions ? { options: profile.lookOptions } : {}),
+            ...(profile.lookColours ? { colours: profile.lookColours } : {}),
             ...('none' === profile.deckFrom ? {} : { deck: profile.deckFrom ?? 'auto' }),
         };
     }
@@ -149,8 +167,14 @@ export function makeProfilePages(site: SiteContext) {
     const figures: FigureLooks = {
         worn: figureWorn,
         look: figureLook,
+        title: lookTitle,
         decks: () => (deps.worldLooks?.decks() ?? []).map(d => ({ name: d.name, title: deckTitle(d) })),
         deck: name => deps.worldLooks?.personDeck(name),
+        wearing: did => {
+            const p = profiles?.get(did);
+            return p ? { lookFrom: p.lookFrom, lookHeight: p.lookHeight, lookOptions: p.lookOptions, lookColours: p.lookColours, deckFrom: p.deckFrom } : null;
+        },
+        wear: (did, w) => void profiles?.wear(did, w),
     };
 
     //  The looks offered someone, and what they wear now in words; null
@@ -219,7 +243,8 @@ ${heightForm(profile)}`
 <p>What others see you as in the 3D view. Pick one below to see it; your choice is what everyone sees you as. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own.</p>`,
             arrangeByGalleries(deps.galleries?.list() ?? [], 'look', lookChoices(o.offers, profile.lookFrom), look => ('offered' in look ? `offer:${look.offered}` : null), 2 + o.offers.boards.length),
             undefined,
-            profile.lookOptions ?? []
+            profile.lookOptions ?? [],
+            profile.lookColours ?? {}
         );
     }
 
@@ -628,5 +653,5 @@ the name the system gives, never as your own account.</p>
             who
         );
     }
-    return { pictureOf, lookOf, figures, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage };
+    return { pictureOf, lookOf, figures, lookParts, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage };
 }

@@ -623,6 +623,19 @@ function poseAs(id, pose) { edit({ op: 'facts', thing: id.replace(/^built:/, '')
 //  look, whose files say it
 var fittings = {};
 function fitFigure(id, fit) { edit({ op: 'facts', thing: id.replace(/^built:/, ''), fit: fit }); }
+//  One's own avatar standing here, put on; |swap|: the one worn left in its place
+function wearFigure(id, swap, then) { edit({ op: 'wear', thing: id.replace(/^built:/, ''), swap: !!swap }, then); }
+function wearItems(t, then) {
+    return [
+        { icon: '👕', label: 'Put it on, just as it looks; it stays here too', words: 'Wear this', does: function () { wearFigure(t.id, false, then); } },
+        { icon: '🔁', label: 'Put it on, and leave the one you wear in its place', words: 'Leave mine here', does: function () { wearFigure(t.id, true, then); } },
+    ];
+}
+function openWearWheel(from, at) {
+    var t = selected && state && state.entities.get(selected);
+    if (!t || !t.figure) { openBuildWheel(from, at); return; }
+    showItems('Wear', wearItems(t), from, at);
+}
 //  How the avatar |t| is drawn, put in |box|: each changed at once
 function fitRows(t, box) {
     var key = t.model && t.model.url, has = key && fittings[key];
@@ -1001,7 +1014,7 @@ function openBuildWheel(from, at) {
         name = t.title || t.kind;
         var own = t.figure && t.figure.of === you;
         items = (t.figure && !own && !t.figure.copies ? [] : [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }])
-            .concat(own ? [{ icon: '🤸', label: 'How it’s posed, or floppy', words: 'Pose…', stays: true, does: function () { openPoseWheel(from, at); } }] : [])
+            .concat(own ? [{ icon: '🤸', label: 'How it’s posed, or floppy', words: 'Pose…', stays: true, does: function () { openPoseWheel(from, at); } }, { icon: '👕', label: 'Put it on, or swap it for the one you wear', words: 'Wear…', stays: true, does: function () { openWearWheel(from, at); } }] : [])
             .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
                 { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
                 add, more,
@@ -1694,9 +1707,17 @@ function thingPanel(panel, t, opens, close) {
             copySel.addEventListener('change', function () { copySel.blur(); edit({ op: 'facts', thing: id, copies: copySel.value }); });
             var fits = html('div', undefined, 'fits');
             fitRows(t, fits);
-            parts = [labelOf(poseSel), fits, labelOf(copySel)];
+            var wears = html('div', undefined, 'row');
+            wearItems(t).forEach(function (x) {
+                var b = html('button', x.words);
+                b.type = 'button';
+                b.title = x.label;
+                b.addEventListener('click', function () { b.blur(); x.does(); });
+                wears.appendChild(b);
+            });
+            parts = [wears, labelOf(poseSel), fits, labelOf(copySel)];
         }
-        parts.push(html('p', mine ? 'Your avatar as you wore it when you put it here: changing what you wear leaves it alone. It goes if you lose that look.' : 'It’s ' + (owner && owner.label ? owner.label + '’s' : 'someone else’s') + ' avatar: only they say how it’s posed and drawn' + (t.figure.copies ? '. They let anyone who builds here copy it.' : ', and who may copy it.'), 'dim'));
+        parts.push(html('p', mine ? 'Your avatar as you wore it when you put it here: changing what you wear leaves it alone, and it changes what you wear only by Wear this. It goes if you lose that look.' : 'It’s ' + (owner && owner.label ? owner.label + '’s' : 'someone else’s') + ' avatar: only they say how it’s posed and drawn' + (t.figure.copies ? '. They let anyone who builds here copy it.' : ', and who may copy it.'), 'dim'));
         var stance = section('Avatar', []);
         parts.forEach(function (x) { stance.appendChild(x); });
         section('Solid, and what it does', [labelOf(solidSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel)]);

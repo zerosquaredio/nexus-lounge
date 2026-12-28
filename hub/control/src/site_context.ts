@@ -187,6 +187,7 @@ export interface SiteContext {
     }) => string;
     readonly registerPage: (who: WebSession, error?: string, values?: Record<string, string>, nodeError?: string) => string;
     readonly pictureOf: (did: string) => LivePicture;
+    readonly lookParts: (did: string, from: string | null) => string[];
     readonly lookOffers: (profile: Profile) => {
         offers: LookOffers;
         now: string;

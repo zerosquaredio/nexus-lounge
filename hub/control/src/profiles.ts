@@ -6,6 +6,7 @@
 import { controlsOf, DefaultControls, type Controls } from './controls.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { voiceSettingsOf, type VoiceSettings } from './voice_words.ts';
+import { isPart, MaxParts } from '../web/look_options.js';
 
 export interface Profile {
     did: string;
@@ -29,6 +30,9 @@ export interface Profile {
     //  choice for each option in the order its file gives them, 0 its
     //  default; null: all as made. Cleared when they wear another look
     lookOptions: number[] | null;
+    //  its parts' colours (web/look_colours.js): its file's materials, by
+    //  name, each #rrggbb; null: all as made. Cleared as its options are
+    lookColours: Record<string, string> | null;
     //  the deck they carry (looks.ts personDeck): a deck's name in the
     //  hub's library, "none", or null: the one carried by default
     deckFrom: string | null;
@@ -44,6 +48,10 @@ export interface Profile {
 export const Plugs = ['deck', 'hand', 'ear', 'neck', 'none'] as const;
 export type Plug = (typeof Plugs)[number];
 
+//  What someone wears, as their profile keeps it: put on whole, and back
+//  (building_figures.ts wear)
+export type Wearing = Pick<Profile, 'lookFrom' | 'lookHeight' | 'lookOptions' | 'lookColours' | 'deckFrom'>;
+
 interface ProfileRow {
     did: string;
     handle: string | null;
@@ -55,6 +63,7 @@ interface ProfileRow {
     look_from?: string | null;
     look_height?: number | null;
     look_options?: string | null;
+    look_colours?: string | null;
     deck_from?: string | null;
     plug?: string | null;
     sign_on: number;
@@ -72,6 +81,7 @@ function toProfile(row: ProfileRow): Profile {
         lookFrom: row.look_from ?? null,
         lookHeight: row.look_height ?? null,
         lookOptions: lookOptionsOf(row.look_options),
+        lookColours: lookColoursOf(row.look_colours),
         deckFrom: row.deck_from ?? null,
         plug: Plugs.find(p => p === row.plug) ?? null,
         signOn: 0 !== row.sign_on,
@@ -82,17 +92,32 @@ function toProfile(row: ProfileRow): Profile {
 export const MaxLookOptions = 16;
 export const MaxLookChoices = 8;
 
+//  |given|, read where it's a JSON text; undefined where it can't be
+function readJson(given: unknown): unknown {
+    if ('string' !== typeof given) {
+        return given;
+    }
+    try {
+        return JSON.parse(given);
+    } catch {
+        return undefined;
+    }
+}
+
+//  Parts' colours as kept or sent: {part: #rrggbb}; null where it isn't
+export function lookColoursOf(given: unknown): Record<string, string> | null {
+    const list = readJson(given);
+    if (!list || 'object' !== typeof list || Array.isArray(list)) {
+        return null;
+    }
+    const parts = Object.entries(list);
+    return parts.length <= MaxParts && parts.every(([p, c]) => isPart(p) && 'string' === typeof c && /^#[0-9a-f]{6}$/.test(c)) ? (Object.fromEntries(parts) as Record<string, string>) : null;
+}
+
 //  A list of choices as kept or sent: whole numbers, each a choice of its
 //  option; null where it isn't one
 export function lookOptionsOf(given: unknown): number[] | null {
-    let list = given;
-    if ('string' === typeof given) {
-        try {
-            list = JSON.parse(given);
-        } catch {
-            return null;
-        }
-    }
+    const list = readJson(given);
     if (!Array.isArray(list) || list.length > MaxLookOptions || !list.every(n => Number.isInteger(n) && n >= 0 && n < MaxLookChoices)) {
         return null;
     }
@@ -206,16 +231,27 @@ export class Profiles {
     }
 
     //  The look they wear in 3D (null: chosen for them), and what they chose
-    //  of its options (null: as made); without options, those of the look
-    //  they wore kept if it's the same one, else cleared
-    setLookFrom(did: string, from: string | null, options?: number[] | null): Profile | null {
-        const kept = undefined === options ? null : (lookOptionsOf(options) ?? null);
-        const all = kept && kept.every(n => 0 === n) ? null : kept;
-        if (undefined === options) {
-            this.db.prepare('UPDATE profile SET look_options = CASE WHEN look_from IS ? THEN look_options ELSE NULL END, look_from = ? WHERE did = ?').run(from, from, did);
-        } else {
-            this.db.prepare('UPDATE profile SET look_from = ?, look_options = ? WHERE did = ?').run(from, all ? JSON.stringify(all) : null, did);
-        }
+    //  of its options and its parts' colours (null: as made); either left
+    //  out, what they had of the look they wore if it's the same one, else
+    //  cleared
+    setLookFrom(did: string, from: string | null, options?: number[] | null, colours?: Record<string, string> | null): Profile | null {
+        const now = this.get(did);
+        const had = now?.lookFrom === from ? now : null;
+        return now && this.wear(did, {
+            ...now,
+            lookFrom: from,
+            lookOptions: undefined === options ? (had?.lookOptions ?? null) : options,
+            lookColours: undefined === colours ? (had?.lookColours ?? null) : colours,
+        });
+    }
+
+    //  All of what they wear, at once
+    wear(did: string, w: Wearing): Profile | null {
+        const options = lookOptionsOf(w.lookOptions);
+        const colours = lookColoursOf(w.lookColours);
+        this.db
+            .prepare('UPDATE profile SET look_from = ?, look_height = ?, look_options = ?, look_colours = ?, deck_from = ? WHERE did = ?')
+            .run(w.lookFrom, w.lookHeight, options?.some(Boolean) ? JSON.stringify(options) : null, colours && Object.keys(colours).length ? JSON.stringify(colours) : null, w.deckFrom, did);
         return this.get(did);
     }
 
