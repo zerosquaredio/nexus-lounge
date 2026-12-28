@@ -427,6 +427,8 @@ ${WorldCss}
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
 /* a game at an arcade's terminal (web/arcade_play.js), over the whole page */
 .game-view { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #000; }
+/* (hidden, not gone: its frame keeps its size, and the game its place) */
+.game-view.away { visibility: hidden; pointer-events: none; }
 .game-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 2px var(--s2); font-size: .85rem; color: var(--fg); background: var(--bg); }
 .game-view .game-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 0; display: block; }
 .game-view .game-watched { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; display: block; background: #000; }

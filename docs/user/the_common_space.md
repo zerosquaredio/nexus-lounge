@@ -787,17 +787,22 @@ played there.
 - **To play:** sign in, walk up to a terminal and press **E**, or click it.
   Its panel shows the game, its keys and who made it. Press **Play**: the
   game fills your screen.
-- **To stop:** press **Leave the game**, at the top. **Escape** leaves full
-  screen, and in some games pauses; it doesn't end your turn.
+- **To take a break:** press **Step away**, at the top. Your game stops where
+  it is and waits at the terminal, and the wall says **Back soon**. Go back to
+  the terminal and press **Go on**. After five minutes away (or five of doing
+  nothing, and five more) someone else may play, and only then does your game
+  end. It also ends if you leave the room or close the page.
+- **To begin again:** press **Start over**, then **Lose this game?**
+- **To stop for good:** step away, then press **End the game** in the
+  terminal's panel. **Escape** leaves full screen, and in some games pauses;
+  it doesn't end your turn.
 - **Everyone in the room sees you play**, on the terminal's screen on the
   wall, and the chat says you started. Only the game's picture is sent,
   never the rest of your screen. The line at the top says whether it's on
   the wall.
 - **The sound** is yours alone: the wall screens are silent.
 - **One person plays at a terminal at a time.** If someone has it, the panel
-  says who; watch them on the wall, or take another terminal. Your turn
-  ends when you leave the game, leave the room or close the page. The
-  room's owners and moderators can end a turn with **End their turn**.
+  says who; watch them on the wall, or take another terminal. The room's owners and moderators can end a turn with **End their turn**.
 - **Wires** (or Debug) shows which screen each terminal plays on: a line
   from one to the other, with pulses running along it while someone plays.
 - **To watch full screen,** click the terminal, or its screen on the wall,
@@ -814,17 +819,21 @@ wall, so that your game keeps its speed. The first games are played with a
 keyboard and a mouse. What a game saves (a best score, say) is kept in your
 browser; nothing is shared between terminals.
 
-**Zork I, II and III** are stories you type to, on three of the retro
-machines along the walls. Type what you do and press **Enter**: OPEN MAILBOX,
+**Zork I, II and III** are stories you type to. Three of the terminals with a
+big screen hold **the room's own story**: it goes on from whoever played last,
+and everyone reads along on the wall. When whoever is typing steps away, or
+types nothing for a minute, press **Take the next turn**. Three of the retro
+machines along the walls have the same stories for you alone. Type what you do and press **Enter**: OPEN MAILBOX,
 NORTH, TAKE LAMP, INVENTORY.
 
-- **You go on where you left off,** in the same browser. RESTART begins again.
-- **SAVE** keeps one place to come back to, and **RESTORE** goes back to it. A
+- **Your own story goes on where you left off,** in the same browser; the
+  room's is kept with its terminal. RESTART begins again.
+- **SAVE** keeps one place (the room's story has one for everyone) to come back to, and **RESTORE** goes back to it. A
   second SAVE takes the first one's place.
 - **The up and down arrows** bring back what you typed before; **Page Up**
   and **Page Down** scroll.
 - **On a phone,** tap the text to bring up the keyboard.
-- These machines have no screen on the wall, so nobody can watch.
+- The retro machines have no screen on the wall, so nobody can watch there.
 
 ## The cable, and where you plug in
 

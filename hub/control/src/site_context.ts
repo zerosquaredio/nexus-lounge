@@ -12,7 +12,7 @@ import type { BoardArt } from './board_art.ts';
 import type { BoardModels } from './board_models.ts';
 import type { BoardPlaces } from './board_places.ts';
 import type { BuildRights } from './build_rights.ts';
-import type { Arcade } from './arcade.ts';
+import type { Arcade, Stories } from './arcade.ts';
 import type { Building } from './building.ts';
 import type { Chat } from './chat.ts';
 import type { HubConfig } from './config.ts';
@@ -274,12 +274,14 @@ export interface SiteContext {
         did: string;
     } | null, form: URLSearchParams) => Act;
     readonly arcade: Arcade;
+    readonly stories: Stories;
     //  the arcade's calls (site_arcade.ts), and whether someone stands in a
     //  place and may be there (site_voice.ts)
     readonly standsIn: (did: string, placeId: string) => boolean;
     readonly arcadePlay: (res: ServerResponse, who: WebSession | null, thing: string) => void;
-    readonly arcadeKeep: (res: ServerResponse, who: WebSession | null) => void;
-    readonly arcadeStop: (res: ServerResponse, who: WebSession | null, thing: string) => void;
+    readonly arcadeKeep: (res: ServerResponse, who: WebSession | null, away: boolean) => void;
+    readonly arcadeStory: (res: ServerResponse, who: WebSession | null, thing: string, kept: string) => void;
+    readonly arcadeStop: (res: ServerResponse, who: WebSession | null, thing: string, mine?: string) => void;
     readonly screensPass: (res: ServerResponse, who: WebSession | null) => void;
     readonly voicePass: (res: ServerResponse, who: WebSession | null) => void;
     readonly voiceNear: (res: ServerResponse, who: WebSession | null, after?: number | null) => void;

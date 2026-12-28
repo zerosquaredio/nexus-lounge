@@ -89,9 +89,7 @@ function enter() {
     const text = input.value.trim();
     input.value = typed.textContent = '';
     if (over) {
-        said.replaceChildren();
-        machine.start();
-        return go();
+        return afresh();
     }
     if (text) {
         lines.push(text);
@@ -125,6 +123,16 @@ document.addEventListener('click', () => {
         input.focus({ preventScroll: true });
     }
 });
+//  told to begin again, by the bar's Start over
+function afresh() {
+    said.replaceChildren();
+    machine.start();
+    go();
+}
+window.addEventListener('gameagain', e => {
+    e.preventDefault();
+    afresh();
+});
 window.addEventListener('focus', () => input.focus({ preventScroll: true }));
 window.addEventListener('resize', () => scroll());
 
@@ -142,10 +150,16 @@ machine = new Machine(new Uint8Array(await (await fetch(about.story)).arrayBuffe
         restore: () => kept(Kept),
     },
 });
+//  (what was kept may be another player's: one that can't be taken is let be)
 const was = kept(Now);
-if (was?.state && machine.take(was.state)) {
-    was.shown.forEach(([kind, text]) => show(text, kind));
-    show('[You go on where you left off. RESTART begins again.]\n\n', 'note');
+try {
+    if (was?.state && machine.take(was.state)) {
+        was.shown.forEach(([kind, text]) => show(String(text), 'typed' === kind ? kind : ''));
+        show('[The story goes on from here. RESTART begins again.]\n\n', 'note');
+    }
+} catch (e) {
+    console.error(e);
+    machine.start();
 }
 go();
 input.focus({ preventScroll: true });

@@ -8,7 +8,7 @@ const SayEvery = 1000;
 
 //  The words over the picture: |size| { width, height, rate } once one shows
 export const watchWords = (title, by, state, size) =>
-    `${title} · ${by} is playing · ${'on' === state && size?.width ? `${size.width} × ${size.height}, ${size.rate} pictures a second` : 'lost' === state ? 'The picture has stopped; it may come back.' : 'Reaching the picture…'}`;
+    `${title} · ${by} is playing · ${'on' === state && size?.width ? `${size.width} × ${size.height}, ${size.rate} ${1 === size.rate ? 'picture' : 'pictures'} a second` : 'lost' === state ? 'The picture has stopped; it may come back.' : 'Reaching the picture…'}`;
 
 //  |game|: { title, by, who }, |who| the one who casts it (cast:DID).
 //  |join|: into the room of screens where one stands (the page's own);

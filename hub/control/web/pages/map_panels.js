@@ -719,7 +719,7 @@ function castingTo(o) {
 //  the interface window, else in the side panel (building it isn't using it)
 function usingNow() {
     var win = ifaceWin.current();
-    return gamePlaying ? gameAt : win ? win.id : shown && !building.on ? shown.id : null;
+    return gamePlaying && !gamePlaying.away ? gameAt : win ? win.id : shown && !building.on ? shown.id : null;
 }
 function openArcade(id) {
     var o = state && state.entities.get(id);
@@ -732,19 +732,28 @@ function openArcade(id) {
         tabs: [{ key: 'play', label: 'Play', draw: function (into, win) {
             var now = state.entities.get(id), a = (now && now.arcade) || game;
             var by = a.player && state.entities.get(a.player), mine = a.player === you;
+            var waits = !!(gamePlaying && gamePlaying.away && gameAt === id), taken = a.busy && !mine && !a.open;
             if (a.picture) {
                 var pic = html('img', undefined, 'game-still');
                 pic.src = a.picture;
                 pic.alt = 'A picture of ' + a.title;
                 into.appendChild(pic);
             }
-            into.appendChild(html('p', !a.url ? 'The hub doesn’t have this game any more.' : a.busy && !mine ? (by ? by.label : 'Someone') + ' is playing it now' + (a.casts ? ': watch it on its screen, or here, full screen.' : '.') : a.casts ? 'It fills your screen, and everyone here sees you play on the wall.' : 'It fills your screen.'));
+            into.appendChild(html('p', !a.url ? 'The hub doesn’t have this game any more.' : waits ? 'Your game waits here. Someone else may play once you\u2019ve been away five minutes.' : a.busy && !mine ? (by ? by.label : 'Someone') + (a.away ? ' has stepped away from it' : ' is playing it now') + (a.casts ? ': watch it on its screen, or here, full screen.' : '.') + (a.open ? (a.shared ? ' The next turn can be yours.' : ' You can play now, and their game ends.') : a.shared ? ' The next turn can be yours once they\u2019ve typed nothing for a minute.' : '') : a.casts ? 'It fills your screen, and everyone here sees you play on the wall.' : 'It fills your screen.'));
+            if (a.shared) { into.appendChild(html('p', 'This one is the room\u2019s own: it goes on from whoever played last.')); }
+            if (gamePlaying && gamePlaying.away && gameAt !== id) { into.appendChild(html('p', gamePlaying.title + ' still waits for you; playing here ends it.')); }
             var row = html('div', undefined, 'row');
-            var play = html('button', 'Play');
+            var play = html('button', waits ? 'Go on' : a.shared && a.busy && !mine ? 'Take the next turn' : 'Play');
             play.type = 'button';
-            play.disabled = !a.url || (a.busy && !mine);
+            play.disabled = !a.url || taken;
             play.addEventListener('click', function () { playArcade(id, win); });
             row.appendChild(play);
+            if (waits) {
+                var end = html('button', 'End the game');
+                end.type = 'button';
+                end.addEventListener('click', function () { gamePlaying.stop(); ifaceWin.show('play'); });
+                row.appendChild(end);
+            }
             if (a.busy && !mine && a.casts && a.player) {
                 var watch = html('button', 'Watch full screen');
                 watch.type = 'button';
@@ -775,20 +784,38 @@ function updateArcade() {
     }
     var win = ifaceWin.current(), o = win && state && state.entities.get(win.id);
     if (!o || !o.arcade) { return; }
-    var key = (o.arcade.busy ? 'busy ' : '') + (o.arcade.player || '');
+    var key = (o.arcade.busy ? 'busy ' : '') + (o.arcade.away ? 'away ' : '') + (o.arcade.open ? 'open ' : '') + (o.arcade.player || '');
     if (undefined !== win.data.playing && win.data.playing !== key) { ifaceWin.show('play'); }
     win.data.playing = key;
 }
 function playArcade(id, win) {
-    if (gamePlaying || gameWatched) { return; }
+    if (gameWatched) { return; }
+    //  one stepped away from: back to it, or ended for this one
+    var left = gamePlaying && gamePlaying.away ? gamePlaying : null;
+    if (left && gameAt === id) {
+        left.back().then(function () {
+            if (gamePlaying !== left) { return; }
+            if (view3d && view3d.rest) { view3d.rest(true); }
+            if (ifaceWin.current() === win) { ifaceWin.close(); }
+        }).catch(function (e) { win.say(e.message || 'It did not start; try again.'); });
+        return;
+    }
+    if (left) { left.stop(); }
+    if (gamePlaying) { return; }
     gamePlaying = true;
     gameAt = id;
     win.say('Starting…');
     import('/web/arcade_play.js').then(function (m) {
         return m.playAt(id, { over: function (why) {
+            var hidden = gamePlaying && gamePlaying.away;
             gamePlaying = null;
-            if (view3d && view3d.rest) { view3d.rest(false); }
             setStatus(why || 'You left the game.');
+            if (hidden) { return; }
+            if (view3d && view3d.rest) { view3d.rest(false); }
+            focusView();
+        }, away: function () {
+            if (view3d && view3d.rest) { view3d.rest(false); }
+            setStatus('Your game waits at the terminal.');
             focusView();
         } });
     }).then(function (g) {
@@ -802,7 +829,7 @@ function playArcade(id, win) {
 //  What someone else plays, watched over the whole page (web/arcade_watch.js)
 function watchArcade(id, win) {
     var o = state.entities.get(id), a = o && o.arcade, by = a && a.player && state.entities.get(a.player);
-    if (gamePlaying || gameWatched || !a || !a.player) { return; }
+    if ((gamePlaying && !gamePlaying.away) || gameWatched || !a || !a.player) { return; }
     var watched = gameWatched = { at: id, player: a.player, by: by ? by.label : 'Someone' };
     win.say('Starting…');
     function done(why) {

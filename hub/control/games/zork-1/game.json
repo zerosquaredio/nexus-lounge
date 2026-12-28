@@ -7,6 +7,7 @@
   "licence": "MIT",
   "entry": "index.html",
   "story": "zork1.z3",
+  "turns": true,
   "colour": "#41ff8a",
   "picture": "picture.jpg"
 }

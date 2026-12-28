@@ -151,6 +151,6 @@ export const UploadLicences: [string, string][] = [
 export const readBody = async (req: IncomingMessage, max: number): Promise<string> =>
     (await readBytes(req, max, 'That form was too large.')).toString('utf8');
 
-export async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
-    return new URLSearchParams(await readBody(req, MaxForm));
+export async function readForm(req: IncomingMessage, most = MaxForm): Promise<URLSearchParams> {
+    return new URLSearchParams(await readBody(req, most));
 }

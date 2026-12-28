@@ -54,7 +54,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { NodeHolds } from './node_holds.ts';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
-import { Arcade, loadHubGames } from './arcade.ts';
+import { Arcade, loadHubGames, MostStory, Stories } from './arcade.ts';
 import { SweepMs, type Voice } from './voice.ts';
 import { isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
 import { speakingVoice, type SpeechVoice, type VoiceWords } from './voice_words.ts';
@@ -151,7 +151,7 @@ import { makeBoardCalls } from './site_board_calls.ts';
 import { makeSignOnPages } from './site_signon.ts';
 import { makeCare } from './site_care.ts';
 import { makePlaceSound } from './site_sound.ts';
-import { makeArcade } from './site_arcade.ts';
+import { ArcadeStoryPath, makeArcade } from './site_arcade.ts';
 import { makeVoice } from './site_voice.ts';
 import { makeForms } from './site_forms.ts';
 import { makeMyForms } from './site_forms_me.ts';
@@ -330,6 +330,7 @@ export function createSite(deps: SiteDeps): Site {
         loadHubGames(views, deps.gamesDir);
     }
     const arcade = new Arcade(views, now);
+    const stories = new Stories(registry.db);
     for (const problem of strings.problems) {
         log(`languages: ${problem}`);
     }
@@ -565,10 +566,12 @@ export function createSite(deps: SiteDeps): Site {
         get everyoneData() { return everyoneData; },
         get setSoundBan() { return setSoundBan; },
         get arcade() { return arcade; },
+        get stories() { return stories; },
         get standsIn() { return standsIn; },
         get arcadePlay() { return arcadePlay; },
         get arcadeKeep() { return arcadeKeep; },
         get arcadeStop() { return arcadeStop; },
+        get arcadeStory() { return arcadeStory; },
         get screensPass() { return screensPass; },
         get voicePass() { return voicePass; },
         get voiceNear() { return voiceNear; },
@@ -622,7 +625,7 @@ export function createSite(deps: SiteDeps): Site {
         setSoundBan,
     } = makePlaceSound(site);
     const { standsIn, voiceMayStay, voicePass, voiceNear, wordsFor, voiceSaid, setVoice, chatToken } = makeVoice(site);
-    const { arcadePlay, arcadeKeep, arcadeStop, screensPass, sweepArcade } = makeArcade(site);
+    const { arcadePlay, arcadeKeep, arcadeStop, arcadeStory, screensPass, sweepArcade } = makeArcade(site);
     const { spaceForms } = makeForms(site);
     const { myForms } = makeMyForms(site);
     const { boardForms } = makeBoardForms(site);
@@ -1685,7 +1688,8 @@ export function createSite(deps: SiteDeps): Site {
             ) {
                 return send(res, 403, page('Not allowed', '<p>That form came from somewhere else.</p>'));
             }
-            const form = await readForm(req);
+            //  (a game's saves are more than any other form)
+            const form = await readForm(req, ArcadeStoryPath === path ? 3 * MostStory : undefined);
 
             if (NotMine !== (await spaceForms({ ...visit, form }))) {
                 return;

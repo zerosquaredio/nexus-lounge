@@ -7,6 +7,8 @@
 <script src="hub_game.js"></script>
 <style>
 :root { --ink: #41ff8a; --size: max(16px, min(2.1vw, 3.5vh)); }
+/* on a wall, to be read from across the room */
+:root[data-wall] { --size: max(16px, min(2.9vw, 4.8vh)); }
 html, body { height: 100%; margin: 0; background: #050a08; color: var(--ink); }
 body { display: flex; flex-direction: column; overflow: hidden; font: var(--size)/1.35 ui-monospace, Consolas, Menlo, 'DejaVu Sans Mono', monospace; }
 /* (drawn over the story's lines above the window, for the wall's picture) */

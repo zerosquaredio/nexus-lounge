@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { Arcade, LapseMs, loadHubGames } from '../src/arcade.ts';
+import { Arcade, AwayMs, LapseMs, loadHubGames, MostStory, savesOf, TurnMs } from '../src/arcade.ts';
 import { BuildRights } from '../src/build_rights.ts';
 import { applyEdits, Building, HubActor } from '../src/building.ts';
 import { cableOf } from '../src/building_ops.ts';
@@ -56,6 +56,8 @@ const Edits = [
     { op: 'facts', thing: 'terminal', size: { x: 0.7, y: 1.8, z: 0.7 }, arcade: 'neon-drift', casts: 'big screen' },
     { op: 'make', kind: 'decoration', title: 'old machine', at: { x: 8, z: 8 } },
     { op: 'facts', thing: 'old machine', size: { x: 0.7, y: 1.8, z: 0.7 }, arcade: 'Neon-Drift' },
+    { op: 'make', kind: 'decoration', title: 'story terminal', at: { x: -8, z: 0 } },
+    { op: 'facts', thing: 'story terminal', size: { x: 0.7, y: 1.8, z: 0.7 }, arcade: 'zork-1', casts: 'big screen' },
 ];
 
 function building(config: ReturnType<typeof settings>, store: WorldStore) {
@@ -113,6 +115,44 @@ describe('a terminal', () => {
         assert.deepEqual(a.sweep(() => true).map(t => t.did), [Ben]);
         assert.deepEqual(a.sweep(t => t.did !== Ana).map(t => t.did), [Ana], 'who may no longer play');
         assert.equal(a.leave(Ana), false);
+    });
+
+    it('waits for one who steps away, then is anyone\'s; the room\'s own passes on once they do nothing for a while', () => {
+        let now = 1000;
+        const a = new Arcade({ games: () => new Map() }, () => now);
+        const on = (ms: number, away: boolean) => {
+            for (let t = 0; t < ms; t += 15_000) {
+                now += 15_000;
+                a.keep(Ana, away);
+            }
+        };
+        a.take(Ana, 't1', 'arcade', 'neon-drift');
+        on(2 * AwayMs, false);
+        assert.equal(a.take(Ben, 't1', 'arcade'), false, 'she plays on');
+        on(AwayMs - 15_000, true);
+        assert.equal(a.take(Ben, 't1', 'arcade'), false, 'not away that long');
+        a.keep(Ana);
+        on(AwayMs, true);
+        assert.equal(a.take(Ben, 't1', 'arcade'), false, 'she had come back, so it is counted anew');
+        on(15_000, true);
+        assert.equal(a.holding('t1')!.did, Ana, 'still hers while nobody asks');
+        assert.ok(a.take(Ben, 't1', 'arcade'));
+        assert.equal(a.keep(Ana), false);
+
+        a.take(Ana, 't2', 'arcade', 'zork-1', true);
+        on(TurnMs - 15_000, false);
+        a.acted(Ana);
+        on(TurnMs - 15_000, false);
+        assert.equal(a.take(Ben, 't2', 'arcade', 'zork-1', true), false);
+        on(15_000, false);
+        assert.ok(a.take(Ben, 't2', 'arcade', 'zork-1', true));
+    });
+
+    it('takes only saves that are names and texts, and not too much', () => {
+        assert.deepEqual(savesOf('{"a":"1"}'), { a: '1' });
+        for (const bad of ['', 'null', '[]', '"a"', '{"a":1}', '{"a":{}}', JSON.stringify({ a: 'x'.repeat(MostStory) })]) {
+            assert.equal(savesOf(bad), null, bad.slice(0, 20));
+        }
     });
 
     it('is given its game and its screen by edits, the screen by its title; an unknown one refused', async () => {
@@ -291,6 +331,40 @@ describe('playing on the running hub', () => {
             assert.equal((await h.post('/space/arcade/play', 'ana', thing)).status, 200);
             assert.equal((await h.post('/space/arcade/stop', 'ben', thing)).status, 403);
             assert.equal((await h.post('/space/arcade/stop', 'ana')).json.stopped, true);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("keeps the room's own story with its terminal, from whoever plays it, for the next to go on from", async () => {
+        const h = await hub();
+        try {
+            const id = h.ids.get('story terminal')!;
+            const thing = `thing=${encodeURIComponent(id)}`;
+            const kept = (saves: object, at = thing) => `${at}&kept=${encodeURIComponent(JSON.stringify(saves))}`;
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            h.stand(Ana, -7, 0);
+            h.stand(Ben, -7, 1);
+            const first = await h.post('/space/arcade/play', 'ana', thing);
+            assert.deepEqual(first.json.kept, {});
+            assert.equal(first.json.game.shared, true);
+            assert.match(h.acts[0]!, /takes a turn at Zork I/);
+            assert.equal((await h.post('/space/arcade/story', 'ana', kept({ 'story-now': 'x'.repeat(12_000) }))).json.playing, true);
+            assert.equal((await h.post('/space/arcade/story', 'ben', kept({ a: 'b' }))).json.playing, false, 'only who plays');
+            assert.equal((await h.post('/space/arcade/story', undefined, kept({}))).status, 401);
+            assert.equal((await h.post('/space/arcade/story', 'ana', `${thing}&kept=nonsense`)).status, 400);
+            assert.equal((await h.post('/space/arcade/play', 'ben', thing)).status, 409);
+            //  leaving one says which: not the one held since
+            assert.equal((await h.post('/space/arcade/stop', 'ana', 'mine=built:999')).json.stopped, false);
+            assert.equal((await h.post('/space/arcade/stop', 'ana', `mine=${encodeURIComponent(id)}`)).json.stopped, true);
+            const next = await h.post('/space/arcade/play', 'ben', thing);
+            assert.equal(next.json.kept['story-now'].length, 12_000);
+            //  a game that isn't the room's own keeps nothing here
+            h.stand(Ana, 8, 7);
+            const other = `thing=${encodeURIComponent(h.ids.get('old machine')!)}`;
+            assert.equal((await h.post('/space/arcade/play', 'ana', other)).json.kept, undefined);
+            assert.equal((await h.post('/space/arcade/story', 'ana', kept({ a: 'b' }, other))).json.playing, false);
         } finally {
             await h.close();
         }

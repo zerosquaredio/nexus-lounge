@@ -53,8 +53,10 @@ export class CastPace {
         return false;
     }
 }
-//  how often the hub is told one still plays (src/arcade.ts KeepMs)
+//  how often the hub is told one still plays (src/arcade.ts KeepMs), and
+//  after how many seconds of nothing done one counts as away from it
 const KeepMs = 15_000;
+export const IdleAfter = 5 * 60;
 
 const post = (path, body = '') =>
     fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body }).then(r =>
@@ -67,7 +69,8 @@ const post = (path, body = '') =>
     );
 
 //  The game's frame, and its pictures as they come: |options|: onFrame(bitmap),
-//  onRate(fps)
+//  onRate(fps, quiet), and for the room's own game kept, its saves so far, and
+//  onSave(kept); any other's are kept here, in the player's browser
 class GameFrame {
     constructor(game, options) {
         this.key = `hub-game-saved:${game.game}`;
@@ -79,16 +82,23 @@ class GameFrame {
         frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
         frame.setAttribute('allow', 'fullscreen; gamepad; autoplay');
         frame.setAttribute('referrerpolicy', 'no-referrer');
-        let kept = {};
-        try {
-            kept = JSON.parse(localStorage.getItem(this.key) || '{}');
-        } catch {
-            //  none kept
+        let kept = options.kept || {};
+        if (!options.kept) {
+            try {
+                kept = JSON.parse(localStorage.getItem(this.key) || '{}');
+            } catch {
+                //  none kept
+            }
         }
-        frame.name = JSON.stringify({ kept });
+        this.name(frame, kept);
         frame.src = game.url;
         frame.addEventListener('load', () => this.loaded());
         this.frame = frame;
+    }
+
+    //  what its page is told before any script of it runs (hub_game.js)
+    name(frame, kept) {
+        frame.name = JSON.stringify({ kept, wall: !!this.options.wall });
     }
 
     loaded() {
@@ -108,6 +118,21 @@ class GameFrame {
         this.ask();
     }
 
+    //  the player steps away, and it waits; or is back
+    pause(on) {
+        this.port?.postMessage({ type: 'pause', on });
+        if (on) {
+            this.frame.blur();
+        } else {
+            this.frame.focus();
+        }
+    }
+
+    again() {
+        this.port?.postMessage({ type: 'again' });
+        this.frame.focus();
+    }
+
     //  what's asked of it: its picture's size, and how many a second
     ask() {
         this.port?.postMessage({ type: 'size', ...CastSize, fps: this.pace.fps, on: !!this.casting });
@@ -123,13 +148,17 @@ class GameFrame {
             if (this.casting && this.pace.heard(fps)) {
                 this.ask();
             }
-            this.options.onRate(fps);
+            this.options.onRate(fps, Number(m.quiet) || 0);
         } else if ('save' === m.type) {
             try {
                 const text = JSON.stringify(m.kept || {});
                 if (text.length <= 64 * 1024) {
-                    localStorage.setItem(this.key, text);
-                    this.frame.name = JSON.stringify({ kept: m.kept });
+                    if (this.options.kept) {
+                        this.options.onSave(text);
+                    } else {
+                        localStorage.setItem(this.key, text);
+                    }
+                    this.name(this.frame, m.kept);
                 }
             } catch {
                 //  not kept
@@ -159,6 +188,31 @@ class Cast {
         this.sent++;
     }
 
+    //  while the player's away: the last picture, dark, and why, drawn again
+    //  each second for whoever comes to watch meanwhile
+    rest(on) {
+        clearInterval(this.resting);
+        if (!on) {
+            return;
+        }
+        const { width, height } = this.canvas;
+        const c = this.ctx;
+        c.fillStyle = 'rgba(0, 0, 0, .7)';
+        c.fillRect(0, 0, width, height);
+        const still = new OffscreenCanvas(width, height);
+        still.getContext('2d').drawImage(this.canvas, 0, 0);
+        const draw = () => {
+            c.drawImage(still, 0, 0);
+            c.fillStyle = '#fff';
+            c.font = `${Math.round(height / 9)}px system-ui, sans-serif`;
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText('Back soon', width / 2, height / 2);
+        };
+        draw();
+        this.resting = setInterval(draw, 1000);
+    }
+
     async start(gone) {
         const { Room, RoomEvent, Track, VideoPreset } = await import('../vendor/livekit/livekit-client.esm.mjs');
         this.room = new Room({ adaptiveStream: false, dynacast: true });
@@ -181,13 +235,16 @@ class Cast {
     stop() {
         const room = this.room;
         this.room = null;
+        clearInterval(this.resting);
         this.track?.stop();
         return room?.disconnect();
     }
 }
 
 //  The terminal |thing|'s game taken and played: throws, with why, where it
-//  can't be. |options|: over(why), when it ends however it ends
+//  can't be. |options|: over(why), when it ends however it ends; away(), when
+//  they step away from one that waits for them (a game that saves as it goes
+//  needn't: stepping away from it ends their turn, and it goes on from there)
 export async function playAt(thing, options) {
     const got = await post('/space/arcade/play', `thing=${encodeURIComponent(thing)}`);
     const box = document.createElement('div');
@@ -199,11 +256,22 @@ export async function playAt(thing, options) {
     const said = document.createElement('span');
     const leave = document.createElement('button');
     leave.type = 'button';
-    leave.textContent = 'Leave the game';
-    bar.append(said, leave);
+    leave.textContent = 'Step away';
+    leave.title = got.game.turns ? 'It goes on from here next time' : 'It waits for you; after five minutes someone else may play';
+    const again = document.createElement('button');
+    again.type = 'button';
+    const Again = 'Start over';
+    again.textContent = Again;
+    const row = document.createElement('span');
+    row.className = 'row';
+    row.append(again, leave);
+    bar.append(said, row);
     box.append(bar);
 
     let ended = false;
+    let away = false;
+    let idle = false;
+    let sending = Promise.resolve();
     let rate = 0;
     let state = got.casts ? 'joining' : 'none';
     let cast = null;
@@ -218,8 +286,30 @@ export async function playAt(thing, options) {
         said.textContent = `${got.game.title} · ${rate ? `${rate} frames a second · ` : ''}${Says[state]}`;
     };
     const game = new GameFrame(got.game, {
-        onFrame: b => cast?.draw(b),
-        onRate: fps => {
+        ...(got.kept ? { kept: got.kept } : {}),
+        wall: !!got.casts,
+        //  (one after another, so the last typed is the last kept)
+        onSave: text => {
+            sending = sending
+                .then(() => post('/space/arcade/story', new URLSearchParams({ thing, kept: text })))
+                .then(j => {
+                    if (!j.playing) {
+                        stop(Taken);
+                    }
+                })
+                .catch(() => {});
+        },
+        onFrame: b => {
+            if (!away) {
+                cast?.draw(b);
+            }
+        },
+        onRate: (fps, quiet) => {
+            //  nothing done for a good while: as though they'd stepped away
+            if (idle !== quiet >= IdleAfter) {
+                idle = !idle;
+                stay();
+            }
             rate = fps;
             box.dataset.fps = String(fps);
             box.dataset.sent = String(cast ? cast.sent : 0);
@@ -234,16 +324,56 @@ export async function playAt(thing, options) {
     //  Escape gives the page back, and the button leaves)
     box.requestFullscreen?.().catch(() => {});
 
-    const keep = setInterval(() => {
-        post('/space/arcade/keep').then(
+    const Taken = 'Your turn there is over.';
+    function stay() {
+        return post('/space/arcade/keep', away || idle ? 'away=yes' : '').then(
             j => {
                 if (!j.playing) {
-                    stop('Your turn there is over.');
+                    stop(Taken);
                 }
             },
             () => {}
         );
-    }, KeepMs);
+    }
+    const keep = setInterval(stay, KeepMs);
+
+    //  away: it waits, hidden (not taken out of the page, which would end it)
+    function setAway(to) {
+        away = to;
+        box.classList.toggle('away', to);
+        game.pause(to);
+        cast?.rest(to);
+        stay();
+    }
+    function stepAway() {
+        if (got.game.turns) {
+            return stop();
+        }
+        if (document.fullscreenElement === box) {
+            document.exitFullscreen().catch(() => {});
+        }
+        setAway(true);
+        options.away();
+    }
+    //  back at it: throws, with why, where they no longer can be
+    async function back() {
+        await post('/space/arcade/play', `thing=${encodeURIComponent(thing)}`);
+        if (!ended) {
+            setAway(false);
+            box.requestFullscreen?.().catch(() => {});
+        }
+    }
+    let sure = 0;
+    again.addEventListener('click', () => {
+        clearTimeout(sure);
+        if (Again === again.textContent) {
+            again.textContent = 'Lose this game?';
+            sure = setTimeout(() => (again.textContent = Again), 4000);
+            return;
+        }
+        again.textContent = Again;
+        game.again();
+    });
 
     function stop(why = '') {
         if (ended) {
@@ -251,6 +381,7 @@ export async function playAt(thing, options) {
         }
         ended = true;
         clearInterval(keep);
+        clearTimeout(sure);
         window.removeEventListener('pagehide', going);
         game.stop();
         cast?.stop();
@@ -258,13 +389,14 @@ export async function playAt(thing, options) {
             document.exitFullscreen().catch(() => {});
         }
         box.remove();
-        post('/space/arcade/stop').catch(() => {});
+        //  (once what it saved last is kept)
+        sending.then(() => post('/space/arcade/stop', new URLSearchParams({ mine: thing }))).catch(() => {});
         options.over(why);
     }
     //  the page closed: the terminal let go at once, not when it lapses
-    const going = () => navigator.sendBeacon('/space/arcade/stop', new URLSearchParams());
+    const going = () => navigator.sendBeacon('/space/arcade/stop', new URLSearchParams({ mine: thing }));
     window.addEventListener('pagehide', going);
-    leave.addEventListener('click', () => stop());
+    leave.addEventListener('click', stepAway);
 
     if (got.casts) {
         cast = new Cast(got.casts);
@@ -280,5 +412,5 @@ export async function playAt(thing, options) {
             say();
         }, failed);
     }
-    return { stop, box };
+    return { stop, box, back, title: got.game.title, get away() { return away; } };
 }

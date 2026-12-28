@@ -1,12 +1,21 @@
 //  The arcade's calls (arcade.ts): a terminal taken, kept and let go, and
 //  passes into a place's room of screens (voice.ts), to watch or to cast.
 import type { ServerResponse } from 'node:http';
-import { PlayReach, type Turn } from './arcade.ts';
+import { PlayReach, savesOf, type Turn } from './arcade.ts';
+import { Limiter } from './limiter.ts';
 import type { WebSession } from './signin.ts';
 import type { SiteContext } from './site_context.ts';
 
+//  what the room's own game has saved, sent as it's played
+export const ArcadeStoryPath = '/space/arcade/story';
+
 export function makeArcade(site: SiteContext) {
-    const { deps, log, arcade, profiles, world, chat, json, blockedFrom, standsIn, voiceLimit, useLimit, maySetSound } = site;
+    const { deps, log, arcade, stories, profiles, world, chat, json, blockedFrom, standsIn, voiceLimit, useLimit, maySetSound } = site;
+
+    //  (each thing typed is a save: more than most calls, and small)
+    const storyLimit = new Limiter(120, 60 * 1000, Date.now);
+    //  the turns as they were last told
+    let told = '';
 
     const terminalOf = (id: string) => site.building?.entities().find(e => e.id === id && e.arcade) ?? null;
     const nameOf = (who: WebSession) => `@${(profiles?.get(who.did)?.handle ?? who.handle ?? who.did).replace(/^@/, '')}`;
@@ -41,32 +50,69 @@ export function makeArcade(site: SiteContext) {
             return json(res, 429, { error: 'Too many attempts; try again in a minute.' });
         }
         const again = arcade.of(who.did)?.thing === thing;
-        if (!arcade.take(who.did, thing, here.place)) {
+        const shared = !!e.arcade.shared;
+        if (!arcade.take(who.did, thing, here.place, e.arcade.game, shared)) {
             const by = profiles?.get(arcade.holding(thing)!.did)?.handle;
             return json(res, 409, { error: `${by ? `@${by}` : 'Someone'} is playing it now.` });
         }
         site.live?.poke();
         const room = world.roomOf(who.did);
         if (room && !again) {
-            chat?.act(who.did, room, `starts playing ${e.arcade.title}`);
+            chat?.act(who.did, room, `${shared ? 'takes a turn at' : 'starts playing'} ${e.arcade.title}`);
         }
         const casts = e.arcade.casts && deps.voice ? deps.voice.screensPass({ did: who.did, name: nameOf(who) }, here.place, true) : null;
-        return json(res, 200, { game: e.arcade, ...(casts ? { casts } : {}) });
+        return json(res, 200, { game: e.arcade, ...(casts ? { casts } : {}), ...(shared ? { kept: stories.get(thing, e.arcade.game) } : {}) });
     }
 
-    //  Their page still plays: false, the terminal is no longer theirs
-    function keep(res: ServerResponse, who: WebSession | null): void {
-        return json(res, 200, { playing: !!who && arcade.keep(who.did) });
+    //  Their page still plays, or they've stepped away from it: false, the
+    //  terminal is no longer theirs
+    function keep(res: ServerResponse, who: WebSession | null, away: boolean): void {
+        const playing = !!who && arcade.keep(who.did, away);
+        tellChanged();
+        return json(res, 200, { playing });
+    }
+
+    //  What the room's own game has saved, from who plays it now
+    function story(res: ServerResponse, who: WebSession | null, thing: string, text: string): void {
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        const turn = arcade.of(who.did);
+        if (!turn?.shared || turn.thing !== thing || !mayPlay(turn)) {
+            return json(res, 200, { playing: false });
+        }
+        if (!storyLimit.allow(who.did)) {
+            return json(res, 429, { error: 'Too many at once; the next is kept.' });
+        }
+        const kept = savesOf(text);
+        if (!kept) {
+            return json(res, 400, { error: "That isn't a game's saves, or is too much." });
+        }
+        arcade.acted(who.did);
+        stories.set(thing, turn.game, kept, Date.now());
+        tellChanged();
+        return json(res, 200, { playing: true });
+    }
+
+    //  The view told where what a turn looks like has changed
+    function tellChanged(): void {
+        const now = arcade.states();
+        if (now !== told) {
+            told = now;
+            site.live?.poke();
+        }
     }
 
     //  A terminal let go by who plays; or someone's turn at |thing| ended by
     //  those with the say over its place (its owners, moderators, the hub's)
-    function stop(res: ServerResponse, who: WebSession | null, thing: string): void {
+    //  (|mine|: their own at that terminal and no other, as their page says
+    //  on leaving it: they may hold another by the time it's heard)
+    function stop(res: ServerResponse, who: WebSession | null, thing: string, mine = ''): void {
         if (!who) {
             return json(res, 401, { error: 'Sign in first.' });
         }
         const turn = thing ? arcade.holding(thing) : arcade.of(who.did);
-        if (!turn) {
+        if (!turn || (mine && turn.thing !== mine)) {
             return json(res, 200, { stopped: false });
         }
         if (turn.did !== who.did) {
@@ -110,8 +156,9 @@ export function makeArcade(site: SiteContext) {
     //  to those who may watch in it, and to those who hold a terminal there
     async function sweepArcade(): Promise<void> {
         ended(arcade.sweep(mayPlay));
+        tellChanged();
         await deps.voice?.sweepScreens((did, place, casts) => standsIn(did, place) && (!casts || arcade.of(did)?.place === place), log);
     }
 
-    return { arcadePlay: play, arcadeKeep: keep, arcadeStop: stop, screensPass, sweepArcade };
+    return { arcadePlay: play, arcadeKeep: keep, arcadeStop: stop, arcadeStory: story, screensPass, sweepArcade };
 }

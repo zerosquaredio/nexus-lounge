@@ -116,7 +116,7 @@ describe('the view API', () => {
         assert.doesNotMatch(play, /allow-same-origin|allow-top-navigation|allow-popups|innerHTML/);
         assert.match(play, /if \(text\.length <= 64 \* 1024\)/);
         //  it calls the hub's arcade, and nothing else
-        assert.deepEqual([...new Set([...play.matchAll(/(?:post|sendBeacon)\('([^']+)'/g)].map(m => m[1]))].sort(), ['/space/arcade/keep', '/space/arcade/play', '/space/arcade/stop']);
+        assert.deepEqual([...new Set([...play.matchAll(/(?:post|sendBeacon)\('([^']+)'/g)].map(m => m[1]))].sort(), ['/space/arcade/keep', '/space/arcade/play', '/space/arcade/stop', '/space/arcade/story']);
         const room = readFileSync(new URL('../web/screens_room.js', import.meta.url), 'utf8');
         assert.doesNotMatch(room, /\bfetch\s*\(|localStorage|publishTrack|createElement/);
         //  watching one is a picture alone: it calls and runs nothing

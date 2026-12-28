@@ -1296,7 +1296,7 @@
         },
         "arcade": {
           "type": "unknown",
-          "description": "The game played at it (1.47): game, its name on the hub, and title; url, its page, run in a sandboxed frame, picture, its still picture, words and credit, where the hub has it; casts, the id of the thing whose screen it's cast to; busy, true while someone plays, and player, their person's id (left out for those who muted them)."
+          "description": "The game played at it (1.47): game, its name on the hub, and title; url, its page, run in a sandboxed frame, picture, its still picture, words and credit, where the hub has it; casts, the id of the thing whose screen it's cast to; busy, true while someone plays, and player, their person's id (left out for those who muted them); (1.49) away, true while they've stepped away from it, and open, true where someone else may have it from them now; turns, a game played by turns that saves as it goes, and shared, where it's the room's own: the next player goes on from the last."
         },
         "solid": {
           "type": "unknown",

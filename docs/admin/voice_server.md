@@ -358,6 +358,11 @@ given its game by a file of edits (`hubctl world apply`): its `arcade` fact
 names the game's folder, and `casts` the thing whose `screen` is `cast`.
 Without `casts` it can be played but not watched.
 
+A game whose `game.json` says `"turns": true` saves as it goes and is played by
+turns. At a terminal that casts, it's the room's own: its saves (at most 24 KB)
+are kept in the hub's database with the terminal, and the next player goes on from them. The
+others wait for a player who steps away, for five minutes.
+
 **Stories to type to** (Zork and others of its kind) need no page of their own:
 a `.z3` file (a Z-machine version 3 story), a picture, its licence and a
 `game.json` whose `entry` is `index.html`, `story` the file's name and

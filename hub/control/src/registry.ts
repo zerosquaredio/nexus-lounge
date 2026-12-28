@@ -81,7 +81,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 55;
+const SchemaVersion = 56;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -710,6 +710,13 @@ CREATE TABLE IF NOT EXISTS theme_board (
 --  decision 4.4): a Kokoro voice from their node or a board's, served to
 --  those who hear them; where it came from, its name, and whether this
 --  hub's admin stopped it
+-- what the room's own game at an arcade's terminal has saved (arcade.ts)
+CREATE TABLE IF NOT EXISTS arcade_story (
+    thing TEXT PRIMARY KEY,
+    game TEXT NOT NULL,
+    kept TEXT NOT NULL,
+    at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS voice_file (
     sha256     TEXT PRIMARY KEY,
     source     TEXT NOT NULL,

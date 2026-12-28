@@ -13,6 +13,7 @@ import { describeSubject, parseSubject, withActor } from './moderation.ts';
 import { OldThemeChoicePath, ThemeChoicePath } from './page_themes.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { SignOnPath } from './signon.ts';
+import { ArcadeStoryPath } from './site_arcade.ts';
 import { BeganCookie, BeganSeconds, countedAddress, HandleRe, LibraryActPath } from './site_http.ts';
 import { type Answered, type FormVisit, NotMine } from './site_visit.ts';
 import { newToken } from './tokens.ts';
@@ -25,7 +26,7 @@ export function makeForms(site: SiteContext) {
         viewCookie, viewBack, objectPageFor, redirect, sessionCookie, keptCookie, agreementText, landing,
         roomRequestsPage, blockedFrom, libraryPage, json, reply, signOnStart, adminAct, roomsOwned,
         roomOwnerAct, moderateCommand, volumeFor, muteFor, reportFrom, setPlaceSound, setSoundBan, voicePass,
-        arcadePlay, arcadeKeep, arcadeStop, screensPass,
+        arcadePlay, arcadeKeep, arcadeStop, arcadeStory, screensPass,
         voiceSaid, setVoice, chatToken, reportPage,
     } = site;
 
@@ -124,10 +125,13 @@ export function makeForms(site: SiteContext) {
             return arcadePlay(res, who, form.get('thing') ?? '');
         }
         if ('/space/arcade/keep' === path) {
-            return arcadeKeep(res, who);
+            return arcadeKeep(res, who, 'yes' === form.get('away'));
+        }
+        if (ArcadeStoryPath === path) {
+            return arcadeStory(res, who, form.get('thing') ?? '', form.get('kept') ?? '');
         }
         if ('/space/arcade/stop' === path) {
-            return arcadeStop(res, who, form.get('thing') ?? '');
+            return arcadeStop(res, who, form.get('thing') ?? '', form.get('mine') ?? '');
         }
         //  someone's sound off, or back on (§2f)
         if ('/space/soundban' === path) {

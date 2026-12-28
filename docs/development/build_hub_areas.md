@@ -491,15 +491,14 @@ moved into the alleys, clear of the shops' doors.
   (github.com/historicalsource/zork1, zork2, zork3; LICENSE and `COMPILED/*.z3`,
   about 90 KB each, seen in all three). The licence is for the code: no box art,
   no logo, no trademark rights, so the names only say which game it is.
-  *Built, on the test hub; not live.* The original story files run unchanged on
+  *Live* (2026-12-27, on three retro machines). The original story files run unchanged on
   a small interpreter of our own (`story/zmachine.js`, version 3 only): ifvms.js
   makes code as it goes, which the games' sandbox forbids. Compared with ifvms.js
   over 700 random commands a game, word for word the same. Real text, so a phone
   can type to it and a screen reader read it. It goes on where the player left
   off, and SAVE keeps one place, both in their browser.
-  - Later: the cabinet's own screen in the room showing the game live. The wall
-    machines cast to no screen, so their games can't be watched yet, on a wall or
-    full screen.
+  - Later: the cabinet's own screen in the room showing the game live. The retro
+    machines cast to no screen, so what's played there can't be watched.
 - **Games as things people can share** (from the owner's question, 2026-12-27; an
   idea, to be agreed). Today a terminal is an ordinary built thing whose `arcade`
   fact names a game folder on the hub; only the hub's admin can add a game. Later:
@@ -509,18 +508,23 @@ moved into the alleys, clear of the shops' doors.
   its files, and runs it sandboxed with no network, so where it came from would
   matter less. Needs: a control for it in the terminal's panel, size limits, and
   who may bring in code (the place's owner, or the hub's admin first).
-- **A cabinet's game that lasts** (the owner's, 2026-12-27; to be agreed). Today the
-  game is a frame in the player's page: leaving it, or a page the browser has slowed
-  in the background for more than 45 seconds (`LapseMs`), ends the turn and the
-  game. Wanted: a session kept until it's reset, it ends, or nobody has used it for
+- **A cabinet's game that lasts** (the owner's, 2026-12-27; agreed). Before, leaving
+  the game, or a page slowed in the background for 45 seconds, ended the turn and
+  the game. Asked for: a session kept until it's reset, it ends, or nobody has used it for
   a while, and players able to hand over the controls.
-  - *First, for every game:* stepping away hides and pauses the frame rather than
-    removing it, the cabinet held for them some minutes ("back soon"), then freed;
-    a **Reset** in its panel. The lapse made longer than a background page's timers.
-  - *Then, handing over by a saved state,* for games that can give theirs: the state
-    goes to the hub, kept with the cabinet, and the next player's browser goes on
-    from it. Zork's is about 1 KB, so it comes first; the hub's bridge
-    (`games/hub_game.js`) gets a way to give and take one.
+  - *Built, on the test hub; not live* (space 1.49, schema 56). **Step away** hides
+    the frame and stops its frames, sound and clock (`games/hub_game.js`); the terminal
+    is held, and after five minutes away anyone may take it, though the game stays
+    until someone does. Five minutes of nothing done counts as stepping away.
+    **Start over** begins it again. The lapse is now 150 seconds, since a page in
+    the background may be let tick only once a minute.
+  - *The room's own story, built, on the test hub; not live.* A game whose manifest
+    says `turns`, at a terminal that casts, keeps its saves on the hub with the
+    terminal (`Stories`, `/space/arcade/story`), so the next player goes on from
+    them; one who types nothing for a minute may be followed. Zork I, II and III on the
+    southwest, west and northwest terminals. Tried with two players and a watcher.
+  - Later: who typed each line, shown in the story; the wall showing the story while
+    nobody plays; larger text from a phone's cast.
   - *Or handing over the controls only:* the game stays on the first player's
     computer, the other's keys sent to it through the hub or the voice server and
     the picture sent back. Works with any game, two at once too; slower by the trip

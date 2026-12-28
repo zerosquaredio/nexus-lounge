@@ -5,10 +5,15 @@
 //  it to the wall:
 //
 //    to the page    frame { bitmap }        the picture, at the size and rate asked
-//                   rate  { fps }           how the game itself runs, each second
+//                   rate  { fps, quiet }    how the game itself runs, each second,
+//                                           and for how many the player did nothing
 //                   save  { kept }          what it put in localStorage
 //    from the page  size  { width, height, fps }   and on: false for no pictures
 //                   taken                   the last frame is drawn: send another
+//                   pause { on }            the player stepped away, or is back
+//                   again                   begin again: a page that knows how
+//                                           hears 'gameagain' and stops it, any
+//                                           other is loaded anew
 //
 //  The picture is the game's canvases with its words and pictures drawn over
 //  them (scores and menus are often the page's own text, which a canvas
@@ -21,12 +26,61 @@
 (() => {
     'use strict';
     const nativeFrame = window.requestAnimationFrame.bind(window);
+    const clock = performance.now.bind(performance);
+
+    //  ── Stepped away from ─────────────────────────────────────────────
+    //  Its frames wait, its sound stops, and its clock with them, so it goes
+    //  on as though no time had passed
+    let paused = false;
+    let since = 0;
+    let missed = 0;
+    let waitingFrames = [];
+    const sounds = new Set();
+    let hushed = [];
+    performance.now = () => (paused ? since : clock()) - missed;
+    for (const name of ['AudioContext', 'webkitAudioContext']) {
+        const Native = window[name];
+        if (Native) {
+            window[name] = class extends Native {
+                constructor(...args) {
+                    super(...args);
+                    sounds.add(this);
+                }
+            };
+        }
+    }
+    function pause(to) {
+        if (to === paused) {
+            return;
+        }
+        if (to) {
+            since = clock();
+            paused = true;
+            hushed = [...[...sounds].filter(s => 'running' === s.state), ...[...document.querySelectorAll('audio, video')].filter(m => !m.paused)];
+            hushed.forEach(s => (s.suspend ? s.suspend() : s.pause()));
+            return;
+        }
+        missed += clock() - since;
+        paused = false;
+        hushed.forEach(s => (s.resume ? s.resume() : s.play())?.catch(() => {}));
+        waitingFrames.splice(0).forEach(fn => window.requestAnimationFrame(fn));
+    }
+
+    //  ── When the player last did something ────────────────────────────
+    let did = clock();
+    for (const kind of ['keydown', 'keyup', 'pointerdown', 'pointermove', 'touchstart', 'wheel']) {
+        window.addEventListener(kind, () => (did = clock()), { capture: true, passive: true });
+    }
+    const padMoved = () => [...(navigator.getGamepads?.() ?? [])].some(p => p && (p.buttons.some(b => b.pressed) || p.axes.some(a => Math.abs(a) > 0.4)));
 
     //  ── Its storage: what was kept comes in the frame's name ──────────
     const MostKept = 64 * 1024;
+    //  (and whether it's shown on a wall, for a page of words to be larger)
     let kept = new Map();
     try {
-        kept = new Map(Object.entries(JSON.parse(window.name || '{}').kept || {}));
+        const told = JSON.parse(window.name || '{}');
+        document.documentElement.toggleAttribute('data-wall', !!told.wall);
+        kept = new Map(Object.entries(told.kept || {}));
     } catch {
         //  nothing kept
     }
@@ -183,6 +237,16 @@
                     });
                 }
             }
+            //  what's scrolled out of it isn't seen
+            const cut = r && 'visible' !== cs.overflowY && el !== document.body;
+            if (cut) {
+                list.push(c => {
+                    c.save();
+                    c.beginPath();
+                    c.rect(r.left, r.top, r.width, r.height);
+                    c.clip();
+                });
+            }
             for (const n of el.childNodes) {
                 if (1 === n.nodeType) {
                     walk(n, alpha);
@@ -194,7 +258,7 @@
                         range.setStart(n, m.index);
                         range.setEnd(n, m.index + m[0].length);
                         const w = range.getBoundingClientRect();
-                        if (!w.width) {
+                        if (!w.width || w.bottom < 0 || w.top > innerHeight) {
                             continue;
                         }
                         const word = 'uppercase' === cs.textTransform ? m[0].toUpperCase() : m[0];
@@ -213,6 +277,9 @@
                         });
                     }
                 }
+            }
+            if (cut) {
+                list.push(c => c.restore());
             }
         };
         if (document.body) {
@@ -280,7 +347,11 @@
                 stamp = now;
                 frames++;
             }
-            fn(now);
+            if (paused) {
+                waitingFrames.push(fn);
+                return;
+            }
+            fn(now - missed);
             if ((drew || !is3d) && due(now)) {
                 copy();
                 send(now);
@@ -289,14 +360,17 @@
         });
     //  nothing moving (a menu): sent now and then all the same
     setInterval(() => {
-        const now = performance.now();
+        const now = clock();
         if (now - last > 450 && due(now) && innerWidth) {
             send(now);
         }
     }, 250);
     setInterval(() => {
         if (port) {
-            port.postMessage({ type: 'rate', fps: frames });
+            if (padMoved()) {
+                did = clock();
+            }
+            port.postMessage({ type: 'rate', fps: frames, quiet: Math.round((clock() - did) / 1000) });
         }
         frames = 0;
     }, 1000);
@@ -316,6 +390,13 @@
                 size = { width: d.width, height: d.height, fps: d.fps };
                 on = false !== d.on;
                 waiting = false;
+            } else if ('pause' === d.type) {
+                pause(!!d.on);
+            } else if ('again' === d.type) {
+                pause(false);
+                if (window.dispatchEvent(new Event('gameagain', { cancelable: true }))) {
+                    location.reload();
+                }
             }
         };
         save();

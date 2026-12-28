@@ -157,7 +157,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  cable, the using message, a person's using and plug)
         //  1.48: a thing that takes people to another place (facts' takes and
         //  taken; a thing's takes), gone by with go, its id as the exit
-        version: '1.48',
+        //  1.49: a game stepped away from, played by turns, or the room's
+        //  own (a thing's arcade: away, open, turns, shared)
+        version: '1.49',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },
