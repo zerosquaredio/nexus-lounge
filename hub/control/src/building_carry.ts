@@ -256,7 +256,7 @@ export class BuildingCarry {
             }
             const spot = f ? { x: f.at.x, z: f.at.z } : 'line' in input ? undefined : input.op.at;
             if (spot) {
-                return this.dropAt(did, spot, place, t);
+                return !('line' in input) && input.op.out ? this.letGo(did, spot, place, t) : this.dropAt(did, spot, place, t);
             }
             //  what a grabber holds out goes first (10d), where it is
             const grabbed = this.b.loose.grabbedBy(did);
@@ -295,8 +295,9 @@ export class BuildingCarry {
                 return r('carry.atHome', { thing: cap(the(thing)) });
             }
             //  its keepers: the place's owners, who made it, the admins; and
-            //  whoever holds it may send it home too
-            if (!(this.b.deps.rights.owns({ did }, raw.place) || raw.data.by === did || l.held === did)) {
+            //  whoever holds it, or may pick it up while no one else has it
+            const free = !l.held && this.mayCarry(did, thing.data.carry as Carry | undefined, raw.place);
+            if (!(this.b.deps.rights.owns({ did }, raw.place) || raw.data.by === did || l.held === did || free)) {
                 return r('carry.home.mayNot', { thing: the(thing) });
             }
             this.b.loose.forget(thing.id);
@@ -342,6 +343,9 @@ export class BuildingCarry {
         const thing = pick(text, here);
         if (!thing) {
             return text ? r('build.thing.unknown', { name: unquote(text) }) : r('carry.usage.take');
+        }
+        if (!('line' in input) && input.op.out) {
+            return this.holdOut(did, thing, place, t);
         }
         const raw = this.b.store.byId(thing.id)!;
         if (!this.mayCarry(did, thing.data.carry as Carry | undefined, raw.place)) {
@@ -783,6 +787,39 @@ export class BuildingCarry {
         return r('carry.dropping', { thing: the });
     }
 
+    //  What one holds out, let go at |spot| in the air: it falls from there,
+    //  or stands on what it's on. As far off as one reaches at most; back
+    //  where it was taken from when there's no room for it
+    private async letGo(did: string, spot: { x: number; y?: number; z: number }, place: Place, t: T): Promise<EditReply> {
+        const r = replier(t);
+        const { world } = this.b.deps;
+        const held = this.b.loose.grabbedBy(did);
+        const raw = held && this.b.store.byId(held.id);
+        if (!held || !raw || held.place !== place.id) {
+            return r('carry.nothing');
+        }
+        const the = withArticle(title(this.b.kits.resolve(raw)), 'the');
+        const me = world.whereNow(world.where.get(did)!);
+        const k = Math.min(1, ToolReach / (Math.hypot(spot.x - me.x, spot.z - me.z) || 1));
+        const at = { x: me.x + (spot.x - me.x) * k, y: Math.max(0, spot.y ?? 0), z: me.z + (spot.z - me.z) * k };
+        const mine = () => {
+            const now = this.b.loose.get(held.id);
+            return now?.held === did && !!now.play?.attrs?.grabbed && now.place === place.id;
+        };
+        const done = await this.b.throwing.stand(held, at, world.physicsIn(place.id).box.height, mine, me);
+        if (!done) {
+            if (!mine()) {
+                return r('carry.nothing');
+            }
+            const { grabbed: _, ...attrs } = held.play?.attrs ?? {};
+            this.b.loose.set({ ...held, held: null, since: this.b.now(), play: { attrs } });
+        }
+        this.event({ thing: held.id, event: 'dropped', by: did, place: place.id, at: this.b.loose.get(held.id)?.at ?? held.at });
+        this.b.tellRoom(did, place.id, null, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), 'carry.room.dropped', { who: this.b.nameOf(did), thing: the }));
+        this.b.deps.changed?.();
+        return r(done ? 'carry.let' : 'carry.let.noRoom', { thing: the });
+    }
+
     //  What |held| is, put down at its holder's feet (or where it was, if
     //  they've gone): on the floor, facing as they do
     private putDown(did: string, held: Loose): void {
@@ -926,24 +963,55 @@ export class BuildingCarry {
             tell(grow ? 'tool.room.grown' : 'tool.room.shrunk', {});
             return r(grow ? 'tool.grown' : 'tool.shrunk', { thing: cap(theT), scale: Math.round(scale * 100) });
         }
-        //  grab: what may be carried, free, one at a time
+        return this.holdOut(did, target, place, t, true);
+    }
+
+    //  |target| held out in front of one, with a grabber (|tool|) or by the
+    //  hand alone, the pointer carrying it (the owner's, 2026-12-28): what
+    //  may be carried, within reach, free, one at a time
+    private holdOut(did: string, target: Instance, place: Place, t: T, tool = false): EditReply {
+        const r = replier(t);
+        const { world } = this.b.deps;
+        const theT = withArticle(title(target), 'the');
         const raw = this.b.store.byId(target.id)!;
+        const l = this.b.loose.get(target.id);
+        const at = target.data.at as Point;
         if (!this.mayCarry(did, target.data.carry as Carry | undefined, raw.place)) {
             return r('carry.cannot', { thing: cap(theT) });
         }
-        if (this.b.loose.grabbedBy(did)) {
-            return r('tool.grabbing');
+        const out = this.b.loose.grabbedBy(did);
+        if (out && !tool && out.id === target.id) {
+            return r('carry.out', { thing: theT });
         }
-        if (l?.held) {
+        if (out) {
+            return r(tool ? 'tool.grabbing' : 'carry.outAlready');
+        }
+        //  (what's in one's own hand may be taken out of it)
+        if (l?.held && (tool || l.held !== did)) {
             return r('carry.held', { thing: cap(theT), who: this.b.nameOf(l.held) });
+        }
+        if (l && legAt(l, this.b.now())) {
+            return r('carry.inAir', { thing: cap(theT) });
+        }
+        const me = world.whereNow(world.where.get(did)!);
+        if (Math.hypot(me.x - at.x, me.z - at.z) > ToolReach) {
+            return r('carry.far', { thing: cap(theT), reach: ToolReach });
+        }
+        const sitter = world.sittersOn(target.id).find(x => x.did !== did);
+        if (sitter) {
+            return r('carry.sat', { thing: cap(theT), who: this.b.nameOf(sitter.did) });
+        }
+        if (world.sittersOn(target.id).length) {
+            world.stand(did);
         }
         const attrs = { ...(l?.play?.attrs ?? {}), grabbed: true };
         this.b.loose.set({ id: target.id, place: place.id, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.b.now(), play: { attrs } });
         this.b.throwing.prepare(place.id);
         this.event({ thing: target.id, event: 'taken', by: did, place: place.id, at });
-        tell('tool.room.grabbed', {});
+        this.b.last.set(did, target.id);
+        this.b.tellRoom(did, place.id, null, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), tool ? 'tool.room.grabbed' : 'carry.room.taken', { who: this.b.nameOf(did), thing: theT }));
         this.b.deps.changed?.();
-        return r('tool.grabbed', { thing: theT });
+        return r(tool ? 'tool.grabbed' : 'carry.out', { thing: theT });
     }
 
     //  Throwing what one holds (10b, §10.2): toward a spot (the map: it
@@ -1001,7 +1069,11 @@ export class BuildingCarry {
             ...('number' === typeof thing.data.drag ? { damping: thing.data.drag as number } : {}),
         };
         const physics = { ...roomPhysics, ...own };
-        const top = Math.min(ThrowMaxSpeed, throwSpeed('number' === typeof thing.data.weight ? (thing.data.weight as number) : Weight) * (grabbed ? GrabBoost : 1));
+        //  (held out by the hand alone, no harder)
+        const hand = this.b.loose.heldBy(did);
+        const inHand = hand && this.b.store.byId(hand.id);
+        const boost = grabbed && inHand && 'grab' === this.b.kits.resolve(inHand).data.tool ? GrabBoost : 1;
+        const top = Math.min(ThrowMaxSpeed, throwSpeed('number' === typeof thing.data.weight ? (thing.data.weight as number) : Weight) * boost);
         const ahead = grabbed ? this.grabAt(did) : null;
         const from = ahead ? point(ahead.x, ahead.z, (me.y ?? 0) + HandHeight) : point(me.x, me.z, (me.y ?? 0) + HandHeight);
         let v: { x: number; y: number; z: number };

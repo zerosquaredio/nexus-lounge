@@ -290,6 +290,9 @@ export interface EditOp {
     parts?: Record<string, PartAsk>;
     //  and its materials, by theirs, wherever it has them (building_materials.ts)
     materials?: Record<string, MaterialAsk>;
+    //  for take: held out where one points, not in the hand; for drop: let go
+    //  there, in the air (at), to fall
+    out?: boolean;
     //  for wear: what one wore left in its place
     swap?: boolean;
     //  step 10a: for facts, who may carry it and where it may go; for
@@ -811,7 +814,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'swap'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'swap', 'out'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;

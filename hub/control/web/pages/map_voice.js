@@ -422,6 +422,7 @@ function withThing(o) {
             add('⤓', 'Put down', 'Then click where to put it; again: at your feet', function () { putDown(tid, sitSaid); });
             add('⤴', 'Throw', 'Then click where to throw it', function () { aimThrow(tid); });
         } else if (o.carry && !o.heldBy) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
+        if (o.carry && o.away && (!o.heldBy || o.heldBy === you)) { add('🏠', 'Send home', 'Back where it was built', tell('home')); }
     }
     add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { openObject(o.id, true); });
     if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }, 'moves'); }

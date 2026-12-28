@@ -920,10 +920,11 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         world.go(Ben, 'south');
         assert.ok(told.some(([who, line]) => Ben === who && /The bone stays in The Garden: you leave it by the way out/.test(line)));
         assert.deepEqual([held().zone, held().heldBy], ['zone:garden', undefined]);
-        //  sent home: by its keepers, not others
+        //  sent home: by its keepers, not others who may not pick it up
         assert.match(await building.say(Ben, '/home bone'), /isn't|Nothing|no thing|There's no/i);
         world.go(Ben, 'north');
-        assert.match(await building.say(Ben, '/home bone'), /Only the bone's keepers/);
+        await building.edit(Ana, { op: 'facts', thing: 'i1', carry: { by: 'own', leaves: 'home' } });
+        assert.match(await building.say(Ben, '/home bone'), /Only those who may pick the bone up/);
         assert.match(await building.say(Ana, '/home bone'), /The bone is back where it belongs, in The Garden/);
         assert.match(await building.say(Ana, '/home bone'), /where it belongs already/);
         //  a place that keeps its things
@@ -1234,6 +1235,64 @@ describe('the edit API (space.edit v1, step 4a)', () => {
             now = building.loose.get('i1')!.since + 1;
             assert.ok(Math.abs(e().at.y!) < 0.02);
         }
+    });
+
+    it('holds a thing out by the hand alone, and lets it go in the air', async () => {
+        const { building, world, quiet } = made();
+        const engine = new Throwing(world);
+        building.deps.throws = { engine, shapes: { get: () => null, want: async () => {} }, model: () => null };
+        let clock = Date.now();
+        world.now = building.now = () => clock;
+        for (const who of [Ana, Ben]) {
+            world.enter(who);
+            world.go(who, 'north');
+        }
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'table', at: { x: 0, z: -2 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 2, y: 0.8, z: 1 } });
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'crate', at: { x: 2, z: 1 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i2', size: { x: 0.4, y: 0.4, z: 0.4 } });
+        world.walk(Ben, -2, 1);
+        clock += 20_000;
+        const take = (who: string) => building.edit(who, { op: 'take', thing: 'i2', out: true });
+        const letGo = (who: string, x: number, y: number, z: number) => building.edit(who, { op: 'drop', out: true, at: { x, y, z } });
+        const e = () => building.entities('en').find(x => 'built:i2' === x.id)!;
+        //  the thing itself says whether it may be, and by whom
+        assert.deepEqual(pick(await take(Ben)), [false, 'carry.cannot']);
+        await building.say(Ana, '/carry crate any');
+        const stood = world.whereNow(world.where.get(Ben)!);
+        assert.deepEqual(pick(await take(Ben)), [true, 'carry.out']);
+        quiet();
+        assert.deepEqual([e().heldBy, e().grabbed], [`person:${Ben}`, true]);
+        assert.deepEqual(world.whereNow(world.where.get(Ben)!), stood, 'nobody walks');
+        assert.deepEqual(pick(await take(Ana)), [false, 'carry.held']);
+        //  let go over the table: it falls, onto it
+        assert.deepEqual(pick(await letGo(Ben, 0, 1.6, -2)), [true, 'carry.let']);
+        assert.ok(e().flight?.length && !e().heldBy && !e().grabbed);
+        clock += 20_000;
+        assert.ok(Math.abs(e().at.y! - 0.8) < 0.03, JSON.stringify(e().at));
+        //  set right on the floor: it stands there, no fall
+        await take(Ben);
+        await letGo(Ben, 1, 0, 1.5);
+        assert.ok(!e().flight && Math.hypot(e().at.x - 1, e().at.y ?? 0, e().at.z - 1.5) < 0.03, JSON.stringify(e().at));
+        //  inside something tall: out of it, toward them, not up onto it
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 2, y: 3, z: 1 } });
+        await take(Ben);
+        await letGo(Ben, -0.8, 0, -1.7);
+        assert.ok((e().at.y ?? 0) < 0.05 && e().at.z > -1.35, JSON.stringify(e().at));
+        await take(Ben);
+        await letGo(Ben, 1, 0, 1.5);
+        //  no way out of it: back where it was
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 8, y: 3, z: 6 }, solid: true });
+        await take(Ben);
+        assert.deepEqual(pick(await letGo(Ben, 0, 1, -2)), [false, 'carry.let.noRoom']);
+        assert.ok(!e().heldBy && Math.hypot(e().at.x - 1, e().at.z - 1.5) < 0.03, JSON.stringify(e().at));
+        assert.deepEqual(pick(await letGo(Ben, 0, 1, 0)), [false, 'carry.nothing']);
+        //  who may pick it up may send it home; not out of another's hands
+        await take(Ana);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'home', thing: 'i2' })), [false, 'carry.home.mayNot']);
+        await letGo(Ana, 1, 0, 1.5);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'home', thing: 'i2' })), [true, 'carry.home']);
+        assert.deepEqual([e().at.x, e().at.z], [2, 1]);
     });
 
     it('puts down what one holds where one points: on a table, near its edge, or walking over first', async () => {
@@ -2134,7 +2193,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.62', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.63', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition', 'figure']);
     });

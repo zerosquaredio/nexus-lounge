@@ -30,6 +30,9 @@ const TurnCorners = 20;
 const SoonMs = 1500;
 const ArmHigh = 1.6;
 const Around: [number, number][] = [[0, 0], ...[0.12, 0.25].flatMap(r => [0, 1, 2, 3, 4, 5, 6, 7].map((k): [number, number] => [r * Math.cos((k * Math.PI) / 4), r * Math.sin((k * Math.PI) / 4)]))];
+//  let go inside something: how far back toward one it's tried, and how far up
+const Back = [0, 0.15, 0.3, 0.5, 0.75, 1, 1.5, 2, 3];
+const BackUp = 0.4;
 const rad = (d: unknown) => ((Number(d) || 0) * Math.PI) / 180;
 
 export class BuildingThrows {
@@ -286,8 +289,10 @@ export class BuildingThrows {
     //  |l| stood at |spot|, on whatever is there (|spot|'s own height a hint:
     //  what was pointed at), or the nearest it stands by itself; put down by
     //  someone who reaches |most| high. On the floor where the engine can't
-    //  say; false where there's no room for it
-    async stand(l: Loose, spot: { x: number; y?: number; z: number }, most: number, still: () => boolean): Promise<boolean> {
+    //  say; false where there's no room for it. |by|: let go at |spot|, in
+    //  the air, by one who is there, to fall; toward them where it would
+    //  be inside something
+    async stand(l: Loose, spot: { x: number; y?: number; z: number }, most: number, still: () => boolean, by?: { x: number; z: number }): Promise<boolean> {
         const t = this.b.deps.throws;
         const physics = this.b.deps.world.physicsIn(l.place);
         const { grabbed: _, ...attrs } = l.play?.attrs ?? {};
@@ -311,23 +316,31 @@ export class BuildingThrows {
         const body = this.body(thing, scale);
         const lay = turnFacing(l.facing);
         const solids = () => this.solids(l.place, l.id);
-        const from = spot.y ?? Math.min(most, ArmHigh);
+        const from = Math.min(by ? most - body.size.y - 0.05 : Infinity, spot.y ?? Math.min(most, ArmHigh));
+        const own = 'number' === typeof thing.data.bounce ? thing.data.bounce : 0.3;
         let tips: { at: Point; went: Thrown } | null = null;
         let room = false;
-        for (const [dx, dz] of Around) {
-            const at = t.engine.standing(l.place, { x: spot.x + dx, z: spot.z + dz }, Math.max(0, from), most, body, lay, solids);
+        const off = by ? Math.hypot(by.x - spot.x, by.z - spot.z) || 1 : 1;
+        for (const [dx, dz] of by ? Back.filter(d => d < off).map(d => [((by.x - spot.x) * d) / off, ((by.z - spot.z) * d) / off] as const) : Around) {
+            const at = t.engine.standing(l.place, { x: spot.x + dx, z: spot.z + dz }, Math.max(0, from), by ? Math.min(most, from + BackUp) : most, body, lay, solids);
+            if (at && by) {
+                at.y = Math.max(at.y, from);
+            }
             //  (not beside what was pointed at, below it)
             if (!at || (undefined !== spot.y && at.y < Math.min(spot.y, most) - 0.06)) {
                 continue;
             }
             room = true;
-            const keeps = 0.1;
+            const keeps = by ? own : 0.1;
             const went = t.engine.fall({ place: l.place, from: { x: at.x, y: at.y + body.size.y / 2, z: at.z }, facing: l.facing, lay, body, keeps, passes: () => false, solids });
             if ('stays' === went) {
                 this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: body.size.y / 2 } });
                 return true;
             }
             tips ??= went && { at: point(at.x, at.z, at.y), went };
+            if (by && tips) {
+                break;
+            }
         }
         if (tips) {
             //  it won't stand anywhere there (a ball, a cushion's edge): let go

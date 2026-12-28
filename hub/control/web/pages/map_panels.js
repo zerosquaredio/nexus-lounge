@@ -1428,7 +1428,7 @@ function updateObject() {
                 row.appendChild(tb);
             }
             else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
-            if (o.away) { act('Send home', 'Back where it was built (for its keepers: its place’s owners, whoever made it)', 'home'); }
+            if (o.away) { act('Send home', 'Back where it was built (for those who may pick it up, and its keepers: its place’s owners, whoever made it)', 'home'); }
             shown.forms.appendChild(row);
         }
         if ('built' === o.type && o.screen) {

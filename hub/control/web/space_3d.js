@@ -32,6 +32,7 @@ import { blockHit, solidBlocks, thingBlocks } from './partition.js';
 import { outlineOf } from './room_shape.js';
 import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
+import { Grab } from './space_grab.js';
 import { ChessPlay } from './space_chess_play.js';
 import {
     BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, drawsAt, flipFrame, IndoorSun,
@@ -218,6 +219,7 @@ class View3D {
         this.hipDecks = new HipDecks(this);
         this.chessPlay = new ChessPlay(this);
         this.builder = new Builder(this);
+        this.grab = new Grab(this);
         this.benching = new Benching(this);
         //  E by a chessboard: looked at, or back (H49)
         if (map.onUse) {
@@ -791,8 +793,12 @@ class View3D {
                 this.capture(e.pointerId);
                 return;
             }
-            //  the main button, a finger or a pen: a right-click is the
-            //  menu's (use), not a drag
+            //  the right button: takes hold of a thing, if it's dragged
+            if ('mouse' === e.pointerType && 2 === e.button) {
+                this.grab.down(e);
+                return;
+            }
+            //  the main button, a finger or a pen
             if ('mouse' === e.pointerType && 0 !== e.button) {
                 return;
             }
@@ -820,8 +826,8 @@ class View3D {
         });
         //  (the middle button's scrolling, the browser's, kept away)
         //  With the right button held it opens the wheel of what's under the
-        //  pointer (the owner's, 2026-12-28, as Resonite's), and lets go of
-        //  what the right one began. (A second button pressed is a mousedown,
+        //  pointer (the owner's, 2026-12-28, as Resonite's), in place of
+        //  what the right one began; a thing held stays so. (A second button pressed is a mousedown,
         //  not a pointerdown)
         this.on(this.canvas, 'mousedown', e => {
             if (1 !== e.button) {
@@ -829,6 +835,7 @@ class View3D {
             }
             e.preventDefault();
             if (e.buttons & 2) {
+                this.grab.keep();
                 this.press = null;
                 this.drag = null;
                 this.wheelAt(e);
@@ -841,6 +848,9 @@ class View3D {
         this.on(this.canvas, 'pointermove', e => {
             //  where the pointer is, for E and F (aimUse)
             this.pointerAt = { clientX: e.clientX, clientY: e.clientY };
+            if (this.grab.move(e)) {
+                return;
+            }
             if (this.build.on) {
                 this.builder.buildMove(e);
                 return;
@@ -899,6 +909,10 @@ class View3D {
         this.turningByHand = () => !!(down && down.moved && !down.free);
         const hold = this.map.holdMs || 450;
         this.on(this.canvas, 'pointerup', e => {
+            //  (first, as build mode may have come on meanwhile)
+            if (this.grab.up(e)) {
+                return;
+            }
             if (this.build.on) {
                 this.builder.buildUp(e);
                 return;
@@ -934,7 +948,7 @@ class View3D {
         this.on(this.canvas, 'contextmenu', e => {
             e.preventDefault();
             //  in build mode a right-click is taken as it's let go (buildUp)
-            if (this.build.on) {
+            if (this.build.on || ('mouse' === e.pointerType && this.grab.menu())) {
                 return;
             }
             if ('mouse' === e.pointerType || !e.pointerType) {
@@ -942,6 +956,9 @@ class View3D {
             }
         });
         this.on(this.canvas, 'pointercancel', e => {
+            if (this.grab.up(e)) {
+                return;
+            }
             if (this.build.on) {
                 this.builder.buildCancel(e);
                 return;
@@ -1064,25 +1081,35 @@ class View3D {
 
     //  What the first of |hits| to be seen is (its userData), oneself aside
     firstOf(hits) {
+        return this.firstHit(hits)?.d || null;
+    }
+
+    firstHit(hits, but = null) {
         for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
                 o = o.parent;
             }
             const d = o && o.userData;
-            if (d && !unseen(hit, d.kind) && !('person' === d.kind && d.id === this.map.you())) {
-                return d;
+            if (d && !unseen(hit, d.kind) && !('person' === d.kind && d.id === this.map.you()) && !(but && but === d.id)) {
+                return { d, point: hit.point, far: hit.distance };
             }
         }
         return null;
     }
 
+    //  What's under the pointer at |e|, and the point of it; |but|: other than
+    //  that thing
+    under(e, but = null) {
+        const r = this.canvas.getBoundingClientRect();
+        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        return this.firstHit(this.raycaster.intersectObjects(this.scene.children, true), but);
+    }
+
     //  The wheel of what's under the pointer at |e|: a thing, a board's
     //  object or a person; one's own where it's none of them
     wheelAt(e) {
-        const r = this.canvas.getBoundingClientRect();
-        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-        const d = this.firstOf(this.raycaster.intersectObjects(this.scene.children, true));
+        const d = this.under(e)?.d;
         const at = { x: e.clientX, y: e.clientY };
         if (d && ['built', 'object', 'chess', 'person'].includes(d.kind)) {
             this.map.wheelOn(d.id, this.canvas, at);
@@ -1815,6 +1842,7 @@ class View3D {
 
         const zone = this.map.zone();
         let me = null;
+        this.grab.along();
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
                 let p = (m.item.heldBy && this.people.inHand(m.item, zone, m)) || this.map.posAt(m.item, zone);

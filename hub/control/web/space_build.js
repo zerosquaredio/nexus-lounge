@@ -14,6 +14,8 @@ import { label } from './space_labels.js';
 import { PartHandles } from './space_parts.js';
 
 const Grid = 0.25;
+//  how far one holds a thing off in play (building_ops.ts ToolReach), metres
+const HandReach = 12;
 
 const TurnStep = 15;
 
@@ -322,6 +324,14 @@ export class Builder {
         const s = this.v.settle;
         if (s && (s.all ? s.all.has(id) : s.id === id)) {
             const q = s.all ? s.all.get(id) : s.preview;
+            //  let go in play: till it's out of one's hands (it falls from there)
+            if (s.letGo) {
+                if ((s.answered && !this.v.movers.get(id)?.item.heldBy) || performance.now() > s.until) {
+                    this.v.settle = null;
+                    return null;
+                }
+                return q;
+            }
             const arrived = Math.abs(p.x - q.x) < 0.02 && Math.abs(p.z - q.z) < 0.02 && Math.abs((p.y || 0) - (q.y || 0)) < 0.02;
             const m = this.v.movers.get(id);
             const turned = undefined === q.facing || (m && 'number' === typeof m.item.facing && Math.abs(m.item.facing - q.facing) < 0.5);
@@ -504,7 +514,12 @@ export class Builder {
         if (!from) {
             return null;
         }
-        return { kind: 'thing', carry: true, id, ...(group ? { group } : {}), from, far: this.v.camera.position.distanceTo(hit.point), grab: hit.point.clone().sub(from), moved: false };
+        return { ...this.hold(id, hit.point, from), ...(group ? { group } : {}) };
+    }
+
+    //  |id| held by the |point| of it pointed at (in play too: space_grab.js)
+    hold(id, point, from = this.v.movers.get(id)?.group.position.clone()) {
+        return from ? { kind: 'thing', carry: true, id, from, far: this.v.camera.position.distanceTo(point), grab: point.clone().sub(from), moved: false } : null;
     }
 
     carryTo(e) {
@@ -515,9 +530,18 @@ export class Builder {
         }
         d.moved = true;
         d.last = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey };
-        const at = this.rayAt(e).at(d.far, new Vector3()).sub(d.grab);
-        const p = outlineOf(zone.layout.size).inside({ x: snapTo(at.x, e.altKey), z: snapTo(at.z, e.altKey) });
-        const y = snapTo(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)), e.altKey);
+        //  (in play, no farther than what's behind it)
+        const at = this.rayAt(e).at(d.near ?? d.far, new Vector3()).sub(d.grab);
+        const fine = e.altKey || !!d.play;
+        const me = d.play && this.v.me;
+        if (me) {
+            //  in play, no farther than one reaches
+            const k = Math.min(1, HandReach / (Math.hypot(at.x - me.x, at.z - me.z) || 1));
+            at.x = me.x + (at.x - me.x) * k;
+            at.z = me.z + (at.z - me.z) * k;
+        }
+        const p = outlineOf(zone.layout.size).inside({ x: snapTo(at.x, fine), z: snapTo(at.z, fine) });
+        const y = snapTo(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)), fine);
         if (d.group) {
             this.groupTo(d, { x: p.x - d.from.x, y: y - d.from.y, z: p.z - d.from.z }, 0);
             return;

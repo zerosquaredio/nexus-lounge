@@ -1240,7 +1240,7 @@
         },
         "grabbed": {
           "type": "boolean",
-          "description": "Held out by a grabber, in front of heldBy (1.7)."
+          "description": "Held out in front of heldBy, by a grabber (1.7) or by the hand alone (1.63)."
         },
         "reacts": {
           "type": "array",

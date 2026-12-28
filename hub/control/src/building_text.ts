@@ -97,6 +97,8 @@ const Done = new Set([
     'carry.taken',
     'carry.going',
     'carry.dropping',
+    'carry.out',
+    'carry.let',
     'sit.sat',
     'sit.going',
     'sit.stood',
