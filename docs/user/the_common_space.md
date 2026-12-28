@@ -152,7 +152,7 @@ With a mouse, on the map or in 3D:
   build mode what there is to add.
 - **Hold the right button on something and click the middle button** for its
   wheel. A thing has what you can do with it: **Play**, **Watch**, **Sit**, **Pick
-  up**, **Put down**, **Throw**, **Use**, **Go in**, whichever it allows, and
+  up**, **Put down**, **Throw**, **Send home**, **Use**, **Go in**, whichever it allows, and
   **Look** (its panel), **Go to**, **Wires** (what it's connected to, in 3D) and, where
   you may build, **Change**. A person has **Go to**, **Wave**, **Face** and **Wires**. In
   build mode a thing has its build wheel.
@@ -754,14 +754,24 @@ Click such a thing on the map (or in 3D) for **Pick up**: you walk over
 and take it. You hold one thing at a time; it goes where you go, if it
 may, and is left by the door if it may not (you're told why).
 
+**With a mouse in 3D, just drag it:** hold the right button on the thing and
+move. It follows the pointer, from up to 12 metres away, and you needn't walk
+over. The mouse wheel brings it nearer or farther, and you can walk and turn
+meanwhile. Let go of the button and it falls from there, onto the table or the
+floor below. Others see it held out in front of you until you let go. If it
+can't be picked up, you're told so. A right-click without dragging opens
+its panel, as always.
+
 **Put down**, then click (or tap) where: a table, a seat, the floor. It
 stands there, facing as you do; if it's out of reach you walk over
 first. Press **Put down** again to leave it at your feet, or Escape to
 keep it. Typing: `/take bone`, `/drop`, `/drop on desk`. Take the table
 away, and what stood on it falls.
 
-**Send home** (`/home bone`) puts it back where it was built: its
-place's owners, whoever made it, or whoever holds it can. Left away
+**Send home** (`/home bone`) puts it back where it was built: anyone who
+may pick it up can, and so can its place's owners and whoever made it, but
+only they can take it out of someone else's hands. It goes home too when its
+place is reset, unless someone is holding it. Left away
 from home for a day, it goes home by itself. A place's owners say what
 may be carried in and out of it: `/build items in no`, `out no`, `max
 10`.
