@@ -758,8 +758,9 @@ may, and is left by the door if it may not (you're told why).
 move. It follows the pointer, from up to 12 metres away, and you needn't walk
 over. The mouse wheel brings it nearer or farther, and you can walk and turn
 meanwhile. Let go of the button and it falls from there, onto the table or the
-floor below. Others see it held out in front of you until you let go. If it
-can't be picked up, you're told so. A right-click without dragging opens
+floor below. Let go while you're swinging it and it's thrown that way, harder
+the faster you swing; swing it up and it flies up and away from you. Others see
+it where you carry it. If it can't be picked up, you're told so. A right-click without dragging opens
 its panel, as always.
 
 **Put down**, then click (or tap) where: a table, a seat, the floor. It
