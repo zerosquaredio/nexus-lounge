@@ -262,6 +262,11 @@ Windows in a public world; then run its server on the VM (Docker) to see how
 its accounts work and where AT login fits. VRM avatar support is to be
 checked.
 
+**Superseded** (recorded 2026-12-28): the world runs on our own engine, the
+hub with three.js views, and VR is to come by WebXR in them. Overte was never
+tried; why, and what else there is, in
+[overte_evaluation.md](overte_evaluation.md) §8. The choice as it was:
+
 **Decided 2026-11-08:** Overte for worlds and the native client, with a
 browser and WebXR client forked from Vircadia's web SDK joining the same
 domains over the WebRTC support Overte's domain server still has. Details,
@@ -488,7 +493,7 @@ control plane stays small and doesn't need to move.
 - Design of the terminal front door (§5): how the directory, banners, and
   ads are shown in a terminal. The hub would run a small BBS-style app.
 - ~~Which open-source social VR software to adapt for the social space.~~
-  Overte (decided 2026-11-08, §5.3).
+  None: our own (Overte was chosen 2026-11-08 and never used; §5.3).
 - What counts as an "active" BBS (recent posts, users online, or connected).
 - Directory order by activity: for example logins (from a BBS's stats,
   [publishing.md](publishing.md) §3.5) or contributions to the common

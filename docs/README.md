@@ -63,7 +63,7 @@ hub.
 | [resource_node.md](development/resource_node.md) | Leaves with no front end: storage, compute and agents run by sysops or anyone, under firewall-style permissions |
 | [transport.md](development/transport.md) | HTTPS/WebSocket transport, tunnels and reachability, optional SSH, P2P backlog |
 | [networking.md](development/networking.md) | BBS-to-BBS peering: shared boards, files, and games; clusters of BBSes acting as one |
-| [overte_evaluation.md](development/overte_evaluation.md) | The 3D and VR choice: Overte worlds, a browser client from Vircadia's web SDK, and how identity and networking would fit |
+| [overte_evaluation.md](development/overte_evaluation.md) | Superseded: the first 3D and VR choice (Overte), why we built our own instead, and other social VR projects compared (2026-12-28) |
 | [known_bugs.md](development/known_bugs.md) | Bugs we know about and haven't fixed: what is known, workarounds, and where the fix belongs |
 | [at_communities.md](development/at_communities.md) | Where AT development happens: code hosting, shared schemas, community, developer references |
 

@@ -1,7 +1,9 @@
 # Overte Evaluation and VR Plan
 
-Status: Draft (decision recorded; nothing built yet)
-Last updated: 2026-11-08
+Status: **superseded.** The world runs on our own engine (the hub, and
+three.js views); nothing here was built or tried. Kept for its reasoning, and
+because a native client may be wanted one day (§8).
+Last updated: 2026-12-28
 
 This records the choice of 3D and VR software for the social space
 ([hub.md](hub.md) §5.3; [vision](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/vision.md) §8).
@@ -145,6 +147,34 @@ tunnels and BBS images), and the identity and ICE work wait until the hub
 6. Try a hub-run ICE server and relay with a home-based domain (§4.2).
 
 Also to check: VRM avatar support (hub.md §5.3).
+
+## 8. Looked at again, 2026-12-28
+
+The owner asked whether we had moved away from Overte, and what it, or a fork
+of it, would bring now. We had: the hub's own live model, build mode, looks,
+voice and node storage, drawn by three.js in a browser and in the Windows
+client, were built instead. **Decided: we keep our own.**
+
+- **Overte would bring** PC VR today, Bullet physics shared between people,
+  larger crowds and a native renderer.
+- **It would cost** a second server that expects to own the world, its own
+  accounts and networking, and every feature built twice, as browsers and
+  phones would still need our view. A fork removes none of that, and adds the
+  upkeep of a large C++ and Qt program.
+
+Others, from their own pages and repositories; none was run:
+
+| Project | VR | Phones | State, 2026-12-28 | For us |
+|---|---|---|---|---|
+| [Hubs](https://github.com/Hubs-Foundation/hubs) (MPL-2.0) | Browser | Yes | Active; released 2026-12-23 | Its own server and sign-in |
+| [Basis](https://github.com/BasisVR/Basis) (MIT; Unity) | PC VR, Quest | Not found | Very active | The strongest native one; its web player has no VR or voice yet |
+| [Hyperfy](https://github.com/hyperfy-xyz/hyperfy) (GPL-3.0; three.js) | Browser | Not found | Alpha; last commit 2025-12-18 | Closest to ours; to learn from, not to copy code from |
+| [V-Sekai](https://github.com/V-Sekai/v-sekai-game) (MIT; Godot) | Yes | Not found | Test builds; last commit 2026-04-27 | A reference for a Godot client |
+| [Overte](https://github.com/overte-org/overte) (Apache-2.0) | PC VR | No | Active; 2026.10.1 | Above |
+
+**VR comes by WebXR in our own view** (hub_development_plan.md H56). A native
+client, if a headset's browser proves too slow, would speak the hub's own
+protocol; Basis and Godot are the two to compare.
 
 ## Sources
 

@@ -1177,8 +1177,8 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
   style (world.md §8).
 - **AI characters** (vircadia_review.md §2): inference as an outside
   service, opt-in and off by default, if ever.
-- **Connecting to Overte** (vircadia_review.md §1): `vircadia-web-sdk` is
-  the piece to read first.
+- **Connecting to Overte** (vircadia_review.md §1): not planned; the 3D is
+  our own (overte_evaluation.md §8).
 
 ### H52. A text-only page, for Lynx and any browser without scripts (idea)
 
@@ -1254,6 +1254,30 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | Order | 1. The page's words, picture and file view (no installer needed). 2. Uploading, then tags. 3. The tunnel question, then the Windows installer with starting at sign-in and the drive letter. 4. Signing; a service; other systems |
 | Without `frpc` | **A prototype built and tried 2026-12-24** (`node_lines.ts`, the node's `line.ts`), off unless `nodes.direct` is on, as it is on the public hub for the trial. The node makes one https request to the hub's site with its token, and the hub then asks over that connection in HTTP/2, Node's own. Boards, and nodes that use `frpc`, are as they were. **Tried on the owner's PC** with the hub, the node and the public hub's version of Caddy: files listed and read; a file added seen within 5 s; back by itself after Caddy or the hub is stopped; cut on a new token or a suspension; held to `tunnel.bandwidthLimit`. Over a made-up line of 100 ms there and back, 8 MB took 1.2 s with no limit, 7.2 s at the usual 1 MB a second, and small questions meanwhile about 125 ms. **Found:** Caddy keeps the hub's side open when a node dies suddenly, so a crash shows after about 80 s of missed heartbeats (one that stops says so, and is gone at once). **Tried on the public hub 2026-12-25** (UTC), from the owner's PC, 19 ms away: connected in 0.1 s, 30 files read within 7 s, an added one fetched in about 5; a killed node gone after 76 s. It showed a fault: when the hub cut a suspended node, Caddy left the node's end half open and the node's program stopped with an error; the hub's half could have done the same. Fixed in both, with a test. The fix is live there, and the suspension tried again: cut in 17 s, both ends carrying on. **Left:** `/node` giving the token in a file for it; its traffic in the usage trends; whether Defender leaves it alone, once packaged; a hub behind a proxy that passes only WebSockets (Cloudflare's) can't use it |
 | Status | Noted 2026-12-24. The connection without `frpc` is live on the public hub, on trial; so is the page (2026-12-25). The settings page's first part is built |
+
+### H56. VR in our own view, by WebXR (a trial; agreed in outline)
+
+| | |
+|---|---|
+| Implements | The owner's question (2026-12-28), whether Overte or another project would serve better: none would (overte_evaluation.md §8), so VR is tried in our own three.js view |
+| The trial | On the test hub: enter a room, look round, teleport, point at things. Built with an emulator; then speed and comfort measured on a real headset, which decides the rest. Which headset the owner has isn't known yet |
+| Parts to use | Meta's [Immersive Web SDK](https://github.com/meta/immersive-web-sdk) (MIT, made on three.js): `@iwsdk/locomotor` (moving, teleporting) and `@iwsdk/xr-input` (controllers, hands) install by themselves, without the rest. Not tried yet |
+| Where it works | [A survey of November 2026](https://turbl.dev/blog/webxr-browser-support): the Quest's own browser, with hands; Chrome and Edge on Windows with a headset connected. Not on iPhones, whose browser has no WebXR. Whether Electron, so our client, has it is to be tried |
+| To build ourselves | The wheels, panels, chat and build handles as things in the world: a page's own controls aren't seen in a headset |
+| If it's too slow | A native client on the hub's own protocol: Basis or Godot to compare |
+| Status | Noted 2026-12-28. After H57's first step |
+
+### H57. More realistic physics (agreed in outline)
+
+| | |
+|---|---|
+| Implements | The owner's wish (2026-12-28); designed 2026-12-11 in [build_places.md](build_places.md) §6.3 |
+| Step 1 | A throw worked out once by an engine in the hub, against the room and what's in it: it bounces off tables, rolls and tumbles. Sent as a path, so views still simulate nothing. Rapier, after a short comparison with Jolt |
+| Step 2 | Physics for looks alone, on each viewer's own computer: hanging signs, cloth, hair, debris. Two people may see it a little differently |
+| Step 3 | Live, in places that ask for it: pushing, stacking, catching. Either the hub runs the room and streams it, or whoever touches a thing has it for the moment (as in [this research for VR](https://gafferongames.com/post/networked_physics_in_virtual_reality/)), the hub checking. Designed together with H56, where hands matter most |
+| Step 4 | Ragdolls, vehicles, large piles: perhaps on someone's node (§6.4 there) |
+| Limits | The server is small (2 processors, 4 GB): a cap on moving things, and stepping down under load. Each thing needs a simple shape to collide by: its box now, an outline made from its model later |
+| Status | Noted 2026-12-28. Step 1 is next after the parts' handles |
 
 ### H24. Compute (later)
 
@@ -1416,8 +1440,8 @@ As built (2026-11-22 to 25); day-to-day use is in
 - **The common space beyond the first slice:** assets are H20 and H22,
   and places H23, in the order of
   [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md) §9
-  (revised 2026-11-25). Voice, the other moderation models, and whether 3D
-  is Overte or our own web views have no features here yet.
+  (revised 2026-11-25). Voice and the other moderation models have
+  no features here yet. (3D is our own web views: H56.)
 - ~~**Ratings**~~ ([hub.md](hub.md) §5.4): the directory shows only the
   ratings in `directory.ratings`, by the higher of a listing's rating and
   its self-labels (H7, F9).

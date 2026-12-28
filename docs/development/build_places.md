@@ -393,6 +393,12 @@ more of our own:
   web), nor cannon-es or ammo.js (not deterministic; ammo.js old). Its
   JavaScript packages and determinism option are checked before it's
   taken up.
+  *Looked at again 2026-12-28:* Rapier's packages now come from its main
+  repository; version 0.21 has a `-deterministic` build, slower, whose results
+  are the same on every machine. Jolt's own page now says its simulation is
+  deterministic, and it has ragdolls, vehicles, soft bodies and buoyancy; its
+  JavaScript port is kept up. The two are compared before step 1. The order
+  of the steps is hub_development_plan.md H57.
 - **First use, before streaming:** a throw worked out by the engine in
   the hub against the room and its furniture (bounces off tables,
   rolling, tumbling, friction), sent as a path: positions and turns

@@ -319,7 +319,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   screen High is rougher than Medium. A few samples would mend it; what
   they cost lesser cards is to be measured first.
 - **A finer Earth** (it's 4k).
-- **VR**, once the desktop view has settled: whether Electron offers WebXR
+- **VR** (hub_development_plan.md H56): whether Electron offers WebXR
   is to be found out.
 - **Work done on the user's computer** (the owner's, 2026-12-26). The
   drawing always is, in a browser too. What a program there could add: models
