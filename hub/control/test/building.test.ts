@@ -1236,6 +1236,70 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         }
     });
 
+    it('puts down what one holds where one points: on a table, near its edge, or walking over first', async () => {
+        const { building, world, quiet } = made();
+        const engine = new Throwing(world);
+        building.deps.throws = { engine, shapes: { get: () => null, want: async () => {} }, model: () => null };
+        //  (each walk done by the next thing said)
+        let clock = Date.now();
+        world.now = building.now = () => clock;
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'table', at: { x: 0, z: -2 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 2, y: 0.8, z: 1 } });
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'cup', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i2', size: { x: 0.1, y: 0.12, z: 0.1 } });
+        await building.say(Ana, '/carry cup any');
+        const e = () => building.entities('en').find(x => 'built:i2' === x.id)!;
+        const take = async () => {
+            world.walk(Ana, e().at.x, e().at.z + 0.5);
+            clock += 20_000;
+            await building.say(Ana, '/take cup');
+            quiet();
+            assert.ok(e().heldBy);
+            world.walk(Ana, 0, 0);
+            clock += 20_000;
+        };
+        const near = (x: number, y: number, z: number, by = 0.02) => assert.ok(Math.hypot(e().at.x - x, (e().at.y ?? 0) - y, e().at.z - z) < by && !e().turned && !e().flight && !e().heldBy, JSON.stringify([e().at, e().turned]));
+        await take();
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'drop', at: { x: 0.4, y: 0.8, z: -1.9 } })), [true, 'carry.dropped']);
+        near(0.4, 0.8, -1.9);
+        //  its front clicked: on its top, by that edge
+        await take();
+        await building.edit(Ana, { op: 'drop', at: { x: 0, y: 0.4, z: -1.5 } });
+        near(0, 0.8, -1.6, 0.15);
+        //  on the map, no height; by name; and at one's feet
+        await take();
+        await building.edit(Ana, { op: 'drop', at: { x: -0.5, z: -2 } });
+        near(-0.5, 0.8, -2);
+        await take();
+        await building.say(Ana, '/drop on table');
+        near(0, 0.8, -2);
+        await take();
+        await building.say(Ana, '/drop');
+        assert.equal(e().at.y, 0);
+        //  out of reach: over there first
+        await take();
+        world.walk(Ana, 0, 3.5);
+        clock += 20_000;
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'drop', at: { x: 0, y: 0.8, z: -2 } })), [true, 'carry.dropping']);
+        quiet();
+        await new Promise(ok => setTimeout(ok, 30));
+        near(0, 0.8, -2);
+        //  too high to reach: kept
+        await take();
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 2, y: 2.9, z: 1 } });
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'drop', at: { x: 0, y: 2, z: -2 } })), [false, 'carry.noRoom']);
+        assert.ok(e().heldBy);
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 2, y: 0.8, z: 1 } });
+        await building.edit(Ana, { op: 'drop', at: { x: 0, y: 0.8, z: -2 } });
+        near(0, 0.8, -2);
+        //  and it falls when the table goes
+        await building.edit(Ana, { op: 'remove', thing: 'i1' });
+        await building.throwing.settled();
+        assert.ok(e().flight?.length);
+    });
+
     it('resets a place (10c): now by its owners, every so many hours, or once it has been empty a while; what is held stays held', async () => {
         const { building, world, store, quiet } = made();
         world.enter(Ana);
@@ -2070,7 +2134,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.61', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.62', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition', 'figure']);
     });

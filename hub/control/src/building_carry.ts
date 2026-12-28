@@ -23,6 +23,9 @@ import {
 } from './world.ts';
 import type { Instance } from './world_store.ts';
 
+//  how high above their feet one can put a thing (metres)
+const ReachUp = 2.2;
+
 export class BuildingCarry {
     private readonly b: Building;
 
@@ -245,6 +248,16 @@ export class BuildingCarry {
             return choice ? r('react.chosen', { thing: the(thing), choice }) : r('react.used', { thing: the(thing) });
         }
         if ('drop' === name) {
+            //  somewhere they point at, or by something typed: /drop on desk
+            const on = 'line' in input ? /^(?:(?:it|the \S+|\S+)\s+)?(?:on|onto|at|by|in)\s+(.+)$/i.exec(rest.trim()) : null;
+            const f = on && findFeature(this.b.featuresIn(place), on[1]!);
+            if (on && !f) {
+                return r('build.feature.unknown', { name: unquote(on[1]!) });
+            }
+            const spot = f ? { x: f.at.x, z: f.at.z } : 'line' in input ? undefined : input.op.at;
+            if (spot) {
+                return this.dropAt(did, spot, place, t);
+            }
             //  what a grabber holds out goes first (10d), where it is
             const grabbed = this.b.loose.grabbedBy(did);
             if (grabbed) {
@@ -714,6 +727,60 @@ export class BuildingCarry {
                 world.stand(did);
             }
         }
+    }
+
+    //  What one holds, put down at |spot|: on the table there, if there is
+    //  one; walking over first when it's out of reach (farther with a grabber)
+    private async dropAt(did: string, spot: { x: number; y?: number; z: number }, place: Place, t: T): Promise<EditReply> {
+        const r = replier(t);
+        const { world } = this.b.deps;
+        const held = this.b.loose.grabbedBy(did) ?? this.b.loose.heldBy(did);
+        const raw = held && this.b.store.byId(held.id);
+        if (!held || !raw) {
+            return r('carry.nothing');
+        }
+        const thing = this.b.kits.resolve(raw);
+        const the = withArticle(title(thing), 'the');
+        const put = async (): Promise<boolean> => {
+            const s = world.where.get(did);
+            const now = () => this.b.loose.get(held.id);
+            const mine = () => now()?.held === did && now()!.place === place.id && world.where.get(did)?.place === place.id;
+            if (!s || !mine()) {
+                return false;
+            }
+            const done = await this.b.throwing.stand({ ...now()!, facing: s.facing ?? held.facing }, spot, (world.whereNow(s).y ?? 0) + ReachUp, mine);
+            if (done) {
+                this.event({ thing: held.id, event: 'dropped', by: did, place: place.id, at: now()?.at ?? held.at });
+                this.b.tellRoom(did, place.id, null, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), 'carry.room.dropped', { who: this.b.nameOf(did), thing: the }));
+                this.b.deps.changed?.();
+            }
+            return done;
+        };
+        const me = world.whereNow(world.where.get(did)!);
+        const far = Math.hypot(me.x - spot.x, me.z - spot.z);
+        if (far <= (held.play?.attrs?.grabbed ? ToolReach : TouchReach)) {
+            return (await put()) ? r('carry.dropped', { thing: the }) : r('carry.noRoom', { thing: the });
+        }
+        const why = world.walk(did, spot.x + (me.x - spot.x) / far, spot.z + (me.z - spot.z) / far);
+        if (why) {
+            return said('carry.cannot.reach', why);
+        }
+        const walking = world.where.get(did)!;
+        const later = this.b.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+        later(Math.max(0, world.arrivesAt(walking) - this.b.now()), () => {
+            const now = world.where.get(did);
+            //  only if they're where the walk took them, and near enough
+            if (!now || now.place !== place.id || now.since !== walking.since) {
+                return;
+            }
+            const missed = () => this.b.deps.tell?.(did, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), 'carry.noRoom', { thing: the }));
+            if (Math.hypot(now.at.x - spot.x, now.at.z - spot.z) > TouchReach) {
+                missed();
+                return;
+            }
+            void put().then(done => done || missed(), e => this.b.deps.log?.(`building: putting down ${held.id}: ${(e as Error).message}`));
+        });
+        return r('carry.dropping', { thing: the });
     }
 
     //  What |held| is, put down at its holder's feet (or where it was, if

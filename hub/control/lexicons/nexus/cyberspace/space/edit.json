@@ -137,7 +137,7 @@
         },
         "at": {
           "type": "unknown",
-          "description": "Exactly where: a point {x, y, z} in metres from the place's middle, x east, y up (optional, above the floor), z south. Kept inside the walls."
+          "description": "Exactly where: a point {x, y, z} in metres from the place's middle, x east, y up (optional, above the floor), z south. Kept inside the walls. For drop (1.62): where to put down what one holds, on whatever is there, y the height pointed at; out of reach, one walks over first."
         },
         "facing": {
           "type": "integer",

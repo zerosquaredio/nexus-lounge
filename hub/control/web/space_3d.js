@@ -1143,6 +1143,16 @@ class View3D {
             if (unseen(hit, d.kind)) {
                 continue;
             }
+            //  a throw being aimed (10b), or where to put down what one holds:
+            //  there, on whatever it is (someone's looked past)
+            if (here && this.map.throwAim && this.map.throwAim()) {
+                if ('person' === d.kind) {
+                    continue;
+                }
+                const cm = v => Math.round(v * 100) / 100;
+                this.map.throwAt({ x: cm(hit.point.x), y: cm(hit.point.y), z: cm(hit.point.z) });
+                return;
+            }
             //  a chessboard's set: a piece picked, or where it goes
             if ('chess' === d.kind) {
                 this.chessPlay.chessClick(d.key, hit);
@@ -1183,11 +1193,6 @@ class View3D {
                 return;
             }
             if ('floor' === d.kind || ground) {
-                //  a throw being aimed (10b): there
-                if (here && this.map.throwAim && this.map.throwAim()) {
-                    this.map.throwAt({ x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
-                    return;
-                }
                 //  nothing to use: either walks
                 if (here) {
                     this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });

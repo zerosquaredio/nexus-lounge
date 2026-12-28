@@ -184,7 +184,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  of its parts; a thing's materials; parting's materials and ready)
         //  1.61: a thrown thing tumbles and rests on what it meets (its flight's
         //  line pieces and their turn, a built thing's turned)
-        version: '1.61',
+        //  1.62: what one holds put down at a spot, on what's there (drop's at)
+        version: '1.62',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

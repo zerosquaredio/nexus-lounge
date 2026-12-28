@@ -96,6 +96,7 @@ const Done = new Set([
     'build.facts.carry',
     'carry.taken',
     'carry.going',
+    'carry.dropping',
     'sit.sat',
     'sit.going',
     'sit.stood',

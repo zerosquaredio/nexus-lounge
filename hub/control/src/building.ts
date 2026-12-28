@@ -466,7 +466,7 @@ export class Building {
                 //  away only if moved, held or flying: a thing painted where it
                 //  stands is still at home
                 const homeAt = i.data.at as Point | undefined;
-                if (!l.held && !l.play?.legs?.length && l.place === i.place && homeAt && Math.hypot(l.at.x - homeAt.x, l.at.z - homeAt.z) < 0.01) {
+                if (!l.held && !l.play?.legs?.length && l.place === i.place && homeAt && Math.hypot(l.at.x - homeAt.x, (l.at.y ?? 0) - (homeAt.y ?? 0), l.at.z - homeAt.z) < 0.01) {
                     delete e.away;
                     delete e.home;
                 }

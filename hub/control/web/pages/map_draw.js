@@ -76,6 +76,15 @@ function keepingFocus(fn) {
     var held = heldFocus();
     try { fn(); } finally { giveFocusBack(held); }
 }
+//  where a click aims a throw or a putting down, as the place is drawn now
+//  (taken before what's clicked hears of it: a table is aimed at too)
+var aimHere = null;
+svg.addEventListener('click', function (e) {
+    if (!throwAim || !aimHere || building.on) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    aimHere(e);
+}, true);
 function draw() {
     clearTimeout(drawLater);
     drawLater = 0;
@@ -192,7 +201,6 @@ function drawAll() {
             //  in build mode, the map's own handlers take it (floor taps)
             if (building.on) { return; }
             if (!touchy(e)) { svg.focus(); }
-            if (throwAim) { throwTo(e); return; }
             walkTo(e);
         });
         //  what of the place can't be walked into: its own buildings
@@ -200,7 +208,9 @@ function drawAll() {
             var p = project(zone, { x: Math.min(b.from[0], b.to[0]), z: Math.min(b.from[1], b.to[1]) });
             return el('rect', { class: 'solid', x: p.x, y: p.y, width: Math.abs(b.to[0] - b.from[0]) * k, height: Math.abs(b.to[1] - b.from[1]) * k });
         });
-        //  aiming a throw (10b): it goes where one clicks, or as near
+        //  aiming a throw (10b), or where to put a thing down: it goes where
+        //  one clicks, whatever is there, or as near
+        aimHere = throwTo;
         function throwTo(e) {
             var m = svg.getScreenCTM();
             if (!m) { return; }

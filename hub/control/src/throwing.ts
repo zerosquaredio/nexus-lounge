@@ -218,9 +218,55 @@ export class Throwing {
         return !!this.R && this.spent.reduce((n, [, ms]) => n + ms, 0) < BudgetMs;
     }
 
+    //  whether it has loaded, and has time left in this minute
+    able(): boolean {
+        return this.free();
+    }
+
     //  The way |t| goes; null where it's to be flown by formula
     throw(t: Throw): Thrown | null {
         return this.timed(t, () => this.go(t));
+    }
+
+    //  How high the foot of |body|, turned so, would be stood at |spot|: on
+    //  what's under it from |from| up, or on top of what fills that; null
+    //  where that's over |most|, or can't be said now
+    standing(placeId: string, spot: { x: number; z: number }, from: number, most: number, body: Body, turn: Turn, solids: () => Solid[]): Vec | null {
+        const place = this.world.place(placeId);
+        if (!this.free() || !this.takes(place)) {
+            return null;
+        }
+        const R = this.R!;
+        const began = performance.now();
+        try {
+            const { world } = this.scene(place, solids());
+            const { size } = body;
+            const outline = outlineOf(place.size);
+            const in_ = outline.inside({ x: spot.x, z: spot.z }, min(hypot(size.x, size.z) / 2 + 0.01, min(outline.hx, outline.hz) * 0.9));
+            const { shape } = colliderOf(R, body);
+            const rot = { x: turn[0], y: turn[1], z: turn[2], w: turn[3] };
+            const at = { x: in_.x, y: from + size.y / 2 + 0.02, z: in_.z };
+            const filled = () => {
+                let any = false;
+                world.intersectionsWithShape(at, rot, shape, () => !(any = true));
+                return any;
+            };
+            while (filled()) {
+                at.y += 0.05;
+                if (at.y - size.y / 2 > most + 0.05) {
+                    return null;
+                }
+            }
+            const hit = world.castShape(at, rot, { x: 0, y: -1, z: 0 }, shape, 0, 100, true);
+            const y = at.y - size.y / 2 - (hit?.time_of_impact ?? 0);
+            return y > most ? null : { x: at.x, y: max(0, y), z: at.z };
+        } catch (e) {
+            this.log(`throws: ${(e as Error).message}`);
+            this.scenes.clear();
+            return null;
+        } finally {
+            this.spent.push([began, performance.now() - began]);
+        }
     }
 
     //  The way it falls from where it lies, what's there having changed;
@@ -357,10 +403,9 @@ export class Throwing {
                 //  flies the formula's arcs
                 .setAdditionalMassProperties(1, { x: 0, y: 0, z: 0 }, { x: m * (sq.y + sq.z), y: m * (sq.x + sq.z), z: m * (sq.x + sq.y) }, { x: 0, y: 0, z: 0, w: 1 })
         );
-        const desc = (t.body.round ? null : R.ColliderDesc.convexHull(t.body.corners)) ?? (t.body.round ? R.ColliderDesc.ball(reach) : R.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2));
         const off: Rapier.Collider[] = [];
         try {
-            const collider = world.createCollider(desc.setDensity(0).setFriction(0.6).setRestitution(t.keeps).setRestitutionCombineRule(R.CoefficientCombineRule.Max), body);
+            const collider = world.createCollider(colliderOf(R, t.body).setDensity(0).setFriction(0.6).setRestitution(t.keeps).setRestitutionCombineRule(R.CoefficientCombineRule.Max), body);
             //  what it begins in lets it out (not one that lies there: it
             //  touches what holds it up)
             !t.lay && world.intersectionsWithShape(body.translation(), body.rotation(), collider.shape, c => {
@@ -508,6 +553,11 @@ export class Throwing {
             }
         }
     }
+}
+
+//  |body| as the engine has it
+function colliderOf(R: typeof Rapier, { size, round, corners }: Body): Rapier.ColliderDesc {
+    return round ? R.ColliderDesc.ball(size.y / 2) : (R.ColliderDesc.convexHull(corners) ?? R.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2));
 }
 
 //  One still thing put in the engine's world

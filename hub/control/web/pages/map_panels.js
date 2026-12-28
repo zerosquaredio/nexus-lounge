@@ -986,7 +986,31 @@ function seatNear() {
     return best;
 }
 //  a throw being aimed (10b): the next click on the floor throws there
-var throwAim = null, throwCharge = 0;
+//  (|aimPut|: not thrown, but put down there)
+var throwAim = null, aimPut = false, throwCharge = 0;
+function aimThrow(tid, put) {
+    throwAim = tid;
+    aimPut = !!put;
+    var words = put ? 'Now click (or tap) where to put it: the floor, a table… Put down again leaves it at your feet; Escape keeps it.' : 'Now click (or tap) where to throw it.';
+    if (shown) { shown.said.textContent = words; }
+    setStatus(words);
+}
+//  Put down pressed: then where; pressed again, at one's feet
+function putDown(tid, heard) {
+    if (throwAim === tid && aimPut) {
+        throwAim = null;
+        edit({ op: 'drop' }, heard);
+    } else {
+        aimThrow(tid, true);
+    }
+}
+function stopAiming() {
+    if (!throwAim && !useAim) { return false; }
+    throwAim = useAim = null;
+    if (shown) { shown.said.textContent = ''; }
+    setStatus('');
+    return true;
+}
 svg.addEventListener('keyup', function (e) {
     if (!throwCharge || !bound('throw', e.code)) { return; }
     var strength = Math.min(1, Math.max(0.15, (performance.now() - throwCharge) / 1200));
@@ -996,7 +1020,10 @@ svg.addEventListener('keyup', function (e) {
 svg.addEventListener('blur', function () { throwCharge = 0; });
 function throwAt(at) {
     throwAim = null;
-    edit({ op: 'throw', at: { x: at.x, z: at.z } }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+    edit(aimPut ? { op: 'drop', at: at } : { op: 'throw', at: { x: at.x, z: at.z } }, function (r) {
+        if (shown) { shown.said.textContent = String(r.said || ''); }
+        setStatus(String(r.said || ''));
+    });
 }
 function closeObject() {
     if (shown && shown.stop) { shown.stop(); }
@@ -1387,14 +1414,16 @@ function updateObject() {
                 });
             }
             if (o.heldBy === you) {
-                act('Put down', 'Put it down where you stand', 'drop');
+                var pb = html('button', 'Put down');
+                pb.type = 'button';
+                pb.title = 'Then click (or tap) where to put it; again: at your feet';
+                pb.addEventListener('click', function () { putDown(tid, function (r) { shown.said.textContent = String(r.said || ''); }); });
+                row.appendChild(pb);
                 var tb = html('button', 'Throw');
                 tb.type = 'button';
                 tb.title = 'Then click (or tap) where to throw it; or hold T and let go, to throw it the way you face';
                 tb.addEventListener('click', function () {
-                    throwAim = tid;
-                    shown.said.textContent = 'Now click (or tap) where to throw it.';
-                    setStatus('Click where to throw it.');
+                    aimThrow(tid);
                 });
                 row.appendChild(tb);
             }

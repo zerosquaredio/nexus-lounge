@@ -3,12 +3,14 @@
 //  model's own shape once that has been read (shapes.ts)
 
 import { type Opening, piecesOf, type SolidPart } from '../web/partition.js';
+import { isSphere, outlineOf } from '../web/room_shape.js';
 import type { Building } from './building.ts';
 import { isBuilt, KindSizes } from './building_ops.ts';
 import { legAt, type Loose } from './carrying.ts';
 import type { Vec } from './physics.ts';
 import type { ModelShape, ModelShapes } from './shapes.ts';
-import { about, type Body, type Lies, type Solid, type Throwing, times, type Turn, turned, turnFacing } from './throwing.ts';
+import { point, type Point } from './space.ts';
+import { about, type Body, type Lies, type Solid, type Throwing, type Thrown, times, type Turn, turned, turnFacing } from './throwing.ts';
 import type { Instance } from './world_store.ts';
 
 export interface Throws {
@@ -22,6 +24,12 @@ export interface Throws {
 //  passed through (a house, a canopy): a box round it would fill its rooms
 const PlainMost = 2.5;
 const TurnCorners = 20;
+//  putting a thing down: how long its place's shapes are waited for, how high
+//  one's hand is when no height was pointed at, and where else is tried
+//  around the spot, nearest first (metres)
+const SoonMs = 1500;
+const ArmHigh = 1.6;
+const Around: [number, number][] = [[0, 0], ...[0.12, 0.25].flatMap(r => [0, 1, 2, 3, 4, 5, 6, 7].map((k): [number, number] => [r * Math.cos((k * Math.PI) / 4), r * Math.sin((k * Math.PI) / 4)]))];
 const rad = (d: unknown) => ((Number(d) || 0) * Math.PI) / 180;
 
 export class BuildingThrows {
@@ -259,6 +267,12 @@ export class BuildingThrows {
         if (!went || 'stays' === went) {
             return went && false;
         }
+        this.sent(l, went, body, scale);
+        return true;
+    }
+
+    //  |l| on its way as |went| says, all of it in its place
+    private sent(l: Loose, went: Thrown, body: Body, scale: number): void {
         const start = this.b.now();
         const legs = went.legs.map(g => ({ place: g.place, start: start + g.startMs, end: start + g.endMs, at: g.at, pieces: g.pieces }));
         const { at, end } = legs[legs.length - 1]!;
@@ -267,7 +281,61 @@ export class BuildingThrows {
         const later = this.b.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
         //  (a little after, as timers may run a hair early)
         later(end - start + 20, () => this.b.deps.changed?.());
-        return true;
+    }
+
+    //  |l| stood at |spot|, on whatever is there (|spot|'s own height a hint:
+    //  what was pointed at), or the nearest it stands by itself; put down by
+    //  someone who reaches |most| high. On the floor where the engine can't
+    //  say; false where there's no room for it
+    async stand(l: Loose, spot: { x: number; y?: number; z: number }, most: number, still: () => boolean): Promise<boolean> {
+        const t = this.b.deps.throws;
+        const physics = this.b.deps.world.physicsIn(l.place);
+        const { grabbed: _, ...attrs } = l.play?.attrs ?? {};
+        const down: Loose = { ...l, held: null, since: this.b.now(), play: { attrs } };
+        const raw = this.b.store.byId(l.id);
+        const plain = () => {
+            const p = outlineOf({ x: physics.box.hx * 2, z: physics.box.hz * 2, ...(physics.box.shape ? { shape: physics.box.shape } : {}) }).inside(spot, 0.1);
+            this.b.loose.set({ ...down, at: point(p.x, p.z, 'weightless' === physics.physics.mode ? Math.min(most, Math.max(0, spot.y ?? 0)) : 0) });
+            return true;
+        };
+        if (!t || !raw || 'weightless' === physics.physics.mode || isSphere(physics.box.shape)) {
+            return plain();
+        }
+        //  the shapes there, if they come soon; boxes otherwise
+        await Promise.race([Promise.all([t.engine.ready(), t.shapes.want(this.files(l.place))]), new Promise(ok => setTimeout(ok, SoonMs).unref())]);
+        if (!still()) {
+            return false;
+        }
+        const thing = this.b.kits.resolve(raw);
+        const scale = Number(attrs.scale ?? 1);
+        const body = this.body(thing, scale);
+        const lay = turnFacing(l.facing);
+        const solids = () => this.solids(l.place, l.id);
+        const from = spot.y ?? Math.min(most, ArmHigh);
+        let tips: { at: Point; went: Thrown } | null = null;
+        let room = false;
+        for (const [dx, dz] of Around) {
+            const at = t.engine.standing(l.place, { x: spot.x + dx, z: spot.z + dz }, Math.max(0, from), most, body, lay, solids);
+            //  (not beside what was pointed at, below it)
+            if (!at || (undefined !== spot.y && at.y < Math.min(spot.y, most) - 0.06)) {
+                continue;
+            }
+            room = true;
+            const keeps = 0.1;
+            const went = t.engine.fall({ place: l.place, from: { x: at.x, y: at.y + body.size.y / 2, z: at.z }, facing: l.facing, lay, body, keeps, passes: () => false, solids });
+            if ('stays' === went) {
+                this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: body.size.y / 2 } });
+                return true;
+            }
+            tips ??= went && { at: point(at.x, at.z, at.y), went };
+        }
+        if (tips) {
+            //  it won't stand anywhere there (a ball, a cushion's edge): let go
+            this.sent({ ...down, at: tips.at }, tips.went, body, scale);
+            return true;
+        }
+        //  no room for it; or the engine, too busy, couldn't say
+        return room || !t.engine.able() ? plain() : false;
     }
 
     //  How |l| lies, as large as it is now; null where it stands

@@ -419,8 +419,8 @@ function withThing(o) {
         else if ((o.seats || []).length && !o.heldBy) { add('🪑', 'Sit', 'Sit on it (walking over first)', function () { sitOn(o.id); }, 'moves'); }
         if (by) { add('✋', by.label, by.tip, tell('touch')); }
         if (o.heldBy === you) {
-            add('⤓', 'Put down', 'Put it down where you stand', tell('drop'));
-            add('⤴', 'Throw', 'Then click where to throw it', function () { throwAim = tid; setStatus('Click where to throw it.'); });
+            add('⤓', 'Put down', 'Then click where to put it; again: at your feet', function () { putDown(tid, sitSaid); });
+            add('⤴', 'Throw', 'Then click where to throw it', function () { aimThrow(tid); });
         } else if (o.carry && !o.heldBy) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
     }
     add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { openObject(o.id, true); });

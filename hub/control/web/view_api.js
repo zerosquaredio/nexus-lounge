@@ -1,4 +1,4 @@
-//  The view API, version 1.11 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.12 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -20,8 +20,10 @@
 //  asked to be taken somewhere by; 1.9: picked, picking, selectMore and
 //  groupEdit, several things selected in build mode; 1.10: partOn and
 //  pickPart, the part of a thing's model chosen in its panel; 1.11: partOn's own metres to
-//  a unit, and whether bones hold it, for its handles)
-export const ViewApiVersion = '1.11';
+//  a unit, and whether bones hold it, for its handles;
+//  1.12: throwAt's point with its height, y, for putting a thing down on
+//  another: throwAim is on for that too)
+export const ViewApiVersion = '1.12';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function

@@ -414,6 +414,7 @@ world.addEventListener('keydown', function (e) {
     //  while typing, nor what a question's own Escape took
     var t = e.target;
     if (e.defaultPrevented || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+    if (stopAiming()) { e.preventDefault(); e.stopPropagation(); return; }
     stepBack(e);
 });
 //  (on a phone the world is always full, which Escape on the view would

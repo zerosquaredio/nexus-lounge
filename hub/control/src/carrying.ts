@@ -156,7 +156,7 @@ export class LooseThings {
                 l.facing,
                 l.held,
                 l.since,
-                l.play && (l.play.legs?.length || l.play.lies || (l.play.attrs && Object.keys(l.play.attrs).length)) ? JSON.stringify(l.play) : null
+                l.play && (l.play.legs?.length || l.play.half || (l.play.attrs && Object.keys(l.play.attrs).length)) ? JSON.stringify(l.play) : null
             );
     }
 
