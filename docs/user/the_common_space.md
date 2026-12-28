@@ -756,9 +756,11 @@ may, and is left by the door if it may not (you're told why).
 
 **With a mouse in 3D, just drag it:** hold the right button on the thing and
 move. It follows the pointer, from up to 12 metres away, and you needn't walk
-over. The mouse wheel brings it nearer or farther, and you can walk and turn
-meanwhile. Let go of the button and it falls from there, onto the table or the
-floor below. Let go while you're swinging it and it's thrown that way, harder
+over. The mouse wheel brings it nearer or farther; with **Shift** it turns the
+thing, 15 degrees at a time (with **Alt** as well, one degree). You can walk and
+turn yourself meanwhile. Let go of the button and it falls from there, onto the
+table or the floor below; let go just above it, within about 40 centimetres,
+and it settles upright, facing the way you turned it. Let go while you're swinging it and it's thrown that way, harder
 the faster you swing; swing it up and it flies up and away from you. Others see
 it where you carry it. If it can't be picked up, you're told so. A right-click without dragging opens
 its panel, as always.
