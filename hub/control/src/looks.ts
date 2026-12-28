@@ -679,9 +679,15 @@ export class HubLooks {
 
     //  ---- the library
 
+    //  its names, in no order
+    names(): string[] {
+        this.load();
+        return Object.values(this.state.library).map(l => l.name);
+    }
+
     library(): LibraryName[] {
         this.load();
-        return Object.values(this.state.library).sort((a, b) => a.name.localeCompare(b.name));
+        return Object.values(this.state.library).sort((a, b) => byName.compare(a.name, b.name));
     }
 
     //  A name's variant |n|, or its default; withdrawn ones still found by
@@ -1118,6 +1124,11 @@ const fileCredit = (c: LibraryCredit): FileCredit => ({ text: c.text, ...(c.url 
 //  a hub look's icon, as a look carries it
 const iconRef = (f: { icon?: LookIcon }): { icon?: { url: string; sha256: string } } => (f.icon ? { icon: { url: assetUrl(f.icon.sha256), sha256: f.icon.sha256 } } : {});
 
+//  As localeCompare has them, made once: made anew for each comparison
+//  they cost more than all the rest of a place's looks
+const byName = new Intl.Collator();
+const byNumber = new Intl.Collator('en', { numeric: true });
+
 //  Which look each slot gets (decision 12): a board's own, in its rooms and
 //  for what is its (its door and portals where they stand in a hub place,
 //  its stand, its objects and mobs), over the hub's, over the built-in
@@ -1170,7 +1181,7 @@ export class WorldLooks {
         const names = (this.deps.hub?.library() ?? [])
             .map(l => l.name)
             .filter(name => 'deck' === name || name.startsWith(HoverDeck) || name.startsWith(HipDeck))
-            .sort((a, b) => Number(a.startsWith(HipDeck)) - Number(b.startsWith(HipDeck)) || a.localeCompare(b, 'en', { numeric: true }));
+            .sort((a, b) => Number(a.startsWith(HipDeck)) - Number(b.startsWith(HipDeck)) || byNumber.compare(a, b));
         for (const name of names) {
             const found = this.deps.hub?.variant(name);
             const look = found && 'reviewed' === found.variant.status ? this.libraryLook(name) : null;
@@ -1196,10 +1207,9 @@ export class WorldLooks {
     //  The library's first look under a name starting |prefix| ("... 1"
     //  before "... 2" and "... 10"), for the decks people carry
     private firstLook(prefix: string): LookRef | null {
-        const names = (this.deps.hub?.library() ?? [])
-            .map(l => l.name)
+        const names = (this.deps.hub?.names() ?? [])
             .filter(name => name.startsWith(prefix))
-            .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+            .sort(byNumber.compare);
         for (const name of names) {
             const look = this.libraryLook(name);
             if (look) {

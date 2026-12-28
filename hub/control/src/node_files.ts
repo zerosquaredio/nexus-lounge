@@ -603,14 +603,18 @@ export class NodeFiles {
     }
 
     //  A node's sites as last read, each picture with where its owner opens
-    //  it (if it's one of the node's files the hub can show)
-    sites(node: string): (NodeSite & { pictureUrl?: string | null })[] {
+    //  it (if it's one of the node's files the hub can show); without
+    //  |pictures|, only the sites, which needs none of the node's files read
+    sites(node: string, pictures = true): (NodeSite & { pictureUrl?: string | null })[] {
         const row = this.db.prepare('SELECT sites FROM node_list WHERE node = ?').get(node) as { sites: string | null } | undefined;
         let sites: NodeSite[] = [];
         try {
             sites = row?.sites ? sitesOf({ sites: JSON.parse(row.sites) }) : [];
         } catch {
             sites = [];
+        }
+        if (!pictures || !sites.some(s => s.picture)) {
+            return sites;
         }
         const files = new Map(this.files(node).map(f => [f.sha256, f]));
         return sites.map(s => {

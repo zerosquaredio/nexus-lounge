@@ -1158,6 +1158,26 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(building.loose.get('i1'), null);
     });
 
+    it('says where things are as they are now, though it keeps what it worked out', async () => {
+        const { building, world } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        const said = (id: string) => building.entities('en').find(x => `built:${id}` === x.id)!.said;
+        const do_ = async (op: object) => assert.ok((await building.edit(Ana, op)).ok, JSON.stringify(op));
+        await do_({ op: 'make', kind: 'decoration', title: 'lamp', at: { x: 1, z: 1 }, facing: 0 });
+        await do_({ op: 'make', kind: 'decoration', title: 'vase', at: { x: 1, z: 2 }, facing: 0 });
+        assert.match(said('i1'), /by the vase/);
+        assert.equal(said('i1'), said('i1'), 'the same, asked again');
+        //  what it stands by renamed, then gone; itself turned
+        await do_({ op: 'set', thing: 'i2', title: 'urn' });
+        assert.match(said('i1'), /by the urn/);
+        const before = said('i1');
+        await do_({ op: 'move', thing: 'i1', at: { x: 1, z: 1 }, facing: 180 });
+        assert.notEqual(said('i1'), before);
+        await do_({ op: 'remove', thing: 'i2' });
+        assert.doesNotMatch(said('i1'), /urn/);
+    });
+
     it('has choices of its own, for its wheel: each does what was given its name, and no more', async () => {
         const { building, world, store } = made();
         world.enter(Ana);

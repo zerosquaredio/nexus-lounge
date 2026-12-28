@@ -175,6 +175,21 @@ export function argsOf(message: Message, into = new Map<string, ArgType>()): Map
 //  Whether |lang|'s readers use imperial units by default: by the
 //  language's region, or the region its speakers most likely live in
 export function unitSystemOf(lang: string): UnitSystem {
+    let system = unitSystems.get(lang);
+    if (!system) {
+        system = unitSystemNow(lang);
+        //  (a language is as a browser says it: not kept without end)
+        if (unitSystems.size >= 200) {
+            unitSystems.clear();
+        }
+        unitSystems.set(lang, system);
+    }
+    return system;
+}
+//  asked for every string filled in, and slow to work out: kept
+const unitSystems = new Map<string, UnitSystem>();
+
+function unitSystemNow(lang: string): UnitSystem {
     let region: string | undefined;
     try {
         region = new Intl.Locale(lang).maximize().region;

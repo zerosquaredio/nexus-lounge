@@ -686,7 +686,7 @@ export function hubUrl(config: HubConfig, host: string): string {
 }
 
 //  The state as anyone allowed in sees it
-export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = []): LiveState {
+export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [], cost?: { built: number }): LiveState {
     const people = new Map<string, PersonEntity>();
     const presence: PresenceItem[] = [];
     const leaves: LeafEntity[] = [];
@@ -946,7 +946,11 @@ export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [
             z.screens = z.screens.map(({ with: did, ...sc }) => (seen(did) ? { ...sc, with: seen(did)! } : sc));
         }
     }
+    const began = performance.now();
     const built = s.built?.() ?? [];
+    if (cost) {
+        cost.built = performance.now() - began;
+    }
     //  who uses what, while both are in one place and a cable shows for it
     for (const u of uses) {
         const person = people.get(`person:${u.did}`);
@@ -1064,14 +1068,26 @@ export interface LiveChange {
     remove: Partial<Record<Collection, string[]>>;
 }
 
+//  An item of a state as text, kept: a state's items are never changed,
+//  only put in place of (patch), and each is compared with the one before it
+//  and the one after
+const texts = new WeakMap<object, string>();
+function textOf(x: object): string {
+    let text = texts.get(x);
+    if (undefined === text) {
+        texts.set(x, (text = JSON.stringify(x)));
+    }
+    return text;
+}
+
 //  What changed between two states, by id
 export function diffState(before: LiveState, after: LiveState): LiveChange | null {
     const change: LiveChange = { put: {}, remove: {} };
     let any = false;
     for (const c of Collections) {
-        const old = new Map((before[c] as { id: string }[]).map(x => [x.id, JSON.stringify(x)]));
+        const old = new Map((before[c] as { id: string }[]).map(x => [x.id, textOf(x)]));
         const now = new Map((after[c] as { id: string }[]).map(x => [x.id, x]));
-        const put = [...now.values()].filter(x => old.get(x.id) !== JSON.stringify(x));
+        const put = [...now.values()].filter(x => old.get(x.id) !== textOf(x));
         const remove = [...old.keys()].filter(id => !now.has(id));
         if (put.length) {
             change.put[c] = put;
@@ -1385,13 +1401,14 @@ export class Live {
         }
         const before = this.state;
         const began = performance.now();
-        const next = this.busy(before, buildState(this.sources, this.visits(), this.uses()));
+        const cost = { built: 0 };
+        const next = this.busy(before, buildState(this.sources, this.visits(), this.uses(), cost));
         //  every step anyone takes waits for this: said, once in ten
         //  minutes at most, when it's slow enough to be felt
         const took = performance.now() - began;
         if (took > SlowStateMs && this.now() - this.slowSaid > 600_000) {
             this.slowSaid = this.now();
-            this.log(`live: the world took ${Math.round(took)} ms to work out (${next.entities.length} things): moving will lag`);
+            this.log(`live: the world took ${Math.round(took)} ms to work out (${next.entities.length} things; ${Math.round(cost.built)} ms of it what's built): moving will lag`);
         }
         const shared = diffState(before, next);
         this.state = next;

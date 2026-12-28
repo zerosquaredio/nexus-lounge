@@ -1082,10 +1082,40 @@ export class Building {
         if (had) {
             return had;
         }
-        const found = this.featuresNow(place);
+        let found = this.featuresNow(place);
+        //  the same list as last time while nothing in it changed, so what
+        //  was worked out from it is kept (wordsFor)
+        const text = JSON.stringify(found);
+        const last = this.featuresLast.get(place.id);
+        if (last?.text === text) {
+            found = last.found;
+        } else {
+            this.featuresLast.set(place.id, { text, found });
+        }
         this.featuresOnce?.set(place, found);
         return found;
     }
+    private readonly featuresLast = new Map<string, { text: string; found: Feature[] }>();
+
+    //  whereWords for |i|, kept while it and its place's features are as
+    //  they were: every thing's is wanted whenever the world is worked out
+    private wordsFor(i: Instance, place: Place): ReturnType<typeof whereWords> {
+        const features = this.featuresIn(place);
+        let kept = this.words.get(features);
+        if (!kept) {
+            this.words.set(features, (kept = new Map()));
+        }
+        const at = i.data.at as Point;
+        const facing = Number(i.data.facing ?? 0);
+        const as = `${at.x} ${at.y} ${at.z} ${facing}`;
+        let had = kept.get(i.id);
+        if (had?.as !== as) {
+            had = { as, words: whereWords(at, facing, features, i.id) };
+            kept.set(i.id, had);
+        }
+        return had.words;
+    }
+    private readonly words = new WeakMap<Feature[], Map<string, { as: string; words: ReturnType<typeof whereWords> }>>();
 
     private featuresNow(place: Place): Feature[] {
         const layout = this.layoutFor(place);
@@ -1266,15 +1296,14 @@ export class Building {
 
     //  "stands by the fireplace, facing the window"
     whereIn(lang: string, i: Instance, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
-        const at = i.data.at as Point;
-        const w = whereWords(at, Number(i.data.facing ?? 0), this.featuresIn(place), i.id);
+        const w = this.wordsFor(i, place);
         const where = t('place.where', { rel: w.by.relation, feature: w.by.feature });
         void lang;
         return 'sign' === i.data.kind || 'light' === i.data.kind ? where : `${where}, ${this.facesIn(i, place, t, true)}`;
     }
 
     facesIn(i: Instance, place: Place, t: (key: string, args?: Record<string, string | number>) => string, with_ = false): string {
-        const w = whereWords(i.data.at as Point, Number(i.data.facing ?? 0), this.featuresIn(place), i.id);
+        const w = this.wordsFor(i, place);
         const faces = w.faces.feature ?? t(`way.${w.faces.way}`);
         return with_ ? t('place.facing', { faces }) : faces;
     }

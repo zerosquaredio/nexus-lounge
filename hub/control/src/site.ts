@@ -770,7 +770,7 @@ export function createSite(deps: SiteDeps): Site {
             ? stationsByZone({
                   config,
                   nodes: () => registry.leaves('node').filter(n => !nodeHolds.onProbation(n.name)),
-                  sites: node => deps.nodeFiles!.sites(node),
+                  sites: node => deps.nodeFiles!.sites(node, false),
                   place: id => world.place(id),
                   whereIs: did => world.where.get(did)?.place ?? null,
               })
@@ -818,7 +818,7 @@ export function createSite(deps: SiteDeps): Site {
                               run: (node, screen) => nodeScreens?.run(node, screen),
                               config,
                               nodes: () => registry.leaves('node').filter(n => !nodeHolds.onProbation(n.name)),
-                              sites: node => deps.nodeFiles!.sites(node),
+                              sites: node => deps.nodeFiles!.sites(node, false),
                               place: id => world.place(id),
                               whereIs: did => world.where.get(did)?.place ?? null,
                           })
