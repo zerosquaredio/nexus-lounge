@@ -520,6 +520,10 @@ changed on this one thing: its model's file, and others made of it, stay as they
 - **Hide** and **Show** are beside each part.
 - Click a part's name to choose it: it's outlined in 3D, and you can set how far it's
   **moved** (right, up, forward), how it's **turned**, and its **size**. Each shows at once.
+- In 3D, the part you've chosen has handles, in place of the thing's own ring and arrow.
+  Drag an **arrow** to move it, a **ring** to turn it, or the orange **knob** to size it.
+  Hold Alt for finer steps. On a phone, a second finger cancels the drag. Close Parts to
+  get the thing's own handles back.
 - With Parts open, clicking the selected thing in 3D chooses the part under the pointer.
   Click again for the larger part it belongs to, where there is one.
 - **Take off** removes a part with all that's on it. **Put back** returns it.

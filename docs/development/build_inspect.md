@@ -6,8 +6,8 @@ objects like any other: copied, left standing in the air, edited, and put on lik
 a suit of clothes.
 
 Status: steps 1 to 3 are live (2026-12-28); §5's steps 1 and 2 are live too (parts,
-materials), and a
-part's handles in 3D are built and on the test hub; the rest is proposed.
+materials, and a
+part's handles in 3D); the rest is proposed.
 
 ## 1. What Resonite does
 
@@ -274,7 +274,7 @@ under the pointer, and again what that's on. Typed: `/part THING PART up 0.2`.
 - **Licences**: one with no derivatives refuses it. `/look THING` gives a thing's model's credit
   (it gave none before) and says its parts were changed.
 
-**Handles in 3D** (built 2026-12-28, not live yet; `web/space_parts.js`, view API 1.11). The part
+**Handles in 3D** (live 2026-12-28; `web/space_parts.js`, view API 1.11). The part
 chosen has an arrow to move it and a ring to turn it for each way, and a knob to size it, in
 place of the thing's own ring and arrow while it's chosen. They're as large on the screen however
 far or small the part is, and go the ways of what the part is on. A step is 1 cm, 15° and 0.05
