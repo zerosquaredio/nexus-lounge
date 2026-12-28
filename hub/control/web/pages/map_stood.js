@@ -71,20 +71,42 @@ function newStood(t) {
     return p;
 }
 function fillStood(p, t) {
-    var f = document.activeElement, at = p.body.scrollTop;
-    var label = f && p.body.contains(f) && 'BUTTON' === f.tagName ? f.textContent : null;
     p.key = stoodKey(t);
     p.typed = false;
     p.name.textContent = t.title || t.kind;
     p.el.setAttribute('aria-label', 'All there is to see and change of ' + (t.title || t.kind));
-    while (p.body.firstChild) { p.body.removeChild(p.body.firstChild); }
-    thingPanel(p.body, t, p.opens, function () { closeStood(p); });
-    p.body.scrollTop = at;
-    //  the button pressed, made anew, still the one the keyboard is on
-    if (label) {
-        var again = [].filter.call(p.body.querySelectorAll('button'), function (b) { return b.textContent === label; })[0];
-        (again || p.el).focus({ preventScroll: true });
+    refill(p.body, p.el, function () {
+        while (p.body.firstChild) { p.body.removeChild(p.body.firstChild); }
+        thingPanel(p.body, t, p.opens, function () { closeStood(p); });
+    });
+}
+//  |body| filled again by |fill|, as far down as it was, and the button
+//  pressed, made anew, still the one the keyboard is on (else |el|)
+function refill(body, el, fill) {
+    var f = document.activeElement, at = body.scrollTop;
+    var label = f && body.contains(f) && 'BUTTON' === f.tagName ? f.textContent : null;
+    fill();
+    body.scrollTop = at;
+    if (null !== label) {
+        var again = [].filter.call(body.querySelectorAll('button'), function (b) { return b.textContent === label; })[0];
+        (again || el).focus({ preventScroll: true });
     }
+}
+//  whether one is in the middle of something in |body|: a field, not a button
+function busyIn(body) {
+    var f = document.activeElement;
+    return !!f && f !== body && body.contains(f) && 'BUTTON' !== f.tagName && 'SUMMARY' !== f.tagName;
+}
+//  The panel below the view, for what's selected: a thing's only once the
+//  thing has changed, and never over what's typed and not saved
+var panelKey = '', panelTyped = false;
+buildPanel.addEventListener('input', function () { panelTyped = true; });
+buildPanel.addEventListener('click', function (e) { if (e.target.closest('button')) { panelTyped = false; } }, true);
+function freshPanel() {
+    if (!selected || busyIn(buildPanel)) { return; }
+    var t = 0 === selected.indexOf('built:') && state.entities.get(selected);
+    if (t && !buildPanel.hidden && picked().length < 2 && !picking && (panelTyped || t.id + stoodKey(t) === panelKey)) { return; }
+    refill(buildPanel, buildPanel, fillPanel);
 }
 //  Those that are old filled again, unless one is typing there; those whose
 //  thing or place is gone, closed
@@ -94,8 +116,7 @@ function freshStood() {
     stood.slice().forEach(function (p) {
         var t = state && state.entities.get(p.id);
         if (!t || !building.on || !zone || t.zone !== zone.id) { dropStood(p); return; }
-        var f = document.activeElement;
-        if (p.typed || (f && p.body.contains(f) && 'BUTTON' !== f.tagName && 'SUMMARY' !== f.tagName)) { return; }
+        if (p.typed || busyIn(p.body)) { return; }
         if (stoodKey(t) !== p.key) { fillStood(p, t); }
     });
 }
@@ -103,6 +124,7 @@ function dropStood(p) {
     var i = stood.indexOf(p);
     if (i < 0) { return; }
     stood.splice(i, 1);
+    forgetPlaces();
     if (view3d && view3d.unstand) { view3d.unstand(p.el); } else { p.el.remove(); }
 }
 //  another thing selected: the ones not pinned go

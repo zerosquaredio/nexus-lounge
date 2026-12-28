@@ -35,6 +35,19 @@ export class BuildingApply {
 
     //  An edit (or a line, read into one) in |place|: what anyone may ask,
     //  then the rights and limits, then the edit itself
+    //  The size of |thing|'s own: its kit's; else its model's, as made (no
+    //  larger than its place); else its kind's
+    private ownSize(did: string, thing: Instance, widest: number, top: number): { x: number; y: number; z: number } {
+        const kit = this.b.kits.kitOfType((this.b.sp.byId(thing.id) ?? thing).type);
+        const kits = kit && (this.b.kits.kitFields(kit, thing.data.sized).size as { x: number; y: number; z: number } | undefined);
+        if (kits) {
+            return kits;
+        }
+        const look = thing.data.look as { name: string; n: number } | undefined;
+        const model = look && this.b.deps.library?.(look.name, look.n, 'model', did)?.size;
+        return model ? proportioned(model, model.y, widest, top) : KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+    }
+
     async apply(
         did: string,
         name: string,
@@ -405,6 +418,9 @@ export class BuildingApply {
                 if (!thing) {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.facts');
                 }
+                const top = place.height ?? DefaultHeight;
+                const widest = Math.max(place.size.x, place.size.z);
+                const size = op.ownSize ? this.ownSize(did, thing, widest, top) : op.size;
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
@@ -412,14 +428,12 @@ export class BuildingApply {
                 const wakes = undefined !== op.wakes;
                 const cable = undefined !== op.cable;
                 const takes = undefined !== op.takes || undefined !== op.taken;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes) {
+                if (!size && undefined === op.front && !op.seats && !op.holds && !op.openings && undefined === op.solid && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes && !cable && !takes) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
-                const top = place.height ?? DefaultHeight;
-                const widest = Math.max(place.size.x, place.size.z);
-                if (op.size) {
-                    const { x, y, z } = op.size;
+                if (size) {
+                    const { x, y, z } = size;
                     if (x > widest || z > widest || y > top) {
                         return r('build.facts.big', { thing: the(thing) });
                     }
@@ -542,7 +556,7 @@ export class BuildingApply {
                         //  its box the model's own proportions, at its height,
                         //  so it's as tall as it's drawn and what's on it rests
                         //  on it (unless its size is given with it)
-                        if (picked.size && !op.size) {
+                        if (picked.size && !size) {
                             const now = (data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
                             data.size = proportioned(picked.size, now.y, widest, top);
                         }
@@ -815,10 +829,10 @@ export class BuildingApply {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people'].filter(Boolean) as string[];
+                const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people'].filter(Boolean) as string[];
                 const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
-                if (1 === given.length && sz && op.size) {
+                if (1 === given.length && sz && size) {
                     return r('build.facts.size', { thing: the(after), x: sz.x, y: sz.y, z: sz.z });
                 }
                 if (1 === given.length && undefined !== op.front) {

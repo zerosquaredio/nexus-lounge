@@ -1154,6 +1154,7 @@ function select(id, still) {
     also = [];
     picking = false;
     if (id) { dropLoose(id); }
+    forgetPlaces();
     fillPanel();
     if (state) { draw(); }
     //  a thing newly picked: its panel brought into sight where it opened
@@ -1239,7 +1240,50 @@ function fillPanel() {
     //  standing in the 3D view already, it isn't here too
     if (stoodOf(t.id)) { buildPanel.hidden = true; return; }
     buildPanel.hidden = false;
+    panelKey = t.id + stoodKey(t);
+    panelTyped = false;
     thingPanel(buildPanel, t, buildOpen, function () { select(null); });
+}
+//  Where each thing whose panel is open stood when it was opened, to put it
+//  back there
+var stoodAt = {};
+function forgetPlaces() { Object.keys(stoodAt).forEach(function (id) { if (id !== selected && !stoodOf(id)) { delete stoodAt[id]; } }); }
+function putAt(id, at) { edit({ op: 'move', thing: id.replace(/^built:/, ''), at: { x: at.x, y: at.y || 0, z: at.z } }); }
+//  how far from its middle one stands by the thing |t|
+function besideIt(t) {
+    var size = t.size || KindSizes[t.kind] || KindSizes.decoration;
+    return Math.hypot(size.x, size.z) / 2 + 0.6;
+}
+//  To it: one walks up to it and, in 3D, the view goes round it
+function jumpTo(id) {
+    var t = state && state.entities.get(id);
+    var me = state && standing(), at = t && t.at && me && me.place === t.zone && posAt(me, shownZone());
+    if (!at) { return; }
+    var dx = at.x - t.at.x, dz = at.z - t.at.z, off = Math.hypot(dx, dz), far = besideIt(t);
+    if (off > far) { send('walk', { x: Math.round((t.at.x + dx / off * far) * 10) / 10, z: Math.round((t.at.z + dz / off * far) * 10) / 10 }); }
+    if (threeD && view3d && view3d.lookAt) {
+        view3d.lookAt(id);
+        //  its panel, if it stands, comes along: once the view is there
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+            var p = stoodOf(id);
+            if (p && view3d) { view3d.stand(p.el, id, true); }
+        }); });
+    }
+}
+//  It to one: on the floor one stands on, in front, or where there's room
+//  between one and the walls (the hub keeps it inside them)
+function bringHere(id) {
+    var t = state && state.entities.get(id), me = state && standing(), zone = state && shownZone();
+    if (!t || !zone || !zone.layout || !me || me.place !== zone.id) { return; }
+    var at = posAt(me, zone), size = t.size || KindSizes[t.kind] || KindSizes.decoration, room = zone.layout.size;
+    if (!at) { return; }
+    var reach = Math.hypot(size.x, size.z) / 2, far = besideIt(t), plain = 'rectangle' === (room.shape || 'rectangle');
+    var spots = [0, 90, -90, 180].map(function (turn) {
+        var f = ((me.facing || 0) + turn) * Math.PI / 180, x = at.x + Math.sin(f) * far, z = at.z - Math.cos(f) * far;
+        var hx = Math.max(0.1, room.x / 2 - reach), hz = Math.max(0.1, room.z / 2 - reach);
+        return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, y: at.y || 0, fits: plain ? Math.abs(x) <= hx && Math.abs(z) <= hz : x * x / (hx * hx) + z * z / (hz * hz) <= 1 };
+    });
+    putAt(id, spots.filter(function (s) { return s.fits; })[0] || spots[0]);
 }
 //  All there is to set of the thing |t|, put in |panel|: |opens|, which of its
 //  sections are open, by name; |close|, what its Close does
@@ -1257,6 +1301,10 @@ function thingPanel(panel, t, opens, close) {
     };
     panel.appendChild(html('h3', t.title || t.kind));
     panel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+    //  to it, or it to one
+    var goRow = html('div', undefined, 'row');
+    panel.appendChild(goRow);
+    if (t.at && !stoodAt[t.id]) { stoodAt[t.id] = { x: t.at.x, y: t.at.y || 0, z: t.at.z }; }
     var title = field('Name', t.title, 60, false);
     var about = field('Description', t.description, 1000, true);
     var text = 'sign' === t.kind ? field('What it reads', t.text, 280, true) : null;
@@ -1524,6 +1572,23 @@ function thingPanel(panel, t, opens, close) {
         (into || row).appendChild(b);
         return b;
     };
+    if (t.at) {
+        button('Jump to it', 'Walk to it' + (threeD ? ', and look at it from near' : ''), function () { jumpTo(t.id); }, goRow);
+        button('Bring it to me', 'Put it on the floor in front of you (Undo puts it back)', function () { bringHere(t.id); }, goRow);
+    }
+    //  back as they were: its place when this was opened; upright, facing
+    //  north; its own size
+    var was = stoodAt[t.id], resetRow = html('div', undefined, 'row');
+    var reset = function (label, tip, off, fn) {
+        var b = button(label, off || tip, function () { if (!off) { fn(); } }, resetRow);
+        if (off) { b.setAttribute('aria-disabled', 'true'); }
+    };
+    resetRow.appendChild(html('span', 'Reset: ', 'dim'));
+    if (t.at && was) {
+        reset('Place', 'Back where it was when you opened this panel', Math.abs(was.x - t.at.x) + Math.abs(was.y - (t.at.y || 0)) + Math.abs(was.z - t.at.z) < 0.005 ? 'It’s where it was when you opened this panel' : '', function () { putAt(t.id, was); });
+    }
+    if ('light' !== t.kind) { reset('Turn', 'Upright, facing north', !t.facing && !tilt0.forward && !tilt0.side ? 'It’s upright, facing north' : '', function () { edit({ op: 'move', thing: id, facing: 0, tilt: { forward: 0, side: 0 } }); }); }
+    reset('Size', 'Its own size: its model’s as made, its kit’s or its kind’s', '', function () { edit({ op: 'facts', thing: id, ownSize: true }); });
     var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
     section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
     section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
@@ -1533,7 +1598,7 @@ function thingPanel(panel, t, opens, close) {
     if (t.globe) { section('Wiring', [labelOf(inputSel)]); } else { panel.removeChild(labelOf(inputSel)); }
     if (arGame && ('decoration' === t.kind || t.arcade || t.serves)) { section('Games', [labelOf(arGame), labelOf(arServer), labelOf(arCasts), labelOf(arSaves), labelOf(arSlot), labelOf(arServes)]); }
     if (arFrom) { section('Screen', [labelOf(arFrom)]); }
-    section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
+    section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow, resetRow]);
     //  a partition's doorways and windows (web/partition.js): each its
     //  place along it (metres from its middle, + to its right), width,
     //  height and sill; added and taken away at once, changed on Save

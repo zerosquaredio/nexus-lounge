@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
 import { applyEdits, Building, type BuildingState, HubActor } from '../src/building.ts';
 import { freshId, lengthOf, splitAt } from '../src/building_text.ts';
-import { proportioned } from '../src/building_ops.ts';
+import { KindSizes, proportioned } from '../src/building_ops.ts';
 import { readFileSync } from 'node:fs';
 import { makeConfig } from '../src/config.ts';
 import type { GroupPerson, GroupSet } from '../src/groups.ts';
@@ -1840,6 +1840,25 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         //  a size given with it stands
         await building.edit(Ana, { op: 'facts', thing: 'i1', look: 'desk', size: { x: 2, y: 0.5, z: 1 } });
         assert.deepEqual(store.byId('i1')!.data.size, { x: 2, y: 0.5, z: 1 });
+        //  its own again: the model's, as made; sent or typed, one step to undo
+        const own = await building.edit(Ana, { op: 'facts', thing: 'i1', ownSize: true });
+        assert.deepEqual([own.ok, own.code, store.byId('i1')!.data.size], [true, 'build.facts.size', { x: 0.73, y: 0.38, z: 0.39 }]);
+        await building.edit(Ana, { op: 'undo' });
+        assert.deepEqual(store.byId('i1')!.data.size, { x: 2, y: 0.5, z: 1 });
+        await building.say(Ana, '/size desk own');
+        assert.deepEqual(store.byId('i1')!.data.size, { x: 0.73, y: 0.38, z: 0.39 });
+        //  without a model of its own, its kind's; from a kit, the kit's
+        await building.edit(Ana, { op: 'facts', thing: 'i1', look: 'none', size: { x: 2, y: 0.5, z: 1 } });
+        await building.edit(Ana, { op: 'kit', name: 'bench', thing: 'i1' });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 3, y: 3, z: 3 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', ownSize: true });
+        assert.deepEqual(building.entities('en').find(x => 'built:i1' === x.id)!.size, { x: 2, y: 0.5, z: 1 });
+        await building.say(Ana, '/make decoration crate');
+        const crate = store.byId('i2')!;
+        await building.edit(Ana, { op: 'facts', thing: crate.id, size: { x: 3, y: 3, z: 3 } });
+        await building.edit(Ana, { op: 'facts', thing: crate.id, ownSize: true });
+        assert.deepEqual(store.byId(crate.id)!.data.size, KindSizes.decoration);
+        assert.equal((await building.edit(Ana, { op: 'facts', thing: 'i1', ownSize: 'yes' } as never)).code, 'edit.bad');
         //  never wider than its place (the garden is 10 m across)
         assert.deepEqual(proportioned({ x: 4, y: 1, z: 1 }, 5, 10, 6), { x: 10, y: 2.5, z: 2.5 });
     });
@@ -1954,7 +1973,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.54', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.55', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });

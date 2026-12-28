@@ -250,6 +250,8 @@ export interface EditOp {
     //  round from where the thing faces), and where one sits on it or
     //  holds it (in its own frame: x to its right, y up, z ahead)
     size?: { x: number; y: number; z: number };
+    //  or its own size again: its kit's, its model's as made, or its kind's
+    ownSize?: boolean;
     front?: number;
     seats?: Anchor[];
     holds?: Anchor[];
@@ -744,7 +746,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;

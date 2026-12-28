@@ -160,8 +160,10 @@ export function start(box, map) {
         //  what a thing comes to as drawn now, for build mode's panel
         modelOf: id => view.modelOf(id),
         //  a panel of the page's stood beside a thing (build mode), and away
-        stand: (el, id) => view.panels.stand(el, id),
+        stand: (el, id, again) => view.panels.stand(el, id, again),
         unstand: el => view.panels.drop(el),
+        //  build mode's camera round a thing, from near
+        lookAt: id => view.builder.lookAt(id),
         focus: () => view.canvas?.focus(),
         //  how much it draws, for the page's Debug button; null for its own
         toDetail: detail => view.toDetail(detail),

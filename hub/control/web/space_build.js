@@ -465,6 +465,21 @@ export class Builder {
         }
     }
 
+    //  The camera round the thing |id|, near enough to see it well
+    lookAt(id) {
+        const m = this.v.movers.get(id);
+        const t = this.v.map.state()?.entities.get(id);
+        if (!this.v.build.on || !m || !t) {
+            return;
+        }
+        const size = t.size || this.v.map.kindSizes[t.kind] || { x: 0.5, y: 0.5, z: 0.5 };
+        this.v.build.focus = 'room';
+        this.v.showFocus();
+        //  (the room's middle is circled half a metre up: placeCamera)
+        this.v.build.pan.copy(m.group.position).add(new Vector3(0, size.y / 2 - 0.5, 0));
+        this.v.build.dist = Math.min(30, Math.max(3, Math.hypot(size.x, size.y, size.z) * 1.8));
+    }
+
     //  What the right button takes hold of, to carry it (the owner's,
     //  2026-12-27, as Resonite's): the thing under it, or all those selected
     //  if it's one of them; as far off as it was taken, wherever it's pointed

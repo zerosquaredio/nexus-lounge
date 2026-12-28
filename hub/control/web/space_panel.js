@@ -125,13 +125,13 @@ export class StandingPanels {
     }
 
     //  |el| stands beside the thing |id|; left where it is if it stands
-    //  already, in sight. False where the view is too narrow for one
-    stand(el, id) {
+    //  already, in sight, unless |again|. False where the view is too narrow for one
+    stand(el, id, again = false) {
         if (this.v.w < NarrowView) {
             return false;
         }
         const was = this.all.get(el);
-        if (was?.seen) {
+        if (was?.seen && !again) {
             return true;
         }
         if (!was) {

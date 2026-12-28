@@ -62,7 +62,7 @@
         "build.start.set": "People come into {place} here now, facing {way}.",
         "build.start.none": "People come into {place} near its middle again.",
         "build.usage.size": "/size here WIDTH by DEPTH [high HEIGHT], as 12 by 8, 40 ft by 30 ft, or 12 m by 8 m high 4 m; or /size THING WIDTH by HEIGHT by DEPTH, as 80 cm by 1 m by 80 cm.",
-        "build.usage.sizeThing": "/size THING WIDTH by HEIGHT by DEPTH, as 80 cm by 1 m by 80 cm, or 2 ft by 3 ft by 2 ft.",
+        "build.usage.sizeThing": "/size THING WIDTH by HEIGHT by DEPTH, as 80 cm by 1 m by 80 cm, or 2 ft by 3 ft by 2 ft; or /size THING own, for its own size again.",
         "build.usage.tilt": "/tilt THING forward, back, left or right [DEGREES] (15 if not said), or /tilt THING level.",
         "build.usage.facts": "Which thing, and what of it? Its size (/size THING W by H by D), or its front, seats and hand holds, set in 3D.",
         "build.usage.dig": "/dig DIRECTION \"TITLE\" [WIDTH by DEPTH], as /dig north \"The Reading Room\" 12 by 8.",

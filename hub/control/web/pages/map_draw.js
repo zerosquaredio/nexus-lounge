@@ -110,8 +110,7 @@ function drawHeard() {
     drawLater = 0;
     if (!state) { return; }
     //  (its panel, unless one is typing in it)
-    if (panelStale && selected && !buildPanel.contains(document.activeElement)) { fillPanel(); }
-    if (panelStale) { freshStood(); }
+    if (panelStale) { freshPanel(); freshStood(); }
     panelStale = false;
     draw();
 }

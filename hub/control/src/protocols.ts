@@ -170,7 +170,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.53: several things at once (the group edit: things, act, by, turn)
         //  1.54: a change taken back done again (the redo edit), and what either
         //  would do, in words (undoing, on space.building and space.edited)
-        version: '1.54',
+        //  1.55: a thing's size back to its own (facts' ownSize)
+        version: '1.55',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

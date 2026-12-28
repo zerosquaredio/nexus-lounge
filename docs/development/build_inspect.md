@@ -115,6 +115,9 @@ there; the owner's screenshots show it (2026-12-27).
       themselves are carried the same way (`carry` in `space_build.js`).
       Later: a setting dragged from one panel to another.
    4. Jump to it, bring it to me, and reset its place, turn and size, in the panel.
+      *Built on the test hub* (space 1.55, facts' `ownSize`; `jumpTo`, `bringHere` in
+      `map_build.js`, `lookAt` in `space_build.js`). Its place goes back to where it was
+      when the panel was opened: a room's middle, as Resonite's zero, helps nobody.
    Later: the panel a real thing of the room, that others see and may be handed; drawn in the scene itself for VR,
    where a page's own fields can't be shown.
 6. **Avatars as things** (§4).

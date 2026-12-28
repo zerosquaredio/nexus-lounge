@@ -553,6 +553,12 @@ export class BuildingParse {
                 return { op: 'feature', name: fname, ...(m?.[2] ? { remove: true } : {}) };
             }
             case 'size': {
+                //  a thing's own size again
+                const own = /^(.+?)\s+own$/i.exec(rest);
+                if (own && 'here' !== own[1]!.toLowerCase()) {
+                    const thing = this.b.findThing(did, place.id, own[1]!);
+                    return thing ? { op: 'facts', thing: thing.id, ownSize: true } : r('build.thing.unknown', { name: unquote(own[1]!) });
+                }
                 //  a thing's (step 5b): WIDTH by HEIGHT by DEPTH
                 const three = /^(.+?)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)\s+(?:by|x)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)\s+(?:by|x)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)$/i.exec(rest);
                 if (three && 'here' !== three[1]!.toLowerCase()) {

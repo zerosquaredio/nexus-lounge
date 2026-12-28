@@ -476,6 +476,7 @@ still your faces and emoji.
 
 #### Panels that stand in the room
 
+In build mode, right-click a thing (or click it and press **R**) and choose **ℹ Inspect**.
 In 3D on a computer, **Inspect** stands the thing's panel beside it, with a dashed
 line to the thing it belongs to. It stays there while you look round, and turns to
 face you if you go too far to its side. Only you see it.
@@ -492,6 +493,19 @@ face you if you go too far to its side. Only you see it.
 What you type in a panel is kept until you press **Save**, even if someone changes the
 thing meanwhile. On a phone, on the flat map and in a narrow window, the panel is
 below the view as before.
+
+#### To it, to you, and back as it was
+
+A thing's panel, wherever it's shown, has these too:
+
+- **Jump to it** walks you up to it and, in 3D, brings the view round to it.
+- **Bring it to me** puts it on the floor in front of you.
+- Under **Size and place**, **Reset** puts one thing back: its **Place**, where it was when
+  you opened the panel; its **Turn**, upright and facing north; or its **Size**, its
+  own again (its kit's, else its model's as made, else its kind's). `/size THING own`
+  resets the size too.
+
+Undo takes back any of them.
 
 #### Carrying a thing with the right button
 
@@ -575,7 +589,7 @@ round it lean it forward and back, or to the side. Seats (flat squares)
 and hand holds (dots) are dragged where they go. Press Shape again for
 the move, turn and raise handles.
 
-By typing: `/size THING 80 cm by 1 m by 80 cm` (wide by high by deep),
+By typing: `/size THING 80 cm by 1 m by 80 cm` (wide by high by deep; `/size THING own` for its own size),
 `/tilt THING forward 15` (or back, left, right), and `/tilt THING
 level`.
 

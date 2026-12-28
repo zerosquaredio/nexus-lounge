@@ -72,7 +72,7 @@ ${RoomSoundCss}
 .world.no-text .world-main { grid-template-columns: minmax(0, 1fr); }
 .world.no-text .world-side { display: none; }
 .world-view { min-width: 0; position: relative; }
-.build-bar button[aria-disabled=true] { opacity: .5; }
+.build-bar button[aria-disabled=true], .build-panel button[aria-disabled=true] { opacity: .5; }
 .face-wheel { position: absolute; z-index: 40; left: 50%; top: 50%; width: 0; height: 0; font-size: 1rem; }
 .face-wheel[hidden] { display: none; }
 .face-wheel button { position: absolute; width: 2.4em; height: 2.4em; margin: -1.2em 0 0 -1.2em; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg); font-size: 1em; line-height: 1; outline: none; }
