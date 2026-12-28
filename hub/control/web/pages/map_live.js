@@ -188,6 +188,7 @@ window.hubMap = {
     armed: function () { return armed; },
     selected: function () { return selected; },
     select: function (id) { select(id); },
+    wheelOn: function (id, from, at) { select(id, true); openBuildWheel(from, at); },
     edit: edit,
     buildAt: function (at) { buildAt(at); },
     walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },

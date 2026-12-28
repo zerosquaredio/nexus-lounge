@@ -8,7 +8,7 @@
         talk: 'Talk: held, your mic is on (with Voice on)', labels: 'Labels: all, nearby, people only, or none, in turn',
         mic: 'Your mic on or off (with Voice on)', chat: 'To the chat: its text box, to type a line',
         fullscreen: 'Full screen, or back', firstPerson: 'First person, or back (in 3D)', throw: 'Throw what you hold, the way you face: held, the longer the harder',
-        wheel: 'Faces and emoji: the wheel', neutral: 'Face: none (as you were)', happy: 'Face: happy', sad: 'Face: sad', angry: 'Face: angry',
+        wheel: 'The wheel: faces and emoji, or in build mode what to do with a thing', neutral: 'Face: none (as you were)', happy: 'Face: happy', sad: 'Face: sad', angry: 'Face: angry',
         surprised: 'Face: surprised', relaxed: 'Face: relaxed' };
     var PadLabels = { moveX: 'Move left and right (an axis: push right)', moveY: 'Move forward and back (an axis: pull back)',
         turn: 'Turn (an axis: push right)', throttle: 'Throttle, the speed (an axis: push to full)', up: 'Up', down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate', configure: 'Status and settings of what you stand by' };

@@ -162,7 +162,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.50: the arcade in parts (build_arcade_parts.md): a thing that is
         //  a game server (serves), a terminal's server, slot and saves, what
         //  was said there (arcade's lines), and a screen's input
-        version: '1.50',
+        //  1.51: another like a thing (the clone edit); a terminal's slot and
+        //  saves as its builder set them; the games and servers there are, in
+        //  build mode (space.building's games and servers)
+        version: '1.51',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

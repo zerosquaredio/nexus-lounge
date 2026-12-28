@@ -235,48 +235,63 @@ function expressed(m) {
     }
     if (!threeD && state) { draw(); }
 }
-//  The wheel: the faces round the middle, the emoji round them
-function buildWheel() {
-    if (wheel.firstChild) { return; }
+//  The wheel: |name| in its middle and rings of choices round it, each ring
+//  {r, items}, |r| how far out in hundredths of its width; a choice {icon,
+//  label, words (shown under its icon), kind, stays, does}, the wheel left
+//  open after one that |stays|. At |at| (a point on the screen) where given,
+//  else in the middle of the view
+function showWheel(name, rings, from, at) {
+    if (!inWorld()) { return; }
+    wheel.textContent = '';
+    wheel.setAttribute('aria-label', name);
     var middle = document.createElement('span');
     middle.className = 'hub';
-    middle.textContent = 'Faces and emoji (R)';
+    middle.textContent = name;
     wheel.appendChild(middle);
-    var ring = function (list, r, make) {
-        list.forEach(function (x, i) {
-            var a = (i / list.length) * Math.PI * 2 - Math.PI / 2, b = document.createElement('button');
+    rings.forEach(function (ring) {
+        ring.items.forEach(function (x, i) {
+            var a = (i / ring.items.length) * Math.PI * 2 - Math.PI / 2, b = document.createElement('button');
             b.type = 'button';
             b.setAttribute('role', 'menuitem');
-            b.style.left = (50 + r * Math.cos(a)) + '%';
-            b.style.top = (50 + r * Math.sin(a)) + '%';
-            make(b, x);
+            b.setAttribute('aria-label', x.label);
+            b.title = x.label;
+            b.style.left = (50 + ring.r * Math.cos(a)) + '%';
+            b.style.top = (50 + ring.r * Math.sin(a)) + '%';
+            b.textContent = x.icon;
+            if (x.words) {
+                b.className = 'worded' + (x.kind ? ' ' + x.kind : '');
+                b.appendChild(html('span', x.words));
+            }
+            b.addEventListener('click', function () {
+                if (!x.stays) { closeWheel(); }
+                x.does();
+            });
             wheel.appendChild(b);
         });
-    };
-    ring(FaceList, 21, function (b, f) {
-        b.textContent = f[1];
-        b.setAttribute('aria-label', f[2]);
-        b.title = f[2];
-        b.addEventListener('click', function () { express({ face: f[0] }); closeWheel(); });
     });
-    ring(EmojiList, 41, function (b, em) {
-        b.textContent = em;
-        b.setAttribute('aria-label', 'Emoji ' + em);
-        b.addEventListener('click', function () { express({ emoji: em }); closeWheel(); });
-    });
-    wheel.addEventListener('keydown', function (e) {
-        var items = [].slice.call(wheel.querySelectorAll('button')), at = items.indexOf(document.activeElement);
-        if ('Escape' === e.key || (bound('wheel', e.code) && !e.repeat)) { e.preventDefault(); e.stopPropagation(); closeWheel(); return; }
-        var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (step) { e.preventDefault(); items[(at + step + items.length) % items.length].focus(); }
-    });
-}
-function openWheel(from) {
-    if (!inWorld()) { return; }
-    buildWheel();
     wheelFrom = from || null;
     wheel.hidden = false;
-    wheel.querySelector('button').focus();
+    var box = wheel.parentNode.getBoundingClientRect(), half = wheel.offsetWidth / 2;
+    var within = function (v, most) { return Math.max(half, Math.min(most - half, v)) + 'px'; };
+    wheel.style.left = at ? within(at.x - box.left, box.width) : '';
+    wheel.style.top = at ? within(at.y - box.top, box.height) : '';
+    wheel.querySelector('button').focus({ preventScroll: true });
+}
+wheel.addEventListener('keydown', function (e) {
+    var items = [].slice.call(wheel.querySelectorAll('button')), at = items.indexOf(document.activeElement);
+    if ('Escape' === e.key || (bound('wheel', e.code) && !e.repeat)) { e.preventDefault(); e.stopPropagation(); closeWheel(); return; }
+    var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); items[(at + step + items.length) % items.length].focus(); }
+});
+wheel.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+//  R: in build mode, what's to do with the thing selected; else the faces
+//  round the middle and the emoji round them
+function openWheel(from) {
+    if (building.on) { openBuildWheel(from); return; }
+    showWheel('Faces and emoji (R)', [
+        { r: 21, items: FaceList.map(function (f) { return { icon: f[1], label: f[2], does: function () { express({ face: f[0] }); } }; }) },
+        { r: 41, items: EmojiList.map(function (em) { return { icon: em, label: 'Emoji ' + em, does: function () { express({ emoji: em }); } }; }) },
+    ], from);
 }
 function closeWheel() {
     if (wheel.hidden) { return; }

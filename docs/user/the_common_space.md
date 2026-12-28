@@ -409,7 +409,7 @@ straight into the place, or into a draft. The bar is in groups:
 Click a thing to select it, and a panel under the map sets it, in parts
 you open as you need them: **Name and words**, **Look**, **Size and place**,
 **Physics and flight**, **Seats and hand holds**, **Reactions**, **Who may
-change it**, **Kit**. **Save** saves what you changed in all of them;
+change it**, **Kit**, and **Everything about it** (below). **Save** saves what you changed in all of them;
 **Close** and **Remove** stay in sight at its foot (Remove set apart, and
 Undo brings a thing back). Drag a thing to move it, and
 drag the knob on its line to turn it. Positions snap to a 25 cm grid and
@@ -420,6 +420,31 @@ hold a door to go through it; your keys still walk you too. Build mode
 goes with you: in each place the bar says where your changes go there,
 and a draft you left open is still there when you come back. It works in full screen and
 on a phone.
+
+### The wheel, copying and inspecting
+
+While you build, press **R** for the wheel, or right-click a thing (on a
+phone, hold your finger on it) to open it there. With a thing selected it has:
+
+- **Copy**: another like it, beside it, already selected so you can drag it
+  where you want it. It keeps everything set on the first and takes the next
+  number ("lamp 2"). **Ctrl+D** does the same, and so does `/clone lamp`.
+- **Turn**, either way by 15°: the wheel stays open, so press it again to turn further.
+- **To floor**: stands it on the floor where it is.
+- **Inspect**: opens its panel at **Everything about it**: its id, its model and
+  who made it, how many triangles it's drawn with, what it's wired to, and every
+  setting the hub keeps for it. You change them in the parts above that.
+- **Undo** (also **Ctrl+Z**) and **Remove**.
+
+With nothing selected, the wheel has what you can add. Outside build mode, R is
+still your faces and emoji.
+
+**A game terminal, a server or a screen** has its own part of the panel.
+**Games** sets a terminal's game, its server, the screen it shows on, and
+whether its saved games are the room's or each player's. Give two terminals in
+one place the same name under **Saved under** and they share one story. A copied
+terminal starts a story of its own. **Screen** sets which terminal a wall screen
+shows.
 
 ### In 3D
 

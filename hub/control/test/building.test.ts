@@ -328,6 +328,21 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         //  only signs are written on
         const r5 = await building.edit(Ana, { op: 'set', thing: 'i1', text: 'Hello' });
         assert.deepEqual([r5.ok, r5.code], [false, 'build.write.notSign']);
+        //  another like it: beside it, facing as it does, under the next number
+        await building.edit(Ana, { op: 'facts', thing: 'i1', colour: 'red', seats: [{ at: { x: 0, y: 0.4, z: 0 } }] });
+        const c = await building.edit(Ana, { op: 'clone', thing: 'i1' });
+        assert.deepEqual([c.ok, c.code, c.ids], [true, 'build.cloned', ['i2']]);
+        const [was, copy] = [store.byId('i1')!.data, store.byId('i2')!.data];
+        assert.deepEqual([copy.title, copy.facing, copy.description, copy.colour, copy.seats], ['bench 2', 90, 'Worn smooth.', was.colour, was.seats]);
+        const [p, q] = [was.at, copy.at] as { x: number; z: number }[];
+        assert.ok(Math.abs(q!.x - p!.x) < 0.01 && q!.z - p!.z > 0.4, 'to its right: south, facing east');
+        assert.equal((await building.edit(Ana, { op: 'clone', thing: 'i2', at: { x: 1, z: 1 }, facing: 0 })).ok, true);
+        assert.deepEqual([store.byId('i3')!.data.title, store.byId('i3')!.data.at, store.byId('i3')!.data.facing], ['bench 3', { x: 1, y: 0, z: 1 }, 0]);
+        assert.equal((await building.edit(Ana, { op: 'undo' })).ok, true);
+        assert.equal(store.byId('i3'), null, 'undone, it is gone');
+        assert.match(await building.say(Ana, '/clone bench 2'), /A copy of the bench 2, "bench 3" \(i\d+\)/i);
+        assert.equal((await building.edit(Ana, { op: 'clone', thing: 'i99' })).code, 'build.thing.unknown');
+        assert.equal((await building.edit(Ben, { op: 'clone', thing: 'i1' })).ok, false, 'a builder of the place only');
         const r6 = await building.edit(Ana, { op: 'remove', thing: 'i1' });
         assert.deepEqual([r6.ok, r6.code], [true, 'build.removed']);
         const r7 = await building.edit(Ana, { op: 'undo' });
@@ -626,6 +641,19 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(await building.say(Ana, '/tilt notice level', 'en', 'metric'), /The notice now stands level/);
         assert.equal(store.byId('i1')!.data.tilt, undefined);
         assert.equal((await building.edit(Ana, { op: 'move', thing: 'i1', tilt: { forward: 'x' } } as never)).code, 'edit.bad');
+    });
+
+    it('copies a thing of a kit as one that follows the kit too', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'armchair', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 0.9, y: 1, z: 0.8 } });
+        await building.edit(Ana, { op: 'kit', name: 'Armchair', thing: 'i1' });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', colour: 'red' });
+        assert.equal((await building.edit(Ana, { op: 'clone', thing: 'i1' })).ok, true);
+        const copy = store.byId('i2')!;
+        assert.deepEqual([copy.type, copy.data.title, copy.data.size, copy.data.colour], ['kit:k1', 'armchair 2', undefined, store.byId('i1')!.data.colour]);
     });
 
     it('makes a kit of a thing (5c): more made from it follow it, at its named sizes, unless they changed that part', async () => {
@@ -1731,7 +1759,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.50', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.51', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition']);
     });
@@ -1743,7 +1771,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'clone', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'solid', 'wakes', 'cable', 'takes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light, partition or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

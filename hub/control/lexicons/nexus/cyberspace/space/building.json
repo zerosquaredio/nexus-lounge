@@ -103,6 +103,18 @@
           },
           "description": "The hub library's names with reviewed models (1.10), for the build panel's Look. Left out where it has none."
         },
+        "games": {
+          "type": "array",
+          "maxLength": 200,
+          "items": { "type": "unknown" },
+          "description": "The games a terminal may be given (1.51), each {name, title}: its name for facts' arcade, and what it's called. Left out where there are none."
+        },
+        "servers": {
+          "type": "array",
+          "maxLength": 50,
+          "items": { "type": "string", "maxLength": 40 },
+          "description": "The game servers a thing may be, for facts' serves (1.51)."
+        },
         "uploads": {
           "type": "ref",
           "ref": "#uploadRoom",

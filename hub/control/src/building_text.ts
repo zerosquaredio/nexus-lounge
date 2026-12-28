@@ -2,7 +2,7 @@
 //  a line, places on walls, and small sums building's parts share.
 
 import { outlineOf } from '../web/room_shape.js';
-import type { EditOp, EditReply } from './building_ops.ts';
+import { type EditOp, type EditReply, MaxTitle } from './building_ops.ts';
 import type { DraftData } from './drafts.ts';
 import { inside, type Point, point, type Size } from './space.ts';
 import type { UnitSystem } from './strings.ts';
@@ -42,6 +42,7 @@ const Done = new Set([
     'build.renamed',
     'build.written',
     'build.removed',
+    'build.cloned',
     'build.feature.gone',
     'build.start.set',
     'build.start.none',
@@ -251,6 +252,19 @@ export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const round = (n: number) => Math.round(n * 100) / 100;
 export const snap15 = (deg: number) => (((Math.round(deg / 15) * 15) % 360) + 360) % 360;
 export const title = (i: Instance) => String(i.data.title ?? i.data.kind);
+
+//  What a copy of |name| is called where |taken| are the names there: the next
+//  number free, so each can be typed ("lamp", then "lamp 2")
+export function nextTitle(name: string, taken: string[]): string {
+    const had = new Set(taken.map(x => x.toLowerCase()));
+    const stem = name.replace(/ \d{1,4}$/, '');
+    for (let n = 2; ; n++) {
+        const next = `${stem.slice(0, MaxTitle - 1 - String(n).length).trimEnd()} ${n}`;
+        if (!had.has(next.toLowerCase())) {
+            return next;
+        }
+    }
+}
 
 //  A length as typed, in metres: "12 m", "30 ft", "30 feet", "4.5"; a bare
 //  number in the person's own units (decision 12f). null if not one

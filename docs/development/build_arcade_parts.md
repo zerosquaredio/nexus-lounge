@@ -7,7 +7,7 @@ the games and the saved games, and serves them to the deck. Each has one role,
 and can be copied, have its code changed, and be connected to a store in the
 hub or in someone's node.
 
-Status: step 1 is live (2026-12-28 UTC); the rest is proposed.
+Status: step 1 is live (2026-12-28 UTC); step 2 is built, on the test hub; the rest is proposed.
 
 ## 1. The parts
 
@@ -92,6 +92,10 @@ checked. Pictures go through the voice server, which the hub lets each person in
 2. **Copying and changing.** The three shown and set in build mode: a server's
    games, a terminal's server, game, slot, players and screen, a screen's input
    and look. Copying a terminal keeps its settings and gives it a new slot.
+   *Built* (space protocol 1.51), with the owner's pointer to Resonite's wheel and
+   inspector ([build_inspect.md](build_inspect.md)): the `clone` edit, `/clone`, the
+   build wheel, and the panel's **Games**, **Screen** and **Everything about it**.
+   Not built: who may play, which goes with passing the controls.
 3. **A server on someone's node.** The same interface answered by a node: its
    folder of games, saves kept on it. The node away: the terminal says so.
 4. **Changed code.** A game is changed by copying its package. A terminal's or a

@@ -490,6 +490,13 @@ export class BuildingParse {
                 }
                 return { op: 'remove', thing: thing.id };
             }
+            case 'clone': {
+                const thing = this.b.findThing(did, place.id, rest);
+                if (!thing) {
+                    return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.clone');
+                }
+                return { op: 'clone', thing: thing.id };
+            }
             case 'dynamic': {
                 const said = rest.trim().toLowerCase();
                 return 'on' === said || 'off' === said ? { op: 'dynamic', on: 'on' === said } : r('build.usage.dynamic');

@@ -228,6 +228,14 @@ describe('a game server', () => {
         assert.match((await edit({ op: 'facts', thing: 'terminal', saves: 'mine' }))!, /mine/);
         assert.equal(await edit({ op: 'facts', thing: 'terminal', slot: 'Tale', saves: 'own' }), null);
         assert.equal(b.terminalOf(of('terminal').id)!.slot, 'arcade/tale');
+        //  a copy keeps its server, game and screen, and begins a story of its own
+        assert.deepEqual([of('terminal').arcade!.slot, of('terminal').arcade!.saves], ['tale', 'own']);
+        assert.equal(await edit({ op: 'clone', thing: 'terminal' }), null);
+        const [t1, t2] = [of('terminal'), of('terminal 2')];
+        assert.deepEqual([t2.arcade!.game, t2.arcade!.server, t2.arcade!.casts, t2.arcade!.saves], [t1.arcade!.game, t1.arcade!.server, t1.arcade!.casts, 'own']);
+        assert.equal(t2.arcade!.slot, undefined);
+        assert.equal(b.terminalOf(t2.id)!.slot, t2.id);
+        assert.equal(await edit({ op: 'remove', thing: 'terminal 2' }), null);
         assert.equal(await edit({ op: 'facts', thing: 'server', serves: 'none' }), null);
         assert.equal(of('terminal').arcade!.url, undefined);
         assert.equal(await edit({ op: 'facts', thing: 'terminal', server: 'none' }), null);

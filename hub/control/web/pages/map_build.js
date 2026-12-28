@@ -770,6 +770,64 @@ function buildAt(at) {
     }
     edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, made);
 }
+//  The build wheel (the owner's, 2026-12-28, after Resonite's): what's to
+//  do with the thing selected, by R, or by a right-click on it (|at|); with
+//  none, what there is to add
+function copyThing(id) {
+    edit({ op: 'clone', thing: id.replace(/^built:/, '') }, function (r) {
+        if (r.ok && r.ids && r.ids[0]) { select('built:' + r.ids[0]); }
+    });
+}
+function turnThing(id, by) {
+    var t = state && state.entities.get(id);
+    if (t) { edit({ op: 'move', thing: id.replace(/^built:/, ''), facing: ((t.facing || 0) + by + 360) % 360 }); }
+}
+function removeThing(id) { edit({ op: 'remove', thing: id.replace(/^built:/, '') }); select(null); }
+//  its panel, open at everything there is to say of it
+function inspect(id) {
+    buildOpen[InspectName] = true;
+    select(id);
+    fillPanel();
+    var all = buildPanel.querySelector('[data-section="' + InspectName + '"]');
+    if (all) { all.scrollIntoView({ block: 'nearest' }); }
+    buildPanel.setAttribute('tabindex', '-1');
+    buildPanel.focus({ preventScroll: true });
+}
+function openBuildWheel(from, at) {
+    var t = selected && state && state.entities.get(selected), undo = { icon: '↶', label: 'Undo the last change', words: 'Undo', stays: true, does: function () { edit({ op: 'undo' }); } };
+    if (t && 'built' === t.type) {
+        var items = [
+            { icon: '⧉', label: 'Copy it: another like it, beside it', words: 'Copy', does: function () { copyThing(t.id); } },
+            { icon: '⟳', label: 'Turn it 15° to the right', words: 'Turn', stays: true, does: function () { turnThing(t.id, 15); } },
+            { icon: 'ℹ', label: 'Inspect it: all there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
+            { icon: '⤓', label: 'Stand it on the floor', words: 'To floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } },
+            { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
+            undo,
+            { icon: '⟲', label: 'Turn it 15° to the left', words: 'Turn', stays: true, does: function () { turnThing(t.id, -15); } },
+        ];
+        showWheel(t.title || t.kind, [{ r: 35, items: 'light' === t.kind ? items.filter(function (x) { return 'Turn' !== x.words; }) : items }], from, at);
+        return;
+    }
+    if ('full' === building.mode || !building.mode) { setStatus(building.said || 'You can’t build here.'); return; }
+    var Icons = { seat: '🪑', sign: '🪧', light: '💡', partition: '🧱', decoration: '📦' };
+    showWheel('Add', [{ r: 35, items: kinds.filter(function (k) { return 'tool' !== k; }).map(function (k) {
+        return { icon: Icons[k] || '＋', label: 'Add a ' + k + ': then click where it goes', words: k.charAt(0).toUpperCase() + k.slice(1), does: function () {
+            armed = k;
+            showBuild();
+            setStatus('Click the floor where the ' + armedName() + ' goes.');
+            focusView();
+        } };
+    }).concat([undo]) }], from, at);
+}
+//  Copying and undoing by the keys everything else has, on the view
+function buildKeys(e) {
+    if (!building.on || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) { return; }
+    var t = e.target;
+    if (!t || !(t === svg || 'CANVAS' === t.tagName || wheel.contains(t))) { return; }
+    if ('KeyD' === e.code && selected && 0 === selected.indexOf('built:')) { e.preventDefault(); if (!e.repeat) { copyThing(selected); } }
+    else if ('KeyZ' === e.code) { e.preventDefault(); edit({ op: 'undo' }); }
+}
+document.addEventListener('keydown', buildKeys);
 //  a built thing in build mode: dragged to move it, clicked to select it
 function buildThing(node, t, zone) {
     node.addEventListener('pointerdown', function (e) {
@@ -780,6 +838,12 @@ function buildThing(node, t, zone) {
         svg.focus();
     });
     node.addEventListener('click', function (e) { e.stopPropagation(); });
+    node.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        select(t.id, true);
+        openBuildWheel(svg, { x: e.clientX, y: e.clientY });
+    });
     //  from the keyboard (H44 step 4): Enter or Space selects it, its
     //  panel then changing it as a click would
     node.setAttribute('tabindex', '0');
@@ -933,7 +997,8 @@ var brush = 'red', shiftHeld = false;
 window.addEventListener('keydown', function (e) { shiftHeld = e.shiftKey; });
 window.addEventListener('keyup', function (e) { shiftHeld = e.shiftKey; });
 window.addEventListener('pointerdown', function (e) { shiftHeld = e.shiftKey; }, true);
-function select(id) {
+//  (|still|: the page left where it is, not brought to the panel)
+function select(id, still) {
     if (id && 0 === id.indexOf('built:') && ('paint' === armed || 'resize' === armed) && building.on) {
         var thing = state && state.entities.get(id), tid = id.replace(/^built:/, '');
         if ('paint' === armed) {
@@ -951,7 +1016,7 @@ function select(id) {
     if (state) { draw(); }
     //  a thing newly picked: its panel brought into sight where it opened
     //  below the screen's edge (under the 2D map), only as far as needed
-    if (id && id !== was) {
+    if (id && id !== was && !still) {
         requestAnimationFrame(function () {
             if (buildPanel.hidden) { return; }
             var r = buildPanel.getBoundingClientRect(), vh = window.innerHeight;
@@ -960,6 +1025,35 @@ function select(id) {
             }
         });
     }
+}
+//  Everything the hub says of a thing, as it says it, and what its model
+//  comes to where the 3D view has drawn it: to look at, the sections above
+//  it being where it's changed
+var InspectName = 'Everything about it';
+function everythingOf(t) {
+    var table = html('table', undefined, 'all'), look = t.look && (building.library || []).filter(function (l) { return l.name === t.look.name; })[0];
+    //  a list or a record as one writes it down
+    var plain = function (v) {
+        if (Array.isArray(v)) { return v.map(plain).join(', '); }
+        return v && 'object' === typeof v ? '{ ' + Object.keys(v).map(function (k) { return k + ': ' + plain(v[k]); }).join(', ') + ' }' : String(v);
+    };
+    var line = function (name, v) {
+        if (undefined === v || null === v || '' === v) { return; }
+        var r = table.insertRow(), h = html('th', name);
+        h.scope = 'row';
+        r.appendChild(h);
+        r.insertCell().textContent = plain(v);
+    };
+    line('id', t.id.replace(/^built:/, ''));
+    var of = look && look.variants.filter(function (v) { return v.n === t.look.n; })[0];
+    if (of) { line('its look', of.words); }
+    var drawn = view3d && view3d.modelOf && view3d.modelOf(t.id);
+    if (drawn) { line('drawn as', drawn.triangles.toLocaleString() + ' triangles in ' + drawn.draws + (1 === drawn.draws ? ' piece' : ' pieces') + (drawn.picture ? ', pictures up to ' + drawn.picture + ' pixels' : '')); }
+    var links = [];
+    if (state.links) { state.links.forEach(function (l) { if (l.from === t.id || l.to === t.id) { var o = state.entities.get(l.from === t.id ? l.to : l.from); links.push(l.kind + (l.from === t.id ? ' to ' : ' from ') + (o ? o.title || nameOf(o) : l.from === t.id ? l.to || 'its node' : l.from)); } }); }
+    line('wires', links.join('; '));
+    Object.keys(t).sort().forEach(function (k) { if ('id' !== k && 'said' !== k && 'type' !== k) { line(k, t[k]); } });
+    return table;
 }
 function fillPanel() {
     var t = selected && state && state.entities.get(selected);
@@ -1195,6 +1289,32 @@ function fillPanel() {
     satBox.title = 'Which satellites this globe shows, of those the hub follows';
     var inputSel = choice('Data input', t.node || '', [['', 'not connected'], ['hub', 'the hub (its orbit feed)']]);
     inputSel.title = 'Where its satellites come from: connect it to a source that offers them (for now the hub)';
+    //  The arcade's parts (build_arcade_parts.md, step 2). A terminal: its
+    //  game, the server that comes from, the wall it shows on, and how it's
+    //  saved. A server: which. A screen: what's cast to it
+    var near = [];
+    state.entities.forEach(function (o) { if ('built' === o.type && o.zone === t.zone && o.id !== t.id) { near.push(o); } });
+    var things = function (has) { return near.filter(has).map(function (o) { return [o.id.replace(/^built:/, ''), o.title]; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; }); };
+    var gone = function (list, now) { return now && !list.some(function (x) { return x[0] === now; }) ? list.concat([[now, 'one not here now']]) : list; };
+    var bare = function (x) { return String(x || '').replace(/^built:/, ''); };
+    var ar = t.arcade || {}, hasGames = !!(building.games || []).length;
+    var arGame = null, arServer = null, arCasts = null, arSaves = null, arSlot = null, arServes = null, arFrom = null;
+    var server0 = bare(ar.server), casts0 = bare(ar.casts), serves0 = (t.serves && t.serves.server) || '';
+    if (hasGames || t.arcade) {
+        arGame = choice('Game played at it', ar.game || '', gone([['', 'none: not a terminal']].concat((building.games || []).map(function (g) { return [g.name, g.title]; })), ar.game));
+        arServer = choice('Its server', server0, gone([['', 'the hub’s own']].concat(things(function (o) { return !!o.serves; })), server0));
+        arServer.title = 'Where its games and saves come from';
+        arCasts = choice('Shown on', casts0, gone([['', 'no screen']].concat(things(function (o) { return 'cast' === o.screen && !o.arcade; })), casts0));
+        arSaves = choice('Saved games are', ar.saves || '', [['', 'as usual: the room’s where it has a screen, else each player’s'], ['room', 'the room’s: whoever plays goes on from the last'], ['own', 'each player’s own']]);
+        arSlot = field('Saved under (a name; terminals here with the same one share a story)', ar.slot, 40, false);
+        arServes = choice('A game server', serves0, gone([['', 'no']].concat((building.servers || []).map(function (s) { return [s, 'hub' === s ? 'yes, of the hub’s games' : 'yes, of ' + s]; })), serves0));
+    }
+    var feeds0 = near.filter(function (o) { return o.arcade && bare(o.arcade.casts) === id; }).map(function (o) { return bare(o.id); });
+    //  (a terminal's own screen shows its own game)
+    if ('cast' === t.screen && !t.arcade) {
+        arFrom = choice('Shows what comes from', feeds0[0] || '', [['', 'nothing yet']].concat(things(function (o) { return !!o.arcade; })));
+        arFrom.title = feeds0.length > 1 ? feeds0.length + ' terminals show here: whichever is being played' : 'The terminal whose game it shows';
+    }
     //  a seat as a player's place at a game, and its side (2026-12-21):
     //  sitting in it before the game starts takes that side's seat
     var plays0 = t.plays || null;
@@ -1221,6 +1341,7 @@ function fillPanel() {
     //  apart from them
     var section = function (name, parts) {
         var d = html('details', undefined, 'bsec');
+        d.setAttribute('data-section', name);
         d.appendChild(html('summary', name));
         d.open = !!buildOpen[name];
         d.addEventListener('toggle', function () { buildOpen[name] = d.open; });
@@ -1245,7 +1366,9 @@ function fillPanel() {
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)
-    if (t.globe) { section('Wiring', [labelOf(inputSel)]); }
+    if (t.globe) { section('Wiring', [labelOf(inputSel)]); } else { buildPanel.removeChild(labelOf(inputSel)); }
+    if (arGame && ('decoration' === t.kind || t.arcade || t.serves)) { section('Games', [labelOf(arGame), labelOf(arServer), labelOf(arCasts), labelOf(arSaves), labelOf(arSlot), labelOf(arServes)]); }
+    if (arFrom) { section('Screen', [labelOf(arFrom)]); }
     section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
     //  a partition's doorways and windows (web/partition.js): each its
     //  place along it (metres from its middle, + to its right), width,
@@ -1272,6 +1395,7 @@ function fillPanel() {
     section('Reactions', [rbox]);
     section('Who may change it', [labelOf(paintBy), labelOf(sizeBy), labelOf(carryBy), labelOf(carryTo)]);
     section('Kit', [kitRow]);
+    section(InspectName, [everythingOf(t)]);
     button('Save', 'Save what you changed in every section', function () {
         var f = { op: 'set', thing: id };
         if (title.value.trim() && title.value !== t.title) { f.title = title.value.trim(); }
@@ -1322,6 +1446,17 @@ function fillPanel() {
             var satWords = { 'gps-ops': 'gps' };
             edit({ op: 'facts', thing: id, satellites: satNow.length === satGroups.length ? 'all' : satNow.length ? satNow.map(function (g) { return satWords[g] || g; }).join(' ') : 'none' });
         }
+        if (arGame) {
+            var af = { op: 'facts', thing: id }, achanged = false;
+            [['arcade', arGame.value, ar.game || ''], ['server', arServer.value, server0], ['casts', arCasts.value, casts0], ['saves', arSaves.value, ar.saves || ''], ['slot', arSlot.value.trim(), ar.slot || ''], ['serves', arServes.value, serves0]].forEach(function (x) {
+                if (x[1] !== x[2]) { af[x[0]] = x[1] || 'none'; achanged = true; }
+            });
+            if (achanged) { edit(af); }
+        }
+        if (arFrom && arFrom.value !== (feeds0[0] || '')) {
+            if (feeds0[0]) { edit({ op: 'facts', thing: feeds0[0], casts: 'none' }); }
+            if (arFrom.value) { edit({ op: 'facts', thing: arFrom.value, casts: id }); }
+        }
         if (playsSel && (playsSel.value !== (plays0 ? plays0.game : '') || (playsSel.value && playsSide.value !== (plays0 ? plays0.side : '')))) {
             edit(playsSel.value ? { op: 'facts', thing: id, plays: playsSel.value, playsAs: playsSide.value } : { op: 'facts', thing: id, plays: 'none' });
         }
@@ -1355,8 +1490,8 @@ function fillPanel() {
     if (seats.length) { button('No seats', 'Take its seats away', function () { edit({ op: 'facts', thing: id, seats: [] }); }, seatRow); }
     if (holds.length) { button('No hand holds', 'Take its hand holds away', function () { edit({ op: 'facts', thing: id, holds: [] }); }, seatRow); }
     if ('light' !== t.kind) {
-        button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); }, placeRow);
-        button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); }, placeRow);
+        button('⟲ Turn', 'Turn it 15° to the left', function () { turnThing(t.id, -15); }, placeRow);
+        button('Turn ⟳', 'Turn it 15° to the right', function () { turnThing(t.id, 15); }, placeRow);
     }
     //  kits (5c): this one saved to make more like it, or its kit made
     //  like it
@@ -1371,7 +1506,8 @@ function fillPanel() {
             });
         }, kitRow);
     }
+    button('Copy', 'Another like it, beside it (Ctrl and D)', function () { copyThing(t.id); });
     button('Close', 'Deselect it', function () { select(null); });
-    button('Remove', 'Take it away (Undo brings it back)', function () { edit({ op: 'remove', thing: id }); select(null); }, row, 'danger small');
+    button('Remove', 'Take it away (Undo brings it back)', function () { removeThing(t.id); }, row, 'danger small');
     buildPanel.appendChild(row);
 }

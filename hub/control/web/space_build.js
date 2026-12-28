@@ -26,10 +26,10 @@ const facingTo = (dx, dz) => ((((Math.atan2(dx, -dz) * 180) / Math.PI) % 360) + 
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const BuildHelp =
-    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
+    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Right-click it, or press R, for its wheel: copy, turn, inspect, remove. Hold or right-click the floor to walk there; keys walk too.';
 
 const BuildHelpTouch =
-    'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it. Hold the floor to walk there.';
+    'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it; hold it for its wheel. Hold the floor to walk there.';
 
 export class Builder {
     //  |v|: the view it is a part of (space_3d.js)
@@ -519,6 +519,12 @@ export class Builder {
         if (p.slide) {
             //  a right-click: walk there
             if (!p.moved && 2 === p.button) {
+                //  on a thing: its wheel, there
+                const on = this.pick(e);
+                if ('built' === on.kind) {
+                    this.v.map.wheelOn(on.o.userData.id, this.v.canvas, { x: e.clientX, y: e.clientY });
+                    return;
+                }
                 const at = this.onLevel(e, 0);
                 if (at) {
                     this.v.map.walkTo(at);
@@ -548,6 +554,11 @@ export class Builder {
             return;
         }
         if ('built' === hit.kind) {
+            //  a finger held on it: its wheel, as a right-click
+            if (held && 'mouse' !== e.pointerType) {
+                this.v.map.wheelOn(hit.o.userData.id, this.v.canvas, { x: e.clientX, y: e.clientY });
+                return;
+            }
             this.v.map.select(hit.o.userData.id);
             return;
         }

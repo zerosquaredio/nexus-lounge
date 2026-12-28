@@ -178,6 +178,9 @@ export interface BuildingState {
     library?: LibraryEntry[];
     //  what they may upload (decision 5), where uploads are on
     uploads?: UploadRoom;
+    //  the games a terminal may be given, and the servers a thing may be
+    games?: { name: string; title: string }[];
+    servers?: string[];
     //  the gates waiting for their yes, and their own waiting for another's
     asks?: AskInfo[];
 }
@@ -297,13 +300,13 @@ export class Building {
         const found = this.drafts.draftFor(did, root.id);
         if (found) {
             const clashes = mergeDraft(this.store, found.data).clashes.length;
-            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gates.asksField(did) };
+            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did) };
             return found.owner === did
                 ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
                 : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
-            return { on: true, mode: 'live', place, ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gates.asksField(did), said: t('build.mode.live', { place: root.title }) };
+            return { on: true, mode: 'live', place, ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did), said: t('build.mode.live', { place: root.title }) };
         }
         if (!this.deps.drafts) {
             return none;
@@ -311,7 +314,14 @@ export class Building {
         const full = this.drafts.draftsFull(did, t);
         return full
             ? { on: true, mode: 'full', place, why: full.said, said: full.said }
-            : { on: true, mode: 'draft', place, drafting: false, ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gates.asksField(did), said: t('build.mode.newDraft', { place: root.title }) };
+            : { on: true, mode: 'draft', place, drafting: false, ...this.kits.kitsField(did), ...this.kits.libraryField(did), ...this.gamesField(), ...this.gates.asksField(did), said: t('build.mode.newDraft', { place: root.title }) };
+    }
+
+    //  For space.building: the games a terminal may be given, and the servers a
+    //  thing may be, where the hub has any
+    private gamesField(): Pick<BuildingState, 'games' | 'servers'> {
+        const games = this.deps.arcade?.list() ?? [];
+        return games.length ? { games, servers: [...this.deps.arcade!.servers.keys()] } : {};
     }
 
     //  Build mode on or off, by the mode edit
@@ -467,6 +477,7 @@ export class Building {
             ...(serves ? { serverThing: `built:${named!.id}` } : {}),
             //  (one a builder names is its place's: no other's is reached by it)
             slot: 'string' === typeof d.slot ? `${i.place}/${d.slot}` : thing,
+            ...('string' === typeof d.slot ? { named: d.slot } : {}),
             casts: undefined !== d.casts ? `built:${d.casts}` : null,
             ...('string' === typeof d.saves ? { saves: d.saves as (typeof Savers)[number] } : {}),
         };
@@ -1053,11 +1064,11 @@ export class Building {
         }
         const r = replier(t);
         const shapes = 'facts' === op.op || ('move' === op.op && !!op.tilt) || ('kit' === op.op && !!op.size);
-        const places = 'make' === op.op || ('move' === op.op && (!!op.at || !!op.near || undefined !== op.facing || undefined !== op.toward));
+        const places = 'make' === op.op || 'clone' === op.op || ('move' === op.op && (!!op.at || !!op.near || undefined !== op.facing || undefined !== op.toward));
         if ('exact' === rule && (places || shapes)) {
             return r('build.rules.exactOnly', { place: place.title });
         }
-        if ('kits' === rule && (shapes || ('make' === op.op && !op.kit))) {
+        if ('kits' === rule && (shapes || 'clone' === op.op || ('make' === op.op && !op.kit))) {
             const kits = this.kits.kitsFor(did).map(k => k.name);
             return r('build.rules.kitsOnly', { place: place.title, kits: kits.join(', ') || t('build.none') });
         }

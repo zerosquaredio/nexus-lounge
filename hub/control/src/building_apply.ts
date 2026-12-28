@@ -12,7 +12,7 @@ import {
     wakesOf, Weight,
 } from './building_ops.ts';
 import {
-    cap, cm, freshId, type Input, isReply, lean, norm, onWall, Opposite, replier, round, said, SatelliteWords,
+    cap, cm, freshId, type Input, isReply, lean, nextTitle, norm, onWall, Opposite, replier, round, said, SatelliteWords,
     short, snap15, type T, title, unquote,
 } from './building_text.ts';
 import { houseRulesOf } from './house_rules.ts';
@@ -204,6 +204,13 @@ export class BuildingApply {
         //  a thing here by its id
         const thingOf = (id: string | undefined): Instance | null => (id ? (this.b.thingsIn(place.id).find(i => i.id === id) ?? null) : null);
         const the = (i: Instance) => cap(withArticle(title(i), 'the'));
+        //  no more things here, or of this builder's
+        const noRoom = (): EditReply | null =>
+            thingsHere >= limits.thingsPerPlace
+                ? r('build.limit.things', { place: placeName, max: limits.thingsPerPlace })
+                : HubActor !== did && this.b.thingsBy(did) >= limits.thingsPerBuilder
+                  ? r('build.limit.mine', { max: limits.thingsPerBuilder })
+                  : null;
         switch (op.op) {
             case 'make': {
                 //  of a kit (step 5c): by name or id, or a kind that's none
@@ -229,11 +236,9 @@ export class BuildingApply {
                         ? r('build.kit.sizeUnknown', { kit: kit.name, size: sized, sizes: Object.keys(kit.data.sizes ?? {}).join(', ') || t('build.none') })
                         : r('build.usage.make', { kinds: Kinds.join(', ') });
                 }
-                if (thingsHere >= limits.thingsPerPlace) {
-                    return r('build.limit.things', { place: placeName, max: limits.thingsPerPlace });
-                }
-                if (HubActor !== did && this.b.thingsBy(did) >= limits.thingsPerBuilder) {
-                    return r('build.limit.mine', { max: limits.thingsPerBuilder });
+                const full = noRoom();
+                if (full) {
+                    return full;
                 }
                 //  a tool (10d): which, its name its own by default
                 const tool = 'tool' === kind ? ((op.tool ?? 'paint').toLowerCase() as Tool) : null;
@@ -289,6 +294,49 @@ export class BuildingApply {
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
                 return r('build.made', { thing: cap(withArticle(name, 'a')), id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
+            }
+            case 'clone': {
+                //  another like it (build_arcade_parts.md, step 2): all that was
+                //  set on it, but where its game is saved, so it begins one of
+                //  its own; of a kit where it is, and following it
+                const thing = thingOf(op.thing);
+                if (!thing) {
+                    return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.clone');
+                }
+                const full = noRoom();
+                if (full) {
+                    return full;
+                }
+                //  one that takes people somewhere: as facts' takes, by those
+                //  who build there too
+                if ('string' === typeof thing.data.takes && this.b.deps.world.place(thing.data.takes) && !this.b.deps.rights.mayBuild(me, thing.data.takes)) {
+                    return r('build.takes.both', { place: this.b.deps.world.place(thing.data.takes)!.title });
+                }
+                //  (what's here by its kit: as the kit says, under its own)
+                const raw = this.b.sp.byId(thing.id) ?? thing;
+                const { slot: _, rough: _r, ...own } = raw.data;
+                const was = (thing.data.at as Point | undefined) ?? here;
+                const facing = norm(op.facing ?? (thing.data.facing as number | undefined) ?? 0);
+                let at: Point;
+                if (op.at) {
+                    at = this.b.exactly(place, op.at);
+                } else {
+                    //  beside it, to its right, or to its left by a wall
+                    const wide = ((thing.data.size as { x: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!).x + 0.25;
+                    const turn = (facing * Math.PI) / 180;
+                    const beside = (k: number) => this.b.exactly(place, { x: was.x + Math.cos(turn) * wide * k, y: was.y, z: was.z + Math.sin(turn) * wide * k });
+                    const far = (p: Point) => Math.hypot(p.x - was.x, p.z - was.z);
+                    at = beside(1);
+                    if (far(at) < wide * 0.9 && far(beside(-1)) > far(at)) {
+                        at = beside(-1);
+                    }
+                }
+                const name = nextTitle(title(thing), this.b.thingsIn(place.id).map(title));
+                const made = this.b.kits.resolve(this.b.sp.add(raw.type, place.id, { ...own, title: name, at, facing, by: did }, did, `made ${name} (a copy of ${title(thing)})`));
+                this.b.remember(did, { place: place.id, versions: { [place.id]: this.b.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
+                this.b.last.set(did, made.id);
+                this.b.deps.changed?.();
+                return r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
             }
             case 'move': {
                 const thing = thingOf(op.thing);

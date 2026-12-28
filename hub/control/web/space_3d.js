@@ -156,6 +156,8 @@ export function start(box, map) {
         //  nothing drawn while something else fills the screen (a game at
         //  an arcade's terminal), then on again
         rest: on => view.rest(on),
+        //  what a thing comes to as drawn now, for build mode's panel
+        modelOf: id => view.modelOf(id),
         focus: () => view.canvas?.focus(),
         //  how much it draws, for the page's Debug button; null for its own
         toDetail: detail => view.toDetail(detail),
@@ -2283,6 +2285,33 @@ class View3D {
     cycleDetail() {
         const all = this.details();
         this.toDetail(all[(all.indexOf(this.detail) + 1) % all.length]);
+    }
+
+    //  What |id| comes to as drawn now: its triangles, its pieces, and its
+    //  largest picture's longer side, in pixels; null where it isn't drawn
+    modelOf(id) {
+        const m = this.movers.get(id);
+        if (!m) {
+            return null;
+        }
+        const out = { triangles: 0, draws: 0, picture: 0 };
+        m.group.traverse(o => {
+            if (!o.isMesh || !o.geometry) {
+                return;
+            }
+            const g = o.geometry;
+            const n = g.index ? g.index.count : (g.attributes.position?.count ?? 0);
+            out.triangles += Math.round(n / 3) * (o.isInstancedMesh ? o.count : 1);
+            out.draws++;
+            for (const mat of [o.material].flat()) {
+                for (const v of Object.values(mat ?? {})) {
+                    if (v?.isTexture && v.image) {
+                        out.picture = Math.max(out.picture, v.image.width || 0, v.image.height || 0);
+                    }
+                }
+            }
+        });
+        return out;
     }
 
     //  |detail|, as the person chose; null for none, where it finds its own

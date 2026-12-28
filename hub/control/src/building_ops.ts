@@ -21,6 +21,7 @@ export const Commands = [
     'rename',
     'write',
     'remove',
+    'clone',
     'feature',
     'start',
     'dynamic',
@@ -92,7 +93,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-export const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
+export const Changes = new Set(['make', 'clone', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
 //  the commands about drafts themselves
 export const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
@@ -110,6 +111,7 @@ export const EditOps = [
     'features',
     'history',
     'make',
+    'clone',
     'move',
     'set',
     'remove',

@@ -72,6 +72,10 @@ export interface ArcadeView {
     casts?: string;
     //  the thing that is its server, where it names one
     server?: string;
+    //  the slot its builder named for its saves, and whose they said they are;
+    //  neither where they didn't
+    slot?: string;
+    saves?: (typeof Savers)[number];
     //  its own colour, for its words on a wall
     colour?: string;
     //  the last of what was said in the room's own, for a screen to show with
@@ -119,6 +123,8 @@ export interface Terminal {
     server: string | null;
     serverThing?: string;
     slot: string;
+    //  the slot as its builder named it, if they did
+    named?: string;
     casts: string | null;
     saves?: (typeof Savers)[number];
 }
@@ -161,6 +167,19 @@ export class Arcade {
     }
 
     //  what |server|'s games are called
+    //  every game there is, by its name and what it's called
+    list(): { name: string; title: string }[] {
+        return this.names().map(name => {
+            for (const s of this.servers.values()) {
+                const p = s.games().get(name);
+                if (p) {
+                    return { name, title: p.manifest.name };
+                }
+            }
+            return { name, title: name };
+        });
+    }
+
     titles(server: string): string[] {
         return [...(this.servers.get(server)?.games().values() ?? [])].map(p => p.manifest.name).sort();
     }
@@ -180,6 +199,8 @@ export class Arcade {
             ...(p?.manifest.colour ? { colour: p.manifest.colour } : {}),
             ...(t.casts ? { casts: t.casts } : {}),
             ...(t.serverThing ? { server: t.serverThing } : {}),
+            ...(t.named ? { slot: t.named } : {}),
+            ...(t.saves ? { saves: t.saves } : {}),
             ...(p?.manifest.turns ? { turns: true as const } : {}),
             ...(shared ? { shared: true as const } : {}),
             ...(lines.length ? { lines: namedLines(lines, this.nameOf), whose: lines.map(l => (l[2] ? `person:${l[2]}` : null)) } : {}),

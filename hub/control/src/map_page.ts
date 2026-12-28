@@ -78,6 +78,9 @@ ${RoomSoundCss}
 .face-wheel button { position: absolute; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; padding: 0; border-radius: 50%;
   font-size: 1.5rem; line-height: 1; background: var(--bg); border: 1px solid var(--line); }
 .face-wheel button:hover, .face-wheel button:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); }
+.face-wheel button.worded { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; width: 4.4rem; height: 4.4rem; margin: -2.2rem 0 0 -2.2rem; font-size: 1.4rem; }
+.face-wheel button.worded span { font-size: .72rem; line-height: 1.05; text-align: center; }
+.face-wheel button.danger { border-color: var(--danger, #c0392b); }
 .face-wheel .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--t-xs); color: var(--dim); text-align: center; width: 6rem; pointer-events: none; }
 .world:not(.full):not(:fullscreen) .map-stage .map { max-height: 78vh; }
 /* beside the view: as tall as it, scrolling within (height 0 so it never
@@ -301,6 +304,9 @@ ${WorldCss}
 .build-panel .trio { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin: .2rem 0; }
 .build-panel .trio label { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
 .build-panel .trio input { width: 5.5em; }
+.build-panel table.all { width: 100%; border-collapse: collapse; font-size: var(--t-xs); }
+.build-panel table.all th { text-align: left; font-weight: 400; color: var(--dim); padding: .1rem .6rem .1rem 0; vertical-align: top; white-space: nowrap; }
+.build-panel table.all td { overflow-wrap: anywhere; user-select: text; }
 .map .built.sel rect { stroke: var(--build); stroke-width: 3; }
 .map .turner line { stroke: var(--build); stroke-width: 2; }
 .map .feature path { fill: var(--bg); stroke: var(--build); stroke-width: 1.5; }

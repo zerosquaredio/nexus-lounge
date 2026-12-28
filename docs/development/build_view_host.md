@@ -303,7 +303,7 @@ The map's 2D view and the 3D view move onto the same host API:
    `backdrop` and their setters, `coarse`, `holdMs`, `keyTurn`, `isFull`,
    `toggleFull`, `keysOn`); **acting** as the viewer (`send`, `walkTo`,
    `setYaw`, `useAim`, `useOn`, `throwAim`, `throwAt`, `sitOn`, `edit`,
-   `buildAt`, `select`); **opening** in the page's panels (`openBoard`,
+   `buildAt`, `select`, `wheelOn`); **opening** in the page's panels (`openBoard`,
    `openObject`, `openIface`, `openDeck`, `enterPortal`); **build mode**
    (`building`, `armed`, `selected`); and the page's **drawing**
    (`onDraw`). `viewApi(window.hubMap)` gives the view an object with these
