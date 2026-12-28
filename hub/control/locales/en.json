@@ -362,7 +362,7 @@
         "carry.dropped": "You put {thing} down.",
         "carry.dropping": "You go over to put {thing} down there.",
         "carry.noRoom": "You can't put {thing} down there: there's no room for it, or it's out of reach. You still have it.",
-        "carry.out": "You hold {thing}: let go of it where you like. The mouse wheel takes it nearer or farther; with Shift, it turns it.",
+        "carry.out": "You hold {thing}: let go of it where you like.",
         "carry.let": "You let go of {thing}.",
         "carry.let.noRoom": "There's no room for {thing} there: it's back where you took it from.",
         "carry.far": "{thing} is out of reach: go nearer than {reach} m.",

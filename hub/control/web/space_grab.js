@@ -4,10 +4,26 @@
 //  farther or nearer (or turning it, with Shift), and falls from where it's let go, or flies on if it was
 //  swung. Play, not building:
 //  the hub holds it out for one meanwhile (take and drop with |out|). A press
-//  that doesn't move is a right-click still.
+//  that doesn't move is a right-click still. A finger does it too: held on the
+//  thing till it lifts a little, then dragged; a second one turns it by a twist
+//  and takes it nearer or farther by a pinch. One held and lifted without
+//  moving uses the thing, as ever.
 
 //  pixels a press moves before it's a drag
 const Slip = 6;
+//  and a finger resting on a thing, before it's a look round instead
+const FingerSlip = 10;
+//  how far a thing lifts under a finger, ready to be dragged (metres)
+const Raise = 0.08;
+//  two fingers: how far they twist (degrees) or spread (times as far apart)
+//  before that's meant; and, having twisted, before a spread is
+const TwistLeast = 8;
+const SpreadLeast = 1.15;
+const SpreadThen = 1.4;
+const Hints = {
+    mouse: 'The mouse wheel takes it nearer or farther; with Shift, it turns it.',
+    touch: 'A second finger turns it (twist), or takes it nearer or farther (pinch).',
+};
 //  how often what's behind a thing held is looked for (ms)
 const LookMs = 100;
 //  how often the others there are told where it's carried, and while it stays
@@ -36,6 +52,7 @@ export class Grab {
         this.v = v;
         this.press = null;
         this.last = null;
+        this.hinted = {};
     }
 
     //  The right button down at |e|
@@ -44,11 +61,135 @@ export class Grab {
         this.press = this.v.overBoard ? null : { x: e.clientX, y: e.clientY, id: e.pointerId, on: this.v.under(e), menu: false };
     }
 
+    //  A finger down at |e|: on what may be carried, it takes hold of it if
+    //  it stays there a while and then moves
+    finger(e) {
+        this.rest();
+        const v = this.v;
+        const aiming = v.map.throwAim() || v.map.useAim();
+        const on = v.overBoard || aiming || !v.map.here() ? null : v.under(e);
+        const t = on && 'built' === on.d.kind ? v.map.state().entities.get(on.d.id) : null;
+        if (!t || !t.carry || (t.heldBy && t.heldBy !== v.map.you())) {
+            return;
+        }
+        const p = { x: e.clientX, y: e.clientY, id: e.pointerId, on, touch: true, ready: false };
+        p.timer = setTimeout(() => {
+            p.ready = true;
+        }, v.map.holdMs || 450);
+        this.press = p;
+        this.dragged = false;
+    }
+
+    //  A finger that only rested, gone or looking round
+    rest() {
+        if (this.press) {
+            clearTimeout(this.press.timer);
+            if (!this.press.drag) {
+                this.press = null;
+            }
+        }
+    }
+
+    //  How much |id| is lifted, a finger resting on it: it may be dragged now
+    raise(id) {
+        const p = this.press;
+        return p && p.ready && !p.drag && p.on.d.id === id ? Raise : 0;
+    }
+
+    //  A second finger down at |e|: whether it's for what the first one holds
+    second(e) {
+        const p = this.press;
+        if (!p || !p.touch) {
+            return false;
+        }
+        if (!p.drag || this.v.drag !== p.drag) {
+            this.rest();
+            return false;
+        }
+        if (!p.two && this.last) {
+            const drag = p.drag;
+            p.two = { id: e.pointerId, ...this.apart(e), turn: drag.turn ?? this.facingOf(drag), far: Math.min(drag.far, drag.stop ?? Infinity), twisted: 0, spread: 0 };
+        }
+        return true;
+    }
+
+    //  |e| from the first finger: how far, and which way (degrees)
+    apart(e) {
+        const dx = e.clientX - this.last.clientX;
+        const dy = e.clientY - this.last.clientY;
+        return { d: Math.hypot(dx, dy) || 1, a: (Math.atan2(dy, dx) * 180) / Math.PI };
+    }
+
+    //  The two fingers as they are now: twisted, or spread
+    twoMoved() {
+        const { two, drag } = this.press;
+        if (!two.at) {
+            return;
+        }
+        const now = this.apart(two.at);
+        const by = ((((now.a - two.a) % 360) + 540) % 360) - 180;
+        if (!two.twisted && Math.abs(by) >= TwistLeast) {
+            two.twisted = Math.sign(by) * TwistLeast;
+        }
+        if (two.twisted) {
+            drag.turn = Math.round((two.turn + by - two.twisted) / TurnStep) * TurnStep;
+            //  the short way from where it's drawn
+            drag.turn += 360 * Math.round((drag.shown - drag.turn) / 360);
+        }
+        const k = now.d / two.d;
+        const least = two.twisted ? SpreadThen : SpreadLeast;
+        if (!two.spread && (k >= least || k <= 1 / least)) {
+            two.spread = k > 1 ? least : 1 / least;
+        }
+        if (two.spread) {
+            //  spread, it's larger: nearer
+            drag.far = Math.max(1, Math.min(60, (two.far * two.spread) / k));
+        }
+    }
+
+    //  The way what's held faces
+    facingOf(drag) {
+        return this.v.movers.get(drag.id)?.item.facing || 0;
+    }
+
+    //  A finger of a touch moved; whether that was for this
+    fingerMove(e, p) {
+        if (p.two && e.pointerId === p.two.id) {
+            p.two.at = { clientX: e.clientX, clientY: e.clientY };
+            this.twoMoved();
+            return true;
+        }
+        if (e.pointerId !== p.id) {
+            return !!p.drag;
+        }
+        const far = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+        if (!p.drag) {
+            if (!p.ready && far > FingerSlip) {
+                this.rest();
+                return false;
+            }
+            if (!p.ready || far <= Slip) {
+                return true;
+            }
+            this.last = { clientX: e.clientX, clientY: e.clientY };
+            this.begin(p);
+            return true;
+        }
+        this.last = { clientX: e.clientX, clientY: e.clientY };
+        if (p.two) {
+            this.twoMoved();
+        }
+        return true;
+    }
+
     //  The pointer moved; whether it was this one's
     move(e) {
         const p = this.press;
         if (!p) {
             return false;
+        }
+        if (p.touch) {
+            return this.fingerMove(e, p);
         }
         //  let go where the view couldn't hear of it
         if (!(e.buttons & 2)) {
@@ -70,7 +211,8 @@ export class Grab {
         if (!t) {
             return;
         }
-        this.dragged = true;
+        //  (a menu asked for after it is no right-click: menu)
+        this.dragged = !p.touch;
         const take = said => this.v.map.edit({ op: 'take', thing: on.d.id.replace(/^built:/, ''), out: true }, said);
         if (!t.carry) {
             //  (the hub says why not)
@@ -82,6 +224,8 @@ export class Grab {
             return;
         }
         p.drag.play = true;
+        //  (drawn anew as it's taken: facing as it did)
+        p.drag.shown = this.facingOf(p.drag);
         this.v.drag = p.drag;
         this.v.capture(p.id);
         this.v.canvas.style.cursor = 'grabbing';
@@ -99,6 +243,12 @@ export class Grab {
                     this.v.say(String((r && r.said) || ''));
                 }
                 drag.taken = !!(r && r.ok);
+                const how = p.touch ? 'touch' : 'mouse';
+                if (drag.taken && !this.hinted[how]) {
+                    //  the first time: what else one can do with it
+                    this.hinted[how] = true;
+                    this.v.say(Hints[how]);
+                }
                 done(drag.taken);
             });
         });
@@ -144,8 +294,7 @@ export class Grab {
         const step = e.altKey ? TurnFine : TurnStep;
         const way = -Math.sign(drag.rolled);
         drag.rolled = 0;
-        drag.turn ??= this.v.movers.get(drag.id)?.item.facing || 0;
-        drag.shown ??= drag.turn;
+        drag.turn ??= this.facingOf(drag);
         drag.turn = way > 0 ? (Math.floor(drag.turn / step + 1e-6) + 1) * step : (Math.ceil(drag.turn / step - 1e-6) - 1) * step;
         return true;
     }
@@ -197,7 +346,23 @@ export class Grab {
             return false;
         }
         const drag = p.drag;
+        if (p.touch && e.pointerId !== p.id) {
+            //  the second finger lifted: the first holds it still
+            if (p.two && e.pointerId === p.two.id) {
+                p.two = null;
+            }
+            return !!drag;
+        }
+        const raised = p.touch && this.raise(p.on.d.id) ? this.v.movers.get(p.on.d.id) : null;
         this.stop();
+        if (p.touch && !drag) {
+            //  down again, so what the finger's on is still under it
+            if (raised) {
+                raised.group.position.y -= Raise;
+                raised.group.updateMatrixWorld(true);
+            }
+            return false;
+        }
         if (!drag) {
             //  (where the menu's asked for as the button goes down)
             if (p.menu && !this.dragged && 'pointerup' === e.type) {
@@ -247,6 +412,7 @@ export class Grab {
     }
 
     stop() {
+        clearTimeout(this.press?.timer);
         this.press = null;
         this.last = null;
         this.v.canvas.style.cursor = '';

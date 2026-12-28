@@ -811,6 +811,10 @@ class View3D {
                 if (e.isPrimary) {
                     this.fingers.clear();
                     this.pinch = null;
+                } else if (this.grab.second(e)) {
+                    //  turns what the first one holds, or takes it farther
+                    this.capture(e.pointerId);
+                    return;
                 }
                 this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
                 if (this.fingers.size >= 2) {
@@ -820,6 +824,7 @@ class View3D {
                     this.capture(e.pointerId);
                     return;
                 }
+                this.grab.finger(e);
             }
             down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
             this.capture(e.pointerId);
@@ -827,8 +832,8 @@ class View3D {
         //  (the middle button's scrolling, the browser's, kept away)
         //  With the right button held it opens the wheel of what's under the
         //  pointer (the owner's, 2026-12-28, as Resonite's), in place of
-        //  what the right one began; a thing held stays so. (A second button pressed is a mousedown,
-        //  not a pointerdown)
+        //  what the right one began; a thing held stays so.
+        //  (A second button pressed is a mousedown, not a pointerdown)
         this.on(this.canvas, 'mousedown', e => {
             if (1 !== e.button) {
                 return;
@@ -849,6 +854,10 @@ class View3D {
             //  where the pointer is, for E and F (aimUse)
             this.pointerAt = { clientX: e.clientX, clientY: e.clientY };
             if (this.grab.move(e)) {
+                //  (a finger that holds something no longer looks round)
+                if (this.grab.press?.drag) {
+                    down = null;
+                }
                 return;
             }
             if (this.build.on) {
@@ -911,6 +920,8 @@ class View3D {
         this.on(this.canvas, 'pointerup', e => {
             //  (first, as build mode may have come on meanwhile)
             if (this.grab.up(e)) {
+                down = null;
+                this.fingers.delete(e.pointerId);
                 return;
             }
             if (this.build.on) {
@@ -957,6 +968,8 @@ class View3D {
         });
         this.on(this.canvas, 'pointercancel', e => {
             if (this.grab.up(e)) {
+                down = null;
+                this.fingers.delete(e.pointerId);
                 return;
             }
             if (this.build.on) {
@@ -1873,6 +1886,7 @@ class View3D {
                 if (tumbled || m.tumbled) {
                     this.tumble(m, p, tumbled);
                 }
+                m.group.position.y += this.grab.raise(id);
                 //  (none where there's no floor: a weightless sphere's)
                 m.shadow.visible = above > 0.05 && (this.low || 0) >= 0;
                 m.shadow.position.set(p.x, (m.lift || 0) + 0.02, p.z);
