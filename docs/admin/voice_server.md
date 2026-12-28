@@ -341,9 +341,12 @@ works; with voice off, games can still be played, but show on no wall.
   **End their turn** in the terminal's panel. The log says who ended whose.
 - **Nothing is recorded.**
 
-**What it uses.** The player's browser sends two sizes, 1280×720 (up to
-2.5 Mbit/s) and 640×360 (0.5 Mbit/s), at 30 pictures a second, and
-neither while nobody watches it. Each watcher fetches only the screens in
+**What it uses.** The player's browser sends up to three sizes: 640×360
+(0.5 Mbit/s) and 1280×720 (2.5 Mbit/s), at 30 pictures a second, and, only
+while someone presses **Watch full screen**, 1920×1080 at up to 60 (8 Mbit/s).
+That is 11 Mbit/s of the player's upload at most, and nothing while nobody
+watches. Whoever watches full screen takes up to 8 Mbit/s from the server. Of
+those who watch on the walls, each watcher fetches only the screens in
 sight, at the size they're seen: at most two on Low, four on Medium, eight
 on High. So the most one watcher can take is about 20 Mbit/s, and usually far less.
 The server only passes the pictures on; it doesn't remake them.

@@ -39,7 +39,7 @@ export async function watchAt(game, { join, over }) {
         said.textContent = watchWords(game.title, game.by, state, video && { width: video.videoWidth, height: video.videoHeight, rate: Math.max(0, now - frames) });
         frames = now;
     };
-    const timers = [setInterval(() => room?.want(new Map([[game.who, true]])), WantEvery), setInterval(say, SayEvery)];
+    const timers = [setInterval(() => room?.want(new Map([[game.who, 'full']])), WantEvery), setInterval(say, SayEvery)];
 
     function stop(why = '') {
         if (ended) {

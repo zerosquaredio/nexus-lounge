@@ -403,6 +403,24 @@ describe("a cast's pace", () => {
         hear(60, 400);
         assert.ok(p.fps > back);
     });
+
+    it('is quickest only while someone watches the finest picture, and gives that up first', () => {
+        const p = new CastPace();
+        assert.equal(p.finest(false), false);
+        assert.equal(p.fps, 30);
+        assert.equal(p.finest(true), true);
+        assert.equal(p.fps, 60);
+        for (let i = 0; i < 3; i++) p.heard(30);
+        assert.equal(p.fps, 30);
+        assert.equal(p.finest(false), false, 'as quick as it would be');
+        assert.equal(p.finest(true), true);
+        for (let i = 0; i < 9; i++) p.heard(30);
+        const slowed = p.fps;
+        assert.ok(slowed < 30);
+        p.finest(false);
+        p.finest(true);
+        assert.equal(p.fps, slowed, "slowed for the game's sake stays so");
+    });
 });
 
 describe('watching a game full screen (web/arcade_watch.js)', () => {

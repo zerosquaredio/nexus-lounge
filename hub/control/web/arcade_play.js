@@ -5,16 +5,18 @@
 //  never the cast: the cast may drop frames, or be sent smaller, and the
 //  game goes on as it was.
 
-//  what's sent: the whole picture, and a small one for those far from the
-//  screen or on Low (space_casts.js chooses); neither goes out while nobody
+//  what's sent: the finest picture, for whoever watches it over their whole
+//  screen (arcade_watch.js); one for the wall; and a small one for those far
+//  from it or on Low (space_casts.js chooses). None goes out while nobody
 //  watches it
-export const CastSize = { width: 1280, height: 720, fps: 30 };
-const CastBits = 2_500_000;
+export const CastSize = { width: 1920, height: 1080, fps: 60 };
+const CastBits = 8_000_000;
+const WallCast = [1280, 720, 2_500_000, 30];
 const SmallCast = [640, 360, 500_000, 30];
 //  how many pictures a second are sent: fewer while the game itself runs
 //  slower than |Struggles| (making them is work too, and the player comes
 //  first), and more again once it has run at |Easy| for a while
-const CastRates = [CastSize.fps, 20, 12, 6];
+const CastRates = [CastSize.fps, 30, 20, 12, 6];
 const Struggles = 50;
 const Easy = 58;
 const SlowFor = 3;
@@ -23,7 +25,9 @@ const EasyFor = 20;
 //  Which of CastRates to send at, told each second how fast the game runs
 export class CastPace {
     constructor() {
-        this.step = 0;
+        //  the quickest only while someone watches the finest picture
+        this.top = 1;
+        this.step = 1;
         this.slow = 0;
         this.easy = 0;
         //  a rate that was too much once is tried again later and later
@@ -32,6 +36,19 @@ export class CastPace {
 
     get fps() {
         return CastRates[this.step];
+    }
+
+    //  Whether the finest picture is watched now: true where the rate has
+    //  changed. (One that has slowed for the game's sake stays so)
+    finest(on) {
+        const top = on ? 0 : 1;
+        if (top === this.top) {
+            return false;
+        }
+        const was = this.step;
+        this.step = was === this.top ? top : Math.max(was, top);
+        this.top = top;
+        return was !== this.step;
     }
 
     //  true where the rate has changed. (0: a game showing a menu that
@@ -45,7 +62,7 @@ export class CastPace {
             this.wait *= 2;
             return true;
         }
-        if (this.easy >= this.wait && this.step) {
+        if (this.easy >= this.wait && this.step > this.top) {
             this.step--;
             this.easy = 0;
             return true;
@@ -145,7 +162,9 @@ class GameFrame {
             this.port.postMessage({ type: 'taken' });
         } else if ('rate' === m.type) {
             const fps = Number(m.fps) || 0;
-            if (this.casting && this.pace.heard(fps)) {
+            //  (both heard, whichever changed it)
+            const changed = [this.pace.finest(!!this.options.finest?.()), this.pace.heard(fps)];
+            if (this.casting && changed.includes(true)) {
                 this.ask();
             }
             this.options.onRate(fps, Number(m.quiet) || 0);
@@ -188,6 +207,13 @@ class Cast {
         this.sent++;
     }
 
+    //  whether anyone watches the finest picture now: the voice server has the
+    //  sizes nobody fetches left unmade
+    finest() {
+        const sizes = this.published?.track?.sender?.getParameters().encodings ?? [];
+        return sizes.some(e => e.active && 1 === (e.scaleResolutionDownBy ?? 1));
+    }
+
     //  while the player's away: the last picture, dark, and why, drawn again
     //  each second for whoever comes to watch meanwhile
     rest(on) {
@@ -221,13 +247,13 @@ class Cast {
         this.ctx.fillRect(0, 0, 1, 1);
         this.track = this.canvas.captureStream(CastSize.fps).getVideoTracks()[0];
         this.track.contentHint = 'motion';
-        await this.room.localParticipant.publishTrack(this.track, {
+        this.published = await this.room.localParticipant.publishTrack(this.track, {
             source: Track.Source.Camera,
             name: 'game',
             simulcast: true,
             videoCodec: 'h264',
             videoEncoding: { maxBitrate: CastBits, maxFramerate: CastSize.fps },
-            videoSimulcastLayers: [new VideoPreset(...SmallCast)],
+            videoSimulcastLayers: [new VideoPreset(...SmallCast), new VideoPreset(...WallCast)],
             degradationPreference: 'maintain-framerate',
         });
     }
@@ -288,6 +314,7 @@ export async function playAt(thing, options) {
     const game = new GameFrame(got.game, {
         ...(got.kept ? { kept: got.kept } : {}),
         wall: !!got.casts,
+        finest: () => 'on' === state && !!cast?.finest(),
         //  (one after another, so the last typed is the last kept)
         onSave: text => {
             sending = sending

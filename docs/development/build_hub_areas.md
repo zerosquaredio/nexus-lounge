@@ -512,13 +512,13 @@ moved into the alleys, clear of the shops' doors.
   the game, or a page slowed in the background for 45 seconds, ended the turn and
   the game. Asked for: a session kept until it's reset, it ends, or nobody has used it for
   a while, and players able to hand over the controls.
-  - *Built, on the test hub; not live* (space 1.49, schema 56). **Step away** hides
+  - *Built, live 2026-12-28 UTC* (space 1.49, schema 56). **Step away** hides
     the frame and stops its frames, sound and clock (`games/hub_game.js`); the terminal
     is held, and after five minutes away anyone may take it, though the game stays
     until someone does. Five minutes of nothing done counts as stepping away.
     **Start over** begins it again. The lapse is now 150 seconds, since a page in
     the background may be let tick only once a minute.
-  - *The room's own story, built, on the test hub; not live.* A game whose manifest
+  - *The room's own story, live 2026-12-28 UTC.* A game whose manifest
     says `turns`, at a terminal that casts, keeps its saves on the hub with the
     terminal (`Stories`, `/space/arcade/story`), so the next player goes on from
     them; one who types nothing for a minute may be followed. Zork I, II and III on the
@@ -537,10 +537,13 @@ moved into the alleys, clear of the shops' doors.
     second, 2.5 Mbit/s), Escape to come back. *Built* (`web/arcade_watch.js`);
     tried with two browsers and a voice server on one computer: 24 to 27 pictures
     a second, the player's game as quick as before. *Live.*
-  - *Then:* a finer picture beside it (1920 by 1080, 60 a second, about 8 Mbit/s),
-    sent only while someone watches full screen and the player's computer and
-    connection keep up; each watcher gets what theirs can carry. Measure what it
-    costs the player's game, and the server, by the number watching.
+  - *Then:* a finer picture beside it, 1920 by 1080 at 60 a second. *Built, on the
+    test hub; not live.* The voice server has a size made only while someone
+    fetches it, and 60 a second is the first thing given up when the player's game
+    slows. Measured on one computer: 53 to 57 pictures a second, 8 Mbit/s, the game
+    as quick as before (176 frames a second) with one or two watching; the voice
+    server 4 to 6% of one core; wall viewers alone never have it sent. Not
+    measured: a slow player's computer, over the internet, many watching.
   - Sound stays the player's alone unless they choose to share it.
 - Later: the next street; moving signs; people and sounds; rain.
 

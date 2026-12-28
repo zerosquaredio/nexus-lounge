@@ -6,7 +6,8 @@ import { Room, RoomEvent, Track, VideoQuality } from '../vendor/livekit/livekit-
 
 //  Joined by |pass|, the hub's. |on|: show(who, video), a picture come;
 //  drop(who), one gone; gone(), the room left or lost. What's returned:
-//  want(Map of who: whether the large picture), all others let go; leave()
+//  want(Map of who: 'full' for the finest picture, true for the large one,
+//  false for the small), all others let go; leave()
 export async function joinScreens(pass, on) {
     const room = new Room({ adaptiveStream: false, dynacast: false });
     const shown = new Map();
@@ -52,7 +53,8 @@ export async function joinScreens(pass, on) {
                 if (pub.isSubscribed !== wanted) {
                     pub.setSubscribed(wanted);
                 }
-                const quality = large.get(who.identity) ? VideoQuality.HIGH : VideoQuality.LOW;
+                const size = large.get(who.identity);
+                const quality = 'full' === size ? VideoQuality.HIGH : size ? VideoQuality.MEDIUM : VideoQuality.LOW;
                 if (wanted && asked.get(pub) !== quality) {
                     asked.set(pub, quality);
                     pub.setVideoQuality(quality);
