@@ -27,7 +27,26 @@ Read on its wiki, 2026-12-28 ([Context menu](https://wiki.resonite.com/Context_m
   that only its owner can wear or save it.
 
 The wiki doesn't describe leaving an avatar standing in the world and editing it
-there; that is the owner's own account.
+there; the owner's screenshots show it (2026-12-27).
+
+**Seen in the owner's screenshots** (ten, desktop mode, 2026-12-27):
+
+- **The wheel is the sum of what's so.** Nothing held but the dev tool: Undo, Redo,
+  Locomotion, Scaling, Create New, Open Inspector, Single, Deselect All, Destroy
+  Selected, Unequip. An avatar held and no tool: Duplicate, Save To Inventory, Equip
+  Avatar, Locomotion, Scaling, Laser, Destroy. Both: all twelve, on one ring.
+- **It hides little:** a small ring of separate wedges, clear between them, the words
+  outside it. Each wedge has a coloured edge for its sort (green makes or puts on, blue
+  saves, red destroys, yellow is moving about).
+- **It says how things stand:** "Laser Enabled", "Scaling Disabled", "Single", and what
+  Undo would undo ("Grab Objects"). What can't be done now is greyed, not gone (Redo).
+  The wedge pointed at grows, and its picture shows in the middle.
+- **The inspector stands in the world** beside the avatar, upright and at an angle, and
+  stays while one looks about, with a pin and a cross. The tree is on the left (a tick
+  on each part), the chosen part's fields on the right, with Reset for place, turn and
+  size, Jump To, Bring To, and copy and delete on each component.
+- **An avatar is held like anything else:** its parent goes from "Users" to "Holder".
+- **Tools lie about as things** on a desk and shelves, to be picked up.
 
 ## 2. What we take, and what we don't
 
@@ -72,8 +91,19 @@ there; that is the owner's own account.
    more" on the wheel; in 3D one ring and one arrow for them all. Copies' own
    connections (a terminal's screen and server) go to the copies. Later: selecting by
    dragging a box round things, and a group kept by name.
-5. **Pinning** the panel over the view, and two at once, to compare or to copy a
-   setting across.
+5. **The wheel redrawn, and the panel standing in the world** (proposed from the
+   screenshots; was: pinning the panel over the view).
+   1. The wheel: wedges in a ring one can see through, words outside, a coloured edge by
+      sort, the one pointed at shown in the middle; switches that say how they stand;
+      Undo saying what it undoes; what can't be done now greyed.
+   2. **Redo**, which we don't have (Ctrl+Shift+Z).
+   3. The panel, in 3D, standing beside its thing: the same panel, seen by oneself
+      only, moved by its top edge, closed by its cross. A pin keeps it when something
+      else is selected, so two can be compared, and a setting copied across. On the flat
+      map and on phones it stays where it is now.
+   4. Jump to it, bring it to me, and reset its place, turn and size, in the panel.
+   Later: showing one's panel to others in the room; drawn in the scene itself for VR,
+   where a page's own fields can't be shown.
 6. **Avatars as things** (§4).
 
 ## 4. Avatars as things
