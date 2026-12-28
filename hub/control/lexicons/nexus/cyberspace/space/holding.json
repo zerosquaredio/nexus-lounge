@@ -1,0 +1,35 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.holding",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": ["version", "seq", "person", "thing"],
+      "description": "Someone in the place this viewer stands in carries what they hold out (hold): drawn there, moved smoothly from where it was, till the next one comes, it's let go, or a few seconds pass without one; then, or without at, in front of its holder. Not sent to those who muted them. Since space 1.64.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "person": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Who holds it, as the model names people."
+        },
+        "thing": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Its foot: a point {x, y, z} in metres."
+        }
+      }
+    }
+  }
+}

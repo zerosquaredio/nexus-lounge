@@ -163,6 +163,19 @@ function stepped(dir, run) {
     walkOn();
     return id;
 }
+//  Where those here carry what they hold out (space.holding, 1.64), by the
+//  thing: said several times a second, forgotten after CarriedMs without
+var CarriedMs = 3000, carriedNow = new Map();
+function carriedTo(m) {
+    if (m.at) { carriedNow.set(m.thing, { by: m.person, at: m.at, seen: Date.now() }); } else { carriedNow.delete(m.thing); }
+    if (!threeD && state) { drawSoon(); }
+}
+function heldOut(id) {
+    var c = carriedNow.get(id), t = c && state.entities.get(id);
+    if (!c) { return null; }
+    if (!t || !t.grabbed || t.heldBy !== c.by || Date.now() - c.seen > CarriedMs) { carriedNow.delete(id); return null; }
+    return c.at;
+}
 function posAt(item, zone, when) {
     if (undefined === when && ownWalk && you === item.person && 'world' === item.source) {
         var p = ownWalk.at(hubNow());
@@ -385,7 +398,7 @@ function drawPlaced(zone) {
         var byAt = by ? posAt(by, zone) : null;
         if (byAt && t.grabbed) {
             var gf = (by.facing || 0) * Math.PI / 180;
-            byAt = { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
+            byAt = heldOut(t.id) || { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
         }
         var q = byAt ? project(zone, byAt) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (isPicked(t.id) ? ' sel' : ''), 'data-built': t.id });
         if (dragging && 'thing' === dragging.kind && (dragging.id === t.id || (isPicked(t.id) && isPicked(dragging.id))) && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }

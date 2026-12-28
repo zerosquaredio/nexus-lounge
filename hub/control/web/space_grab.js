@@ -1,7 +1,8 @@
 //  Taking hold of a thing with the right button and letting it go, outside
 //  build mode (the owner's, 2026-12-28, as Resonite's): what its builder lets
 //  be picked up follows the pointer through the air, the mouse wheel taking it
-//  farther or nearer, and falls from where it's let go. Play, not building:
+//  farther or nearer, and falls from where it's let go, or flies on if it was
+//  swung. Play, not building:
 //  the hub holds it out for one meanwhile (take and drop with |out|). A press
 //  that doesn't move is a right-click still.
 
@@ -9,6 +10,18 @@
 const Slip = 6;
 //  how often what's behind a thing held is looked for (ms)
 const LookMs = 100;
+//  how often the others there are told where it's carried, and while it stays
+const TellMs = 100;
+const StillMs = 1000;
+//  a swing: the way it went in the last so many ms; the share of that speed it
+//  is thrown at, and of its speed up that takes it away from one too (a
+//  pointer can't be pushed forward); slower than |SwingLeast| m/s it falls
+const SwingMs = 100;
+const SwingShare = 0.4;
+const SwingAway = 0.9;
+const SwingLeast = 1.8;
+const SwingMost = 15;
+const cm = n => Math.round(n * 100) / 100;
 
 export class Grab {
     //  |v|: the view it is a part of (space_3d.js)
@@ -78,7 +91,8 @@ export class Grab {
                     }
                     this.v.say(String((r && r.said) || ''));
                 }
-                done(!!(r && r.ok));
+                drag.taken = !!(r && r.ok);
+                done(drag.taken);
             });
         });
     }
@@ -97,7 +111,46 @@ export class Grab {
             const want = Math.min(drag.far, drag.stop);
             drag.near = undefined === drag.near ? want : drag.near + (want - drag.near) * 0.35;
             this.v.builder.carryTo(this.last);
+            const ray = this.v.builder.rayAt(this.last);
+            drag.way = (drag.way || []).filter(w => now - w.t <= SwingMs);
+            drag.way.push({ t: now, from: ray.origin.clone(), to: ray.direction.clone() });
+            this.tell(drag, now);
         }
+    }
+
+    //  Where it's carried, for the others there
+    tell(drag, now) {
+        const p = drag.preview;
+        if (!drag.taken || !p) {
+            return;
+        }
+        const was = drag.told;
+        const since = was ? now - was.t : Infinity;
+        if (since >= StillMs || (since >= TellMs && Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z) >= 0.01)) {
+            drag.told = { ...p, t: now };
+            this.v.map.send('hold', { thing: drag.id, at: { x: cm(p.x), y: cm(p.y), z: cm(p.z) } });
+        }
+    }
+
+    //  How it's moving as it's let go (m/s), by the pointer's way as far off
+    //  as it is; null when it's hardly moving
+    swing(drag) {
+        const now = performance.now();
+        const way = (drag.way || []).filter(w => now - w.t <= SwingMs + 50);
+        const [a, b] = [way[0], way[way.length - 1]];
+        if (way.length < 2 || b.t - a.t < 25) {
+            return null;
+        }
+        const far = drag.near ?? drag.far;
+        const at = w => w.to.clone().multiplyScalar(far).add(w.from);
+        const v = at(b).sub(at(a)).multiplyScalar((1000 * SwingShare) / (b.t - a.t));
+        if (v.y > 0) {
+            const k = (v.y * SwingAway) / (Math.hypot(b.to.x, b.to.z) || 1);
+            v.x += b.to.x * k;
+            v.z += b.to.z * k;
+        }
+        const u = v.length();
+        return u < SwingLeast ? null : v.multiplyScalar(Math.min(1, SwingMost / u));
     }
 
     //  The button let go: what's held, there
@@ -121,7 +174,8 @@ export class Grab {
         this.v.drag = null;
         const at = drag.preview || drag.from;
         //  drawn there until the hub has it on its way
-        const settle = { id: drag.id, preview: at, until: performance.now() + 5000, letGo: true };
+        const v = drag.preview && 'pointerup' === e.type ? this.swing(drag) : null;
+        const settle = { id: drag.id, preview: at, until: performance.now() + 5000, letGo: true, swing: v, began: performance.now() };
         this.v.settle = settle;
         void p.taken.then(ok => {
             const over = () => {
@@ -133,8 +187,7 @@ export class Grab {
                 over();
                 return;
             }
-            const cm = n => Math.round(n * 100) / 100;
-            this.v.map.edit({ op: 'drop', out: true, at: { x: cm(at.x), y: cm(at.y), z: cm(at.z) } }, r => {
+            this.v.map.edit({ op: 'drop', out: true, at: { x: cm(at.x), y: cm(at.y), z: cm(at.z) }, ...(v ? { swing: { x: cm(v.x), y: cm(v.y), z: cm(v.z) } } : {}) }, r => {
                 settle.answered = true;
                 if (!r || !r.ok) {
                     over();
@@ -152,6 +205,7 @@ export class Grab {
         this.stop();
         if (drag && this.v.drag === drag) {
             this.v.drag = null;
+            this.v.map.send('hold', { thing: drag.id });
         }
     }
 

@@ -1373,6 +1373,7 @@ export function createSite(deps: SiteDeps): Site {
                                 return building!.edit(did, op, strings.choose([], accept), unitSystemOf(first || Source));
                             }
                           : undefined,
+                      carriedAt: building ? (did, thing, at) => building!.carrying.carriedAt(did, thing, at) : undefined,
                       editing: building ? () => building!.capabilities() : undefined,
                       buildingOf: building ? (did, accept) => building!.buildingOf(did, strings.choose([], accept)) : undefined,
                       streamsGone: building ? did => building!.streamsGone(did) : undefined,

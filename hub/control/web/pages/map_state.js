@@ -82,6 +82,8 @@ function apply(message) {
     if (/\.said$/.test(message.$type)) { voiceLine(message); return; }
     //  a face or emoji shown here (build_avatars.md, faces and the wheel)
     if (/\.expressed$/.test(message.$type)) { expressed(message); return; }
+    //  where someone carries what they hold out
+    if (/\.holding$/.test(message.$type)) { carriedTo(message); return; }
     var fresh = /\.snapshot$/.test(message.$type);
     if (fresh) {
         base = message.$type.replace(/\.snapshot$/, '');

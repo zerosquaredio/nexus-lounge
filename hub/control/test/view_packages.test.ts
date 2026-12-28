@@ -90,6 +90,7 @@ describe("a view's package", () => {
         assert.equal(actOf('edit', 'sit'), 'use');
         assert.equal(actOf('edit', 'take'), 'carry');
         assert.equal(actOf('edit', 'throw'), 'carry');
+        assert.equal(actOf('hold'), 'carry');
         assert.equal(actOf('edit', 'make'), 'build');
         assert.equal(actOf('edit', 'remove'), 'build');
         assert.equal(actOf('build'), 'build');

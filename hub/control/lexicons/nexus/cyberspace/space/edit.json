@@ -84,6 +84,7 @@
         },
         "swap": { "type": "boolean", "description": "For wear: what one wore left standing in its place (1.58)." },
         "out": { "type": "boolean", "description": "For take: the thing held out in front of one, where the view's pointer carries it, not in the hand, from as far as one reaches (12 m on this hub), nobody walking. For drop, with at: what one holds out let go at that point in the air, to fall from there and tumble onto what is below; back where it was taken from when there is no room for it (1.63)." },
+        "swing": { "type": "unknown", "description": "For drop with out: how it was moving as it was let go, {x, y, z} in metres a second. Fast enough, it is thrown so, no harder than one throws a thing of its weight; else it falls (1.64)." },
         "ownSize": { "type": "boolean", "description": "For facts, in place of size: the size of its own (1.55): its kit's, else its model's as made, else its kind's." },
         "file": { "type": "string", "maxLength": 600, "description": "For copy: a file shared with one, by its sha256, its path or its name (1.22)." },
         "thing": {

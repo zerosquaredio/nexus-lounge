@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.hold",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": ["thing"],
+      "description": "Where one carries what one holds out (take with out), several times a second as it goes and once a second while it stays, so those in one's place see it there; without at, in front of one again. Passed on (holding) and kept nowhere. Since space 1.64.",
+      "properties": {
+        "thing": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "The thing, as the model names it (built:i15)."
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Its foot: a point {x, y, z} in metres, as edit's at. No farther from one than one reaches."
+        }
+      }
+    }
+  }
+}

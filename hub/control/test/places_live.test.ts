@@ -289,6 +289,56 @@ describe('places in the live model', () => {
         assert.deepEqual(live.uses(), [], 'gone with her page');
     });
 
+    it('passes on where someone carries what they hold out, to the others there (space.hold, 1.64)', () => {
+        const { world, sources, profiles, registry } = setup();
+        const Cara = 'did:plc:caracaracaracaracaracara';
+        profiles.signedIn({ did: Cara, handle: 'cara.example' });
+        let t = 1_000_000;
+        //  (what they hold is the building's to say: building.test.ts)
+        const carriedAt = (did: string, thing: string, at: { x: number; y: number; z: number }) => (Ana === did && 'built:i2' === thing ? { ...at, x: Math.min(12, at.x) } : null);
+        const live = new Live({ ...sources, carriedAt }, { sessionValid: () => true }, () => {}, () => t);
+        const [ana, ben, cara] = [peer(), peer(), peer()];
+        const join = (did: string, p: ReturnType<typeof peer>) => {
+            const v = {
+                you: `person:${did}`, did, bbs: null, actor: did, allowed: () => true, why: () => '', muter: did,
+                view: { entities: [], presence: [], groups: [], links: [] } as LiveState, peer: p, at: null, atSince: '', acted: 0, said: [],
+            };
+            live.viewers.add(v as never);
+            world.enter(did);
+            return v;
+        };
+        const [va, vb] = [join(Ana, ana), join(Ben, ben)];
+        join(Cara, cara);
+        world.go(Cara, 'north');
+        const hold = (m: object, v = va) => live.hear(v as never, JSON.stringify({ $type: 'nexus.cyberspace.dev.space.hold', ...m }));
+        const got = (p: ReturnType<typeof peer>) => p.sent.filter(m => String(m.$type).endsWith('.holding'));
+        hold({ thing: 'built:i2', at: { x: 40, y: 1.5, z: 2 } });
+        assert.deepEqual(got(ben).map(m => [m.person, m.thing, m.at]), [[`person:${Ana}`, 'built:i2', { x: 12, y: 1.5, z: 2 }]]);
+        checkSpace(JSON.stringify(got(ben)[0]));
+        assert.equal(got(ana).length, 0, 'her own view has it');
+        assert.equal(got(cara).length, 0, 'not in another place');
+        //  in front of her again
+        hold({ thing: 'built:i2' });
+        assert.equal(got(ben)[1]!.at, undefined);
+        //  nothing she doesn't hold, nor by others, nor nonsense
+        hold({ thing: 'built:i3', at: { x: 0, y: 0, z: 0 } });
+        hold({ thing: 'built:i2', at: { x: 0, y: 0, z: 0 } }, vb);
+        hold({ thing: 'built:i2', at: { x: '1', y: 0, z: 0 } });
+        hold({ thing: 'built:i2', at: 7 });
+        hold({});
+        assert.equal(got(ben).length, 2);
+        //  so many a second
+        t += 2000;
+        for (let i = 0; i < 40; i++) {
+            hold({ thing: 'built:i2', at: { x: 0, y: 0, z: 0 } });
+        }
+        assert.equal(got(ben).length, 2 + 15);
+        t += 2000;
+        new Moderation(registry.db).mute(Ben, `person:${Ana}`, '@ana.example');
+        hold({ thing: 'built:i2', at: { x: 0, y: 0, z: 0 } });
+        assert.equal(got(ben).length, 2 + 15, 'not to someone who muted her');
+    });
+
     it('shows a face or an emoji to those in the place, the person too, but not to those who muted them (space.express, 1.29)', () => {
         const { world, sources, profiles, registry } = setup();
         const Cara = 'did:plc:caracaracaracaracaracara';

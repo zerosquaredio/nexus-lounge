@@ -1,4 +1,4 @@
-//  The view API, version 1.12 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.13 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -22,8 +22,9 @@
 //  pickPart, the part of a thing's model chosen in its panel; 1.11: partOn's own metres to
 //  a unit, and whether bones hold it, for its handles;
 //  1.12: throwAt's point with its height, y, for putting a thing down on
-//  another: throwAim is on for that too)
-export const ViewApiVersion = '1.12';
+//  another: throwAim is on for that too; 1.13: heldOut, where someone carries what they
+//  hold out)
+export const ViewApiVersion = '1.13';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -47,6 +48,7 @@ export const ViewCalls = {
         'gridOf', //  a chessboard's squares, last move, turn and clocks
         'posAt', //  where an entity is at a time (walks, flights), as the map agrees
         'hubNow', //  the hub's clock now, ms: a globe and the sky turned to it
+        'heldOut', //  where a thing someone holds out is carried just now, if they say
         'physicsOf', //  a place's physics (gravity and the rest)
         'walkingHere', //  whether a person is walking into the place
         'joinScreens', //  what's cast to the screens there, to watch
@@ -146,7 +148,7 @@ const UseEdits = ['use', 'touch', 'sit', 'stand', 'tune', 'interface', 'files', 
 export const ActKinds = {
     move: ['go', 'approach', 'walk', 'jump', 'head', 'stop', 'face', 'express'],
     use: ['use'],
-    carry: [],
+    carry: ['hold'],
     //  building in words; every edit not another act's is building too
     build: ['build'],
 };

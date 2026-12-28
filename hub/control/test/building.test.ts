@@ -1287,6 +1287,30 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(pick(await letGo(Ben, 0, 1, -2)), [false, 'carry.let.noRoom']);
         assert.ok(!e().heldBy && Math.hypot(e().at.x - 1, e().at.z - 1.5) < 0.03, JSON.stringify(e().at));
         assert.deepEqual(pick(await letGo(Ben, 0, 1, 0)), [false, 'carry.nothing']);
+        //  carried where the pointer has it, no farther than one reaches; and
+        //  let go in a swing, thrown from there, no harder than one throws
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 0, z: -2 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 1, y: 0.5, z: 0.5 } });
+        clock += 20_000;
+        assert.equal(building.carrying.carriedAt(Ben, 'built:i2', { x: 0, y: 1, z: 0 }), null, 'not held');
+        await take(Ben);
+        assert.deepEqual(building.carrying.carriedAt(Ben, 'built:i2', { x: 0, y: 1.234, z: 0 }), { x: 0, y: 1.23, z: 0 });
+        assert.equal(building.carrying.carriedAt(Ana, 'built:i2', { x: 0, y: 1, z: 0 }), null);
+        const far = building.carrying.carriedAt(Ben, 'built:i2', { x: 900, y: 90, z: 0 })!;
+        assert.ok(far.x < 12 && far.y! <= 10, JSON.stringify(far));
+        const swing = { x: 4, y: 3, z: 0 };
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'drop', out: true, at: { x: -1, y: 1, z: 1 }, swing })), [true, 'carry.thrown']);
+        const p = e().flight![0]!;
+        assert.ok(Math.hypot(p.at.x + 1, p.at.y! - 1, p.at.z - 1) < 0.02 && Math.abs(p.v.x - 4) < 0.1 && Math.abs(p.v.y! - 3) < 0.2, JSON.stringify(p));
+        clock += 20_000;
+        assert.ok(e().at.x > 0.5, JSON.stringify(e().at));
+        await take(Ben);
+        await building.edit(Ben, { op: 'drop', out: true, at: { x: -1, y: 1, z: 1 }, swing: { x: 0, y: 900, z: 900 } });
+        assert.ok(Math.hypot(e().flight![0]!.v.y!, e().flight![0]!.v.z) < 16);
+        clock += 60_000;
+        //  hardly moving: it falls
+        await take(Ben);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'drop', out: true, at: { x: 1, y: 0, z: 1.5 }, swing: { x: 1, y: 0, z: 0 } })), [true, 'carry.let']);
         //  who may pick it up may send it home; not out of another's hands
         await take(Ana);
         assert.deepEqual(pick(await building.edit(Ben, { op: 'home', thing: 'i2' })), [false, 'carry.home.mayNot']);
@@ -2193,7 +2217,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.63', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.64', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition', 'figure']);
     });

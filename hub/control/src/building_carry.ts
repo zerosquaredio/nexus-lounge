@@ -25,6 +25,8 @@ import type { Instance } from './world_store.ts';
 
 //  how high above their feet one can put a thing (metres)
 const ReachUp = 2.2;
+//  a thing let go of moving at least so fast is thrown (m/s)
+const SwingLeast = 1.8;
 
 export class BuildingCarry {
     private readonly b: Building;
@@ -256,7 +258,13 @@ export class BuildingCarry {
             }
             const spot = f ? { x: f.at.x, z: f.at.z } : 'line' in input ? undefined : input.op.at;
             if (spot) {
-                return !('line' in input) && input.op.out ? this.letGo(did, spot, place, t) : this.dropAt(did, spot, place, t);
+                if ('line' in input || !input.op.out) {
+                    return this.dropAt(did, spot, place, t);
+                }
+                //  swung: thrown from there (so many a minute: else it falls)
+                const w = input.op.swing;
+                const swung = !!w && Math.hypot(w.x, w.y ?? 0, w.z) >= SwingLeast && !!this.b.loose.grabbedBy(did) && !this.throws.full(did);
+                return swung ? this.throwHeld(did, input, rest, place, t) : this.letGo(did, spot, place, t);
             }
             //  what a grabber holds out goes first (10d), where it is
             const grabbed = this.b.loose.grabbedBy(did);
@@ -787,6 +795,26 @@ export class BuildingCarry {
         return r('carry.dropping', { thing: the });
     }
 
+    //  |spot|, no farther from |did| than one reaches, nor out of their place
+    private withinReach(did: string, spot: { x: number; y?: number; z: number }): Point & { y: number } {
+        const { world } = this.b.deps;
+        const s = world.where.get(did)!;
+        const me = world.whereNow(s);
+        const { box } = world.physicsIn(s.place);
+        const k = Math.min(1, ToolReach / (Math.hypot(spot.x - me.x, spot.z - me.z) || 1));
+        const p = outlineOf({ x: box.hx * 2, z: box.hz * 2, ...(box.shape ? { shape: box.shape } : {}) }).inside({ x: me.x + (spot.x - me.x) * k, z: me.z + (spot.z - me.z) * k });
+        const cm = (n: number) => Math.round(n * 100) / 100 + 0;
+        return { x: cm(p.x), y: cm(Math.min(box.height, Math.max(0, spot.y ?? 0))), z: cm(p.z) };
+    }
+
+    //  Where |did| carries |thing| (its id in the live model), if they hold
+    //  it out, to be passed on to those there (live.ts, space.hold); null
+    //  if they don't
+    carriedAt(did: string, thing: string, at: { x: number; y?: number; z: number }): Point | null {
+        const held = this.b.loose.grabbedBy(did);
+        return held && `built:${held.id}` === thing && this.b.deps.world.where.get(did)?.place === held.place ? this.withinReach(did, at) : null;
+    }
+
     //  What one holds out, let go at |spot| in the air: it falls from there,
     //  or stands on what it's on. As far off as one reaches at most; back
     //  where it was taken from when there's no room for it
@@ -800,8 +828,7 @@ export class BuildingCarry {
         }
         const the = withArticle(title(this.b.kits.resolve(raw)), 'the');
         const me = world.whereNow(world.where.get(did)!);
-        const k = Math.min(1, ToolReach / (Math.hypot(spot.x - me.x, spot.z - me.z) || 1));
-        const at = { x: me.x + (spot.x - me.x) * k, y: Math.max(0, spot.y ?? 0), z: me.z + (spot.z - me.z) * k };
+        const at = this.withinReach(did, spot);
         const mine = () => {
             const now = this.b.loose.get(held.id);
             return now?.held === did && !!now.play?.attrs?.grabbed && now.place === place.id;
@@ -1075,7 +1102,9 @@ export class BuildingCarry {
         const boost = grabbed && inHand && 'grab' === this.b.kits.resolve(inHand).data.tool ? GrabBoost : 1;
         const top = Math.min(ThrowMaxSpeed, throwSpeed('number' === typeof thing.data.weight ? (thing.data.weight as number) : Weight) * boost);
         const ahead = grabbed ? this.grabAt(did) : null;
-        const from = ahead ? point(ahead.x, ahead.z, (me.y ?? 0) + HandHeight) : point(me.x, me.z, (me.y ?? 0) + HandHeight);
+        //  let go of in a swing: from where it was, as it was moving
+        const swing = op.out && op.at ? op.swing : undefined;
+        const from = swing ? this.withinReach(did, op.at!) : ahead ? point(ahead.x, ahead.z, (me.y ?? 0) + HandHeight) : point(me.x, me.z, (me.y ?? 0) + HandHeight);
         let v: { x: number; y: number; z: number };
         let facing = s.facing ?? held.facing;
         const lift = Number(thing.data.lift ?? 0);
@@ -1089,7 +1118,7 @@ export class BuildingCarry {
         const leaving = (facing: number) => ({
             place: place.id,
             //  held by its foot, a tall thing's middle a little above the hand
-            from: { x: from.x, y: from.y! + Math.min(0.3, body!.size.y / 2), z: from.z },
+            from: { x: from.x, y: from.y! + (swing ? body!.size.y / 2 : Math.min(0.3, body!.size.y / 2)), z: from.z },
             facing,
             body: body!,
             //  its own bounce; else half what the place would give a ball
@@ -1103,7 +1132,13 @@ export class BuildingCarry {
             return { x: v.z * k, y: 0, z: -v.x * k };
         };
         let thrown: Thrown | null = null;
-        if (op.at) {
+        if (swing) {
+            const u = Math.hypot(swing.x, swing.y ?? 0, swing.z);
+            const k = Math.min(1, top / u);
+            v = { x: swing.x * k, y: (swing.y ?? 0) * k, z: swing.z * k };
+            facing = held.facing;
+            thrown = engine?.throw({ ...leaving(facing), v, spin: over(v, 4) }) ?? null;
+        } else if (op.at) {
             //  toward a spot: launched at 45° (level where there's no
             //  gravity), its speed found so it rests there, or as near
             const dx = op.at.x - from.x;

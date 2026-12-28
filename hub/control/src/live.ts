@@ -110,6 +110,8 @@ export const MaxMovesPerMinute = 900;
 export const Faces = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
 export const Emoji = ['👍', '👋', '❤️', '😂', '😮', '😢', '😠', '🎉', '❓', '❗', '💤', '🤔'] as const;
 export const MaxExpressedPerMinute = 30;
+//  where one carries what one holds out: a view says so ten times a second
+export const MaxHoldsPerSecond = 15;
 const BbsNameRe = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 //  closed because access ended (a client should not just reconnect)
 export const AccessEnded = 4403;
@@ -578,6 +580,9 @@ export interface LiveSources {
     //  done or refused, its code, the ids of what it made and the sentence;
     //  and what the edit API takes, sent on connecting (space.editing)
     edit?: (did: string, op: unknown, accept: string | undefined) => Promise<EditReply>;
+    //  where someone carries |thing|, held out, as it may be passed on; null
+    //  if they don't hold it
+    carriedAt?: (did: string, thing: string, at: { x: number; y: number; z: number }) => { x: number; y?: number; z: number } | null;
     editing?: () => { space: string; ops: string[]; kinds: string[] };
     //  someone's build mode (space.building), in their language, sent when
     //  a stream opens; and their last stream gone, which ends it
@@ -1150,6 +1155,8 @@ interface Viewer {
     moved?: number[];
     //  when their recent faces and emoji came (MaxExpressedPerMinute)
     expressed?: number[];
+    //  and where they carried what they hold out (MaxHoldsPerSecond)
+    holds?: number[];
     //  their browser's languages, as it said them, for replies in theirs
     accept?: string;
 }
@@ -1595,6 +1602,16 @@ export class Live {
             this.express(v, message as { face?: unknown; emoji?: unknown });
             return;
         }
+        //  { "$type": "<nsid>.hold", "thing": "built:i15", "at": { "x", "y", "z" } }
+        if (`${this.nsid}.hold` === message?.$type) {
+            const times = (v.holds ?? []).filter(t => t > now - 1000);
+            v.holds = times;
+            if (times.length < MaxHoldsPerSecond) {
+                times.push(now);
+                this.hold(v, message as { thing?: unknown; at?: unknown });
+            }
+            return;
+        }
         const edits = `${this.nsid}.edit` === message?.$type;
         const said = (edits ? (v.edited ?? []) : v.said).filter(t => t > minute);
         v[edits ? 'edited' : 'said'] = said;
@@ -2013,23 +2030,40 @@ export class Live {
         }
         v.acted = this.now();
         const person = `person:${v.actor}`;
-        const line = JSON.stringify({
-            $type: `${this.nsid}.expressed`,
-            version: LiveVersion,
-            seq: this.seq,
-            person,
-            ...(face ? { face } : { emoji }),
-        });
+        return this.show(v, place, { $type: `${this.nsid}.expressed`, version: LiveVersion, seq: this.seq, person, ...(face ? { face } : { emoji }) });
+    }
+
+    //  Where someone carries what they hold out, to the others in their
+    //  place (their own view drew it there already); kept nowhere
+    private hold(v: Viewer, m: { thing?: unknown; at?: unknown }): number {
+        const place = v.actor ? this.sources.world?.where.get(v.actor)?.place : undefined;
+        const { x, y, z } = (m.at ?? { x: 0, y: 0, z: 0 }) as Record<string, unknown>;
+        if (!v.actor || !place || 'string' !== typeof m.thing || ![x, y, z].every(n => 'number' === typeof n && Number.isFinite(n))) {
+            return 0;
+        }
+        const at = this.sources.carriedAt?.(v.actor, m.thing, { x: x as number, y: y as number, z: z as number });
+        if (!at) {
+            return 0;
+        }
+        v.acted = this.now();
+        return this.show(v, place, { $type: `${this.nsid}.holding`, version: LiveVersion, seq: this.seq, person: `person:${v.actor}`, thing: m.thing, ...(m.at ? { at } : {}) }, false);
+    }
+
+    //  |message|, of what |v| does, to those standing in |place| who haven't
+    //  muted them; |own|: their own view too
+    private show(v: Viewer, place: string, message: object, own = true): number {
+        const world = this.sources.world;
+        const person = `person:${v.actor}`;
+        const line = JSON.stringify(message);
         let sent = 0;
         for (const w of this.viewers) {
-            if (!w.actor || world?.where.get(w.actor)?.place !== place) {
+            if ((w === v && !own) || !w.actor || world?.where.get(w.actor)?.place !== place) {
                 continue;
             }
             if (w.muter && w.actor !== v.actor && this.sources.presence.moderation?.muted(w.muter).has(person)) {
                 continue;
             }
-            w.peer.send(line);
-            sent++;
+            sent += this.send(w, line) ? 1 : 0;
         }
         return sent;
     }

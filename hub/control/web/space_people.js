@@ -18,6 +18,8 @@ import { gateFrame } from './wire_plan.js';
 //  (radians); the grid things snap to, and their turning steps
 //  how far in front a grabber holds a thing out (building.ts GrabAhead)
 const GrabAhead3d = 2;
+//  how soon one carried elsewhere is drawn where it was said to be (ms)
+const CarryEaseMs = 70;
 
 //  how far a look with no joints (so no sitting pose) sinks into a seat,
 //  as a share of its height: about its legs, hidden in the seat
@@ -643,6 +645,19 @@ export class People {
     //  unturned); null if they aren't drawn here
     inHand(item, zone, held = null) {
         const by = this.v.movers.get(item.heldBy);
+        const out = item.grabbed && held ? this.v.map.heldOut(item.id) : null;
+        if (out) {
+            //  carried by its holder's pointer: smoothly to where that is
+            const now = performance.now();
+            const was = held.out || held.group.position;
+            const k = 1 - Math.exp((held.outAt || now - 16) / CarryEaseMs - now / CarryEaseMs);
+            held.out = { x: was.x + (out.x - was.x) * k, y: was.y + ((out.y || 0) - was.y) * k, z: was.z + (out.z - was.z) * k };
+            held.outAt = now;
+            return held.out;
+        }
+        if (held) {
+            held.out = held.outAt = null;
+        }
         if (by && item.grabbed) {
             //  held out by a grabber (10d): in front, at chest height
             const g = by.group, yaw = g.rotation.y;

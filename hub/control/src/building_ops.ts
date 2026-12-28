@@ -293,6 +293,8 @@ export interface EditOp {
     //  for take: held out where one points, not in the hand; for drop: let go
     //  there, in the air (at), to fall
     out?: boolean;
+    //  and how it was moving as it was let go (m/s)
+    swing?: { x: number; y?: number; z: number };
     //  for wear: what one wore left in its place
     swap?: boolean;
     //  step 10a: for facts, who may carry it and where it may go; for
@@ -831,7 +833,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op.terminal = v as 'all' | string[];
     }
-    for (const k of ['at', 'by'] as const) {
+    for (const k of ['at', 'by', 'swing'] as const) {
         if (undefined === m[k]) {
             continue;
         }

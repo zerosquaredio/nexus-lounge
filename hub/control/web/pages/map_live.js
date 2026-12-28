@@ -147,7 +147,7 @@ window.hubMap = {
     standing: function () { return state ? standing() : null; },
     here: function () { var z = state && shownZone(), m = state && standing(); return !!(z && m && m.place === z.id); },
     peopleAt: peopleAt, mobsAt: mobsAt, thingsAt: thingsAt, objectsOf: objectsOf,
-    emblemOf: emblemOf, describe: describe, nameOf: nameOf, posAt: posAt, physicsOf: physicsOf,
+    emblemOf: emblemOf, describe: describe, nameOf: nameOf, posAt: posAt, heldOut: heldOut, physicsOf: physicsOf,
     //  a satellite picked in a view (H50 step 3): on the world map too
     showSatellite: showSatellite,
     presenceOf: presenceOf, walkingHere: walkingHere, canOpen: canOpen, gridOf: gridOf,
