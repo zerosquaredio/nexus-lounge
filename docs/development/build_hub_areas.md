@@ -499,8 +499,8 @@ moved into the alleys, clear of the shops' doors.
   off, and SAVE keeps one place, both in their browser.
   - Later: the cabinet's own screen in the room showing the game live. The retro
     machines cast to no screen, so what's played there can't be watched.
-- **Games as things people can share** (from the owner's question, 2026-12-27; an
-  idea, to be agreed). Today a terminal is an ordinary built thing whose `arcade`
+- **Games as things people can share** (from the owner's question, 2026-12-27; now
+  part of [build_arcade_parts.md](build_arcade_parts.md), the owner's of 2026-12-28). Today a terminal is an ordinary built thing whose `arcade`
   fact names a game folder on the hub; only the hub's admin can add a game. Later:
   a game folder in someone's node, shared like a model, that a terminal can name;
   copying the terminal would keep the name, and the folder could be copied node to
@@ -528,7 +528,7 @@ moved into the alleys, clear of the shops' doors.
     rather than names; a muted person's name isn't given to who muted them, but the
     picture on the wall is the same for all.
   - Later: the wall showing the story while
-    nobody plays; larger text from a phone's cast.
+    nobody plays (build_arcade_parts.md, step 1); larger text from a phone's cast.
   - *Or handing over the controls only:* the game stays on the first player's
     computer, the other's keys sent to it through the hub or the voice server and
     the picture sent back. Works with any game, two at once too; slower by the trip
