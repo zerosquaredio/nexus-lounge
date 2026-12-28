@@ -154,6 +154,7 @@ function showBuildNow() {
         gatesOpen = false;
         if (gatesBox) { gatesBox.hidden = true; }
         if (asking) { endAsk(); }
+        freshStood();
         return;
     }
     //  with a tool picked, what to do next, where it will be seen
@@ -806,8 +807,12 @@ function showUndoing() {
     refreshWheel();
 }
 function removeThing(id) { edit({ op: 'remove', thing: id.replace(/^built:/, '') }); select(null); }
-//  its panel, open at everything there is to say of it
+//  its panel, open at everything there is to say of it: in 3D, stood beside it
 function inspect(id) {
+    if (standPanel(id)) {
+        select(id, true);
+        return;
+    }
     buildOpen[InspectName] = true;
     select(id);
     fillPanel();
@@ -1148,6 +1153,7 @@ function select(id, still) {
     selected = id;
     also = [];
     picking = false;
+    if (id) { dropLoose(id); }
     fillPanel();
     if (state) { draw(); }
     //  a thing newly picked: its panel brought into sight where it opened
@@ -1230,7 +1236,14 @@ function fillPanel() {
     if (!t || !building.on) { buildPanel.hidden = true; return; }
     var several = picked();
     if (several.length > 1 || picking) { groupPanel(several); return; }
+    //  standing in the 3D view already, it isn't here too
+    if (stoodOf(t.id)) { buildPanel.hidden = true; return; }
     buildPanel.hidden = false;
+    thingPanel(buildPanel, t, buildOpen, function () { select(null); });
+}
+//  All there is to set of the thing |t|, put in |panel|: |opens|, which of its
+//  sections are open, by name; |close|, what its Close does
+function thingPanel(panel, t, opens, close) {
     var id = t.id.replace(/^built:/, '');
     var field = function (label, value, max, long) {
         var l = html('label', label + ' ');
@@ -1239,11 +1252,11 @@ function fillPanel() {
         f.maxLength = max;
         if (long) { f.rows = 2; }
         l.appendChild(f);
-        buildPanel.appendChild(l);
+        panel.appendChild(l);
         return f;
     };
-    buildPanel.appendChild(html('h3', t.title || t.kind));
-    buildPanel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+    panel.appendChild(html('h3', t.title || t.kind));
+    panel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
     var title = field('Name', t.title, 60, false);
     var about = field('Description', t.description, 1000, true);
     var text = 'sign' === t.kind ? field('What it reads', t.text, 280, true) : null;
@@ -1255,7 +1268,7 @@ function fillPanel() {
     height.step = '0.25';
     height.value = String((t.at && t.at.y) || 0);
     hl.appendChild(height);
-    buildPanel.appendChild(hl);
+    panel.appendChild(hl);
     //  its facts and lean (5b): set here, by the handles in 3D, or typed
     var numbers = function (title, fields) {
         var line = html('div', undefined, 'trio'), named = title.replace(/[:,]?\s*$/, '');
@@ -1274,7 +1287,7 @@ function fillPanel() {
             line.appendChild(l);
             return i;
         });
-        buildPanel.appendChild(line);
+        panel.appendChild(line);
         return out;
     };
     var box0 = t.size || KindSizes[t.kind] || KindSizes.decoration;
@@ -1351,7 +1364,7 @@ function fillPanel() {
         add.appendChild(ab);
         rbox.appendChild(add);
     }
-    buildPanel.appendChild(rbox);
+    panel.appendChild(rbox);
     //  who may pick it up and where it may be taken (10a)
     var choice = function (label, now, options) {
         var l = html('label', label + ' ');
@@ -1363,7 +1376,7 @@ function fillPanel() {
             s.appendChild(op);
         });
         l.appendChild(s);
-        buildPanel.appendChild(l);
+        panel.appendChild(l);
         return s;
     };
     //  its look from the library, or a built-in shape (looks step c)
@@ -1494,10 +1507,10 @@ function fillPanel() {
         var d = html('details', undefined, 'bsec');
         d.setAttribute('data-section', name);
         d.appendChild(html('summary', name));
-        d.open = !!buildOpen[name];
-        d.addEventListener('toggle', function () { buildOpen[name] = d.open; });
+        d.open = !!opens[name];
+        d.addEventListener('toggle', function () { opens[name] = d.open; });
         parts.forEach(function (x) { if (x) { d.appendChild(x); } });
-        buildPanel.appendChild(d);
+        panel.appendChild(d);
         return d;
     };
     var labelOf = function (f) { return f && f.parentNode; };
@@ -1517,7 +1530,7 @@ function fillPanel() {
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them
     //  for now)
-    if (t.globe) { section('Wiring', [labelOf(inputSel)]); } else { buildPanel.removeChild(labelOf(inputSel)); }
+    if (t.globe) { section('Wiring', [labelOf(inputSel)]); } else { panel.removeChild(labelOf(inputSel)); }
     if (arGame && ('decoration' === t.kind || t.arcade || t.serves)) { section('Games', [labelOf(arGame), labelOf(arServer), labelOf(arCasts), labelOf(arSaves), labelOf(arSlot), labelOf(arServes)]); }
     if (arFrom) { section('Screen', [labelOf(arFrom)]); }
     section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
@@ -1658,7 +1671,7 @@ function fillPanel() {
         }, kitRow);
     }
     button('Copy', 'Another like it, beside it (Ctrl and D)', function () { copyThing(t.id); });
-    button('Close', 'Deselect it', function () { select(null); });
+    button('Close', 'Deselect it', close);
     button('Remove', 'Take it away (Undo brings it back)', function () { removeThing(t.id); }, row, 'danger small');
-    buildPanel.appendChild(row);
+    panel.appendChild(row);
 }

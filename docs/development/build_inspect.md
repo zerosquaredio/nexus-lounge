@@ -108,7 +108,12 @@ there; the owner's screenshots show it (2026-12-27).
       grabbed with the right button and carried about the room, nearer and farther with
       the mouse wheel, and left where it's let go. A pin keeps it when something
       else is selected, so two can be compared, and a setting copied across. On the flat
-      map and on phones it stays where it is now.
+      map and on phones it stays where it is now. *Built on the test hub*
+      (`web/space_panel.js` places the page's own panel over the view with a CSS
+      matrix from the camera; `web/pages/map_stood.js` opens, pins, fills and closes
+      them; `thingPanel` in `map_build.js` fills any panel for any thing). Things
+      themselves are carried the same way (`carry` in `space_build.js`).
+      Later: a setting dragged from one panel to another.
    4. Jump to it, bring it to me, and reset its place, turn and size, in the panel.
    Later: the panel a real thing of the room, that others see and may be handed; drawn in the scene itself for VR,
    where a page's own fields can't be shown.

@@ -48,6 +48,7 @@ import { PickPixels, StarSky } from './space_globe.js';
 import {
     faces, label, LabelLayer, LabelSizes, NearLabelMetres, PersonLabelScale, tagAt, tagEye, Tags, tagScale,
 } from './space_labels.js';
+import { StandingPanels } from './space_panel.js';
 import { People } from './space_people.js';
 import { RoomLight } from './space_light.js';
 import { RoomMaker } from './space_room.js';
@@ -158,6 +159,9 @@ export function start(box, map) {
         rest: on => view.rest(on),
         //  what a thing comes to as drawn now, for build mode's panel
         modelOf: id => view.modelOf(id),
+        //  a panel of the page's stood beside a thing (build mode), and away
+        stand: (el, id) => view.panels.stand(el, id),
+        unstand: el => view.panels.drop(el),
         focus: () => view.canvas?.focus(),
         //  how much it draws, for the page's Debug button; null for its own
         toDetail: detail => view.toDetail(detail),
@@ -437,6 +441,7 @@ class View3D {
         this.view.className = 'view';
         this.view.append(this.canvas, tools, this.fps, this.by, this.soundCredit, this.told);
         this.stage.append(this.view);
+        this.panels = new StandingPanels(this);
         this.tools = tools;
         this.help = help;
         box.append(help, this.stage);
@@ -547,6 +552,9 @@ class View3D {
             'wheel',
             e => {
                 e.preventDefault();
+                if (this.builder.carryBy(e)) {
+                    return;
+                }
                 this.zoom(e.deltaY > 0 ? 1 : -1);
             },
             { passive: false }
@@ -1895,6 +1903,7 @@ class View3D {
         };
         this.gateways.drawPortals();
         this.drawFrame();
+        this.panels.draw();
         if (this.bench && this.bench.sampling) {
             this.bench.calls += this.drawnNow.calls;
             this.bench.triangles += this.drawnNow.triangles;
@@ -2456,6 +2465,7 @@ class View3D {
 
     stop() {
         this.stopped = true;
+        this.panels.stop();
         this.casts?.stop();
         cancelAnimationFrame(this.frame);
         this.starSky?.dispose();

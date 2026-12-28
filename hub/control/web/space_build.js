@@ -26,7 +26,7 @@ const facingTo = (dx, dz) => ((((Math.atan2(dx, -dz) * 180) / Math.PI) % 360) + 
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const BuildHelp =
-    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Right-click it, or press R, for its wheel: copy, turn, inspect, remove; the middle button, for what there is to add. Hold or right-click the floor to walk there; keys walk too.';
+    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold the right button on it to carry it, the mouse wheel then taking it farther or nearer. Right-click it, or press R, for its wheel: copy, turn, inspect, remove; the middle button, for what there is to add. Hold or right-click the floor to walk there; keys walk too.';
 
 const BuildHelpTouch =
     'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it; hold it for its wheel. Hold the floor to walk there.';
@@ -409,6 +409,10 @@ export class Builder {
         if (mouse && (2 === e.button || 1 === e.button || e.shiftKey)) {
             e.preventDefault();
             this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), slide: true, button: e.button, more: 0 === e.button, pan: this.v.build.pan.clone() };
+            //  the right button on a thing: held and moved, it's carried
+            if (2 === e.button) {
+                this.v.drag = this.carry(e);
+            }
             return;
         }
         if (mouse && 0 !== e.button) {
@@ -461,6 +465,54 @@ export class Builder {
         }
     }
 
+    //  What the right button takes hold of, to carry it (the owner's,
+    //  2026-12-27, as Resonite's): the thing under it, or all those selected
+    //  if it's one of them; as far off as it was taken, wherever it's pointed
+    carry(e) {
+        const hit = this.pick(e);
+        if ('built' !== hit.kind || this.v.map.armed()) {
+            return null;
+        }
+        const id = hit.o.userData.id;
+        const all = this.several();
+        const group = all && all.includes(id) ? this.middleOf(all) : null;
+        const m = this.v.movers.get(id);
+        const from = group ? group.at.get(id).p.clone() : m ? m.group.position.clone() : null;
+        if (!from) {
+            return null;
+        }
+        return { kind: 'thing', carry: true, id, ...(group ? { group } : {}), from, far: this.v.camera.position.distanceTo(hit.point), grab: hit.point.clone().sub(from), moved: false };
+    }
+
+    carryTo(e) {
+        const d = this.v.drag;
+        const zone = this.v.map.zone();
+        if (!zone || !zone.layout) {
+            return;
+        }
+        d.moved = true;
+        d.last = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey };
+        const at = this.rayAt(e).at(d.far, new Vector3()).sub(d.grab);
+        const p = outlineOf(zone.layout.size).inside({ x: snapTo(at.x, e.altKey), z: snapTo(at.z, e.altKey) });
+        const y = snapTo(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)), e.altKey);
+        if (d.group) {
+            this.groupTo(d, { x: p.x - d.from.x, y: y - d.from.y, z: p.z - d.from.z }, 0);
+            return;
+        }
+        d.preview = { x: p.x, y, z: p.z };
+    }
+
+    //  The mouse wheel while one's carried: farther, or nearer. Whether it was
+    carryBy(e) {
+        const d = this.v.drag;
+        if (!d?.carry) {
+            return false;
+        }
+        d.far = Math.max(1, Math.min(60, d.far * (e.deltaY < 0 ? 1.08 : 1 / 1.08)));
+        this.carryTo(e);
+        return true;
+    }
+
     //  Where a dragged part of the room is to go: the pointer, at the
     //  height it was taken, less where on it it was taken
     grabbed(e, d) {
@@ -502,6 +554,10 @@ export class Builder {
             p.moved = true;
         }
         if (!p.moved) {
+            return;
+        }
+        if (this.v.drag?.carry) {
+            this.carryTo(e);
             return;
         }
         if (p.slide) {
@@ -622,6 +678,10 @@ export class Builder {
             return;
         }
         const held = performance.now() - p.at >= (this.v.map.holdMs || 450);
+        if (d?.carry && d.moved) {
+            this.finishDrag(d);
+            return;
+        }
         if (p.slide) {
             //  the middle button, not moved: one's own wheel
             if (!p.moved && 1 === p.button) {

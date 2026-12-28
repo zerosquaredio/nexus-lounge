@@ -464,7 +464,8 @@ just now is greyed. With a thing selected it has:
 - **To floor**: stands it on the floor where it is.
 - **Inspect**: opens its panel at **Everything about it**: its id, its model and
   who made it, how many triangles it's drawn with, what it's wired to, and every
-  setting the hub keeps for it. You change them in the parts above that.
+  setting the hub keeps for it. You change them in the parts above that. In 3D on a
+  computer the panel stands in the room beside its thing (see below).
 - **Add…**: something new here.
 - **Undo** (also **Ctrl+Z**) and **Redo** (**Ctrl+Shift+Z** or **Ctrl+Y**), each saying
   what it would undo or do again: "moving lamp". Both are in the build bar too.
@@ -472,6 +473,34 @@ just now is greyed. With a thing selected it has:
 
 With nothing selected, the wheel has what you can add. Outside build mode, R is
 still your faces and emoji.
+
+#### Panels that stand in the room
+
+In 3D on a computer, **Inspect** stands the thing's panel beside it, with a dashed
+line to the thing it belongs to. It stays there while you look round, and turns to
+face you if you go too far to its side. Only you see it.
+
+- **Carry it**: hold the right mouse button anywhere on it and drag, or hold the left
+  one on its top edge. Turn the mouse wheel while you hold it to push it away or
+  bring it nearer. Let go to leave it there.
+- **Pin it** (📌) to keep it open while you inspect something else, so you can
+  compare two or copy a setting from one to the other. Up to six can be pinned. One
+  that isn't pinned closes when you select another thing.
+- **Close it** with its ×, or Escape if it isn't pinned. They all close when you stop
+  building, leave the place or reload the page.
+
+What you type in a panel is kept until you press **Save**, even if someone changes the
+thing meanwhile. On a phone, on the flat map and in a narrow window, the panel is
+below the view as before.
+
+#### Carrying a thing with the right button
+
+In 3D, hold the right mouse button on a thing and drag to carry it through the air; the
+mouse wheel, while you hold it, takes it farther or nearer. If it's one of several
+selected, they all come. It keeps to the quarter metre (hold **Alt** for the
+centimetre), and Undo puts it back. Dragging with the left button still moves it along
+at its own height. To slide the view, drag with the middle button, or with the right
+one on the floor or empty space.
 
 ### Several things at once
 

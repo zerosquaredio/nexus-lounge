@@ -282,6 +282,8 @@ function to3d() {
 function to2d() {
     leaveView();
     if (view3d) {
+        stood.slice().forEach(dropStood);
+        if (selected) { fillPanel(); }
         //  build mode's parts back where they were
         stage.insertBefore(buildBar, stage.firstChild);
         stage.appendChild(buildPanel);

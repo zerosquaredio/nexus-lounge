@@ -318,6 +318,20 @@ ${WorldCss}
 .build-panel table.all { width: 100%; border-collapse: collapse; font-size: var(--t-xs); }
 .build-panel table.all th { text-align: left; font-weight: 400; color: var(--dim); padding: .1rem .6rem .1rem 0; vertical-align: top; white-space: nowrap; }
 .build-panel table.all td { overflow-wrap: anywhere; user-select: text; }
+.space-3d .stood { position: absolute; inset: 0; z-index: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
+.space-3d .stood .stands { position: absolute; left: 0; top: 0; z-index: 1; width: 23rem; box-sizing: border-box; transform-origin: 0 0; display: flex; flex-direction: column; pointer-events: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 24px rgba(0, 0, 0, .5); overflow: hidden; }
+.space-3d .stood .stands:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.space-3d .stood .stands.held { border-color: var(--build); cursor: grabbing; user-select: none; }
+.space-3d .stood .top { display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2) var(--s1) var(--s3); border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; user-select: none; }
+.space-3d .stood .top h3 { flex: 1 1 auto; margin: 0; font-size: var(--t-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-3d .stood .top button { flex: none; margin: 0; width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 50%; line-height: 1; }
+.space-3d .stood .top .pin[aria-pressed="true"] { background: var(--build); border-color: var(--build); }
+.space-3d .stood .top .cross { font-size: 1.1rem; }
+.space-3d .stood .build-panel, .world:fullscreen .space-3d .stood .build-panel, .world.full .space-3d .stood .build-panel { flex: 0 1 auto; min-height: 0; max-height: none; margin: 0; border-left: 0; overflow-y: auto; overscroll-behavior: contain; }
+.space-3d .stood .build-panel > h3 { display: none; }
+.space-3d .stood .build-panel > h3 + p { margin: 0 0 var(--s2); }
+.space-3d .stood i { position: absolute; left: 0; top: 0; height: 0; border-top: 2px dashed var(--build); opacity: .8; transform-origin: 0 0; }
+.space-3d .stood i[hidden] { display: none; }
 .map .built.sel rect { stroke: var(--build); stroke-width: 3; }
 .map .turner line { stroke: var(--build); stroke-width: 2; }
 .map .feature path { fill: var(--bg); stroke: var(--build); stroke-width: 1.5; }
@@ -571,7 +585,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_update.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_stood.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
 const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
     pageVersion,
