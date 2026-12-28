@@ -119,6 +119,19 @@ describe('throws that meet what is in a place', () => {
         assert.ok(n > 5 && n < 3000, `${n} throws, then none for a while`);
     });
 
+    it('falls from where it lay when what held it up is gone, and stays while it is there', async () => {
+        const t = await made();
+        const body = boxBody(0.3, 0.2, 0.2);
+        const at = (y: number) => ({ place: 'room', from: { x: 0, y, z: -2.6 }, facing: 180, lay: Up, body, keeps: 0.2, passes: () => false });
+        assert.equal(t.fall({ ...at(0.9), solids: () => [table] }), 'stays');
+        const fell = t.fall({ ...at(0.9), solids: () => [] });
+        assert.ok(fell && 'stays' !== fell && Math.abs(fell.legs[0]!.at.y!) < 0.02);
+        //  by its edge, it tips off
+        const edge = t.fall({ ...at(0.9), from: { x: 0, y: 0.9, z: -1.95 }, solids: () => [table] });
+        assert.ok(edge && 'stays' !== edge && Math.abs(edge.legs[0]!.at.y!) < 0.05);
+        assert.equal(t.fall({ ...at(0.1), solids: () => [] }), 'stays', 'on the floor');
+    });
+
     it('is let out of what it begins in, and turns with its facing', async () => {
         const t = await made();
         const around: Solid = { at: { x: 0, y: 1, z: 0 }, half: { x: 0.4, y: 1, z: 0.4 }, turn: Up };

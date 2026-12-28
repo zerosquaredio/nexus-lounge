@@ -38,23 +38,22 @@ export class BuildingThrows {
         if (!t) {
             return;
         }
-        const files = new Set<string>();
-        for (const { i } of this.things(placeId, true)) {
-            const sha = t.model(i.data);
-            if (sha) {
-                files.add(sha);
-            }
-        }
-        void Promise.all([t.engine.ready(), t.shapes.want(files)]).then(() => t.engine.warm(placeId, () => this.solids(placeId)));
+        void Promise.all([t.engine.ready(), t.shapes.want(this.files(placeId))]).then(() => t.engine.warm(placeId, () => this.solids(placeId)));
+    }
+
+    //  the files of the models in |placeId|
+    private files(placeId: string): string[] {
+        return this.things(placeId, true).flatMap(({ i }) => this.b.deps.throws!.model(i.data) ?? []);
     }
 
     //  What's in |placeId| now, as it lies; |held| those in hands too
-    private things(placeId: string, held = false): { i: Instance; l: Loose | undefined }[] {
+    //  (|landed|: those in the air where they'll come down)
+    private things(placeId: string, held = false, landed = false): { i: Instance; l: Loose | undefined }[] {
         const loose = new Map(this.b.loose.all().map(l => [l.id, l]));
         const out: { i: Instance; l: Loose | undefined }[] = [];
         for (const raw of this.b.store.instances()) {
             const l = loose.get(raw.id);
-            if ((l?.place ?? raw.place) !== placeId || !isBuilt(raw) || (!held && l && (l.held || legAt(l, this.b.now())))) {
+            if ((l?.place ?? raw.place) !== placeId || !isBuilt(raw) || (!held && l && (l.held || (!landed && legAt(l, this.b.now()))))) {
                 continue;
             }
             const i = this.b.kits.resolve(raw);
@@ -82,8 +81,9 @@ export class BuildingThrows {
         return { box, worn: { shape, sha256: sha256!, scale: k, turn: about('y', -front), size: { x: c * x + s * z, y, z: s * x + c * z } } };
     }
 
-    //  What a thrown thing meets in |placeId|
-    solids(placeId: string): Solid[] {
+    //  What a thrown thing meets in |placeId|; or |but|, one settling there
+    //  after the others
+    solids(placeId: string, but?: string): Solid[] {
         const out: Solid[] = (this.b.deps.world.place(placeId)?.solids ?? []).map(({ from, to, height }) => {
             const high = height ?? this.b.deps.world.physicsIn(placeId).box.height;
             return {
@@ -93,9 +93,9 @@ export class BuildingThrows {
                 wall: true,
             };
         });
-        for (const { i, l } of this.things(placeId)) {
+        for (const { i, l } of this.things(placeId, false, undefined !== but)) {
             const at = i.data.at as Vec | undefined;
-            if (!at || 'figure' === i.data.kind) {
+            if (!at || but === i.id || 'figure' === i.data.kind) {
                 continue;
             }
             const foot = { x: at.x, y: at.y ?? 0, z: at.z };
@@ -137,6 +137,137 @@ export class BuildingThrows {
             }
         }
         return out;
+    }
+
+    //  ---- falling, when what held a thing up is gone
+
+    //  each place with thrown things lying in it: what stood there when last
+    //  looked at, each by what matters of it, and where
+    private readonly stood = new Map<string, Map<string, { is: string; at: Vec; r: number }>>();
+    //  those near a change, to be looked at (in the air: once they're down)
+    private readonly shaken = new Set<string>();
+    private looking = false;
+    private settling: Promise<void> = Promise.resolve();
+
+    //  Something changed, perhaps what a thrown thing lies on: looked at once,
+    //  after whatever is changing it is done
+    look(): void {
+        if (this.looking || !this.b.deps.throws) {
+            return;
+        }
+        this.looking = true;
+        this.settling = Promise.resolve().then(async () => {
+            this.looking = false;
+            try {
+                await this.lookNow();
+            } catch (e) {
+                this.b.deps.log?.(`throws: settling: ${(e as Error).message}`);
+            }
+        });
+    }
+    //  when what was asked is done (tests)
+    settled(): Promise<void> {
+        return this.settling;
+    }
+
+    private async lookNow(): Promise<void> {
+        const lying = this.b.loose.all().filter(l => !l.held && l.play?.half);
+        const places = new Set(lying.map(l => l.place));
+        for (const p of this.stood.keys()) {
+            if (!places.has(p)) {
+                this.stood.delete(p);
+            }
+        }
+        for (const p of places) {
+            const now = new Map<string, { is: string; at: Vec; r: number }>();
+            for (const { i, l } of this.things(p)) {
+                const { at, facing, tilt, size, front, solid, openings, look, shape, kind } = i.data;
+                const scale = Number(l?.play?.attrs?.scale ?? 1);
+                const box = (size as Vec | undefined) ?? KindSizes[String(kind)] ?? KindSizes.decoration!;
+                now.set(i.id, { is: JSON.stringify([at, facing, tilt, size, front, solid, openings, look, shape, scale]), at: at as Vec, r: (Math.hypot(box.x, box.z) / 2) * scale });
+            }
+            const was = this.stood.get(p);
+            this.stood.set(p, now);
+            //  where something came, went or changed (nothing, looked at for
+            //  the first time)
+            const spots = was && [...new Set([...was.keys(), ...now.keys()])].filter(id => was.get(id)?.is !== now.get(id)?.is).map(id => ({ id, on: [was.get(id), now.get(id)] }));
+            for (const l of lying.filter(x => p === x.place)) {
+                const r = 0.15 + (now.get(l.id)?.r ?? 0.5);
+                if (spots?.some(s => s.id !== l.id && s.on.some(o => o && Math.hypot(o.at.x - l.at.x, o.at.z - l.at.z) < o.r + r))) {
+                    this.shaken.add(l.id);
+                }
+            }
+        }
+        const down = (id: string) => {
+            const l = this.b.loose.get(id);
+            return l && !l.held && l.play?.half ? l : null;
+        };
+        for (const id of this.shaken) {
+            if (!down(id)) {
+                this.shaken.delete(id);
+            }
+        }
+        const due = [...this.shaken].map(down).filter(l => !legAt(l!, this.b.now())) as Loose[];
+        if (!due.length) {
+            return;
+        }
+        const t = this.b.deps.throws!;
+        await Promise.all([t.engine.ready(), t.shapes.want(new Set(due.flatMap(l => this.files(l.place))))]);
+        let fell = false;
+        //  the lowest first: what lies on it comes down on it
+        for (const { id } of due.sort((a, b) => (a.at.y ?? 0) - (b.at.y ?? 0))) {
+            const l = down(id);
+            if (l && !legAt(l, this.b.now())) {
+                const went = this.fall(l);
+                if (null === went) {
+                    //  not now: looked at again at the next change
+                    continue;
+                }
+                fell ||= went;
+            }
+            this.shaken.delete(id);
+            //  the hub's other work between
+            await new Promise(ok => setImmediate(ok));
+        }
+        if (fell) {
+            this.b.deps.changed?.();
+        }
+    }
+
+    //  |l| let go where it lies; whether it fell, null where that can't be
+    //  worked out now
+    private fall(l: Loose): boolean | null {
+        const raw = this.b.store.byId(l.id);
+        if (!raw) {
+            return false;
+        }
+        const thing = this.b.kits.resolve(raw);
+        const scale = Number(l.play?.attrs?.scale ?? 1);
+        const body = this.body(thing, scale);
+        const lies = this.lies(l);
+        const { engine } = this.b.deps.throws!;
+        const went = engine.fall({
+            place: l.place,
+            from: { x: l.at.x, y: (l.at.y ?? 0) + (lies?.mid ?? body.size.y / 2), z: l.at.z },
+            facing: l.facing,
+            lay: lies?.turn ?? turnFacing(l.facing),
+            body,
+            keeps: 'number' === typeof thing.data.bounce ? thing.data.bounce : 0.3,
+            passes: () => false,
+            solids: p => this.solids(p, l.id),
+        });
+        if (!went || 'stays' === went) {
+            return went && false;
+        }
+        const start = this.b.now();
+        const legs = went.legs.map(g => ({ place: g.place, start: start + g.startMs, end: start + g.endMs, at: g.at, pieces: g.pieces }));
+        const { at, end } = legs[legs.length - 1]!;
+        const attrs = l.play?.attrs;
+        this.b.loose.set({ ...l, at, facing: went.facing, since: end, play: { legs, half: body.size.y / 2, ...(went.lies ? { lies: { ...went.lies, scale } } : {}), ...(attrs ? { attrs } : {}) } });
+        const later = this.b.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+        //  (a little after, as timers may run a hair early)
+        later(end - start + 20, () => this.b.deps.changed?.());
+        return true;
     }
 
     //  How |l| lies, as large as it is now; null where it stands

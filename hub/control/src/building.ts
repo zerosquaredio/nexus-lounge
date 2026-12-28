@@ -246,11 +246,20 @@ export class Building {
     }
 
     constructor(deps: BuildingDeps) {
-        this.deps = deps;
+        //  (whatever changes may have held up something thrown onto it)
+        this.deps = {
+            ...deps,
+            changed: () => {
+                deps.changed?.();
+                this.throwing.look();
+            },
+        };
         this.now = deps.now ?? Date.now;
         this.loose = new LooseThings(deps.store.db);
         this.resets = new ResetTimes(deps.store.db);
         //  its partitions stop walking (web/partition.js)
+        //  what stands where thrown things lie, as the hub starts
+        this.throwing.look();
         deps.world.builtBlocks = place => this.blocksIn(place);
         deps.world.madeIn = place =>
             this.store
@@ -422,7 +431,8 @@ export class Building {
                     e.flight = leg.pieces;
                     e.since = new Date(leg.start).toISOString();
                     if (l.play?.half) {
-                        e.turned = { mid: l.play.half, half: l.play.half };
+                        const half = Math.round(l.play.half * 1000) / 1000;
+                        e.turned = { mid: half, half };
                     }
                     //  lifted (10e): views draw its arcs with the lighter gravity
                     const lift = Number(this.kits.resolve(i).data.lift ?? 0);

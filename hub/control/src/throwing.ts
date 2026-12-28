@@ -57,6 +57,8 @@ export interface Throw {
     //  its middle, as it leaves
     from: Vec;
     facing: number;
+    //  one let go where it lies, turned so (what held it up may be gone)
+    lay?: Turn;
     v: Vec;
     //  a spin, radians a second about each axis
     spin: Vec;
@@ -221,6 +223,19 @@ export class Throwing {
         return this.timed(t, () => this.go(t));
     }
 
+    //  The way it falls from where it lies, what's there having changed;
+    //  'stays' where it's held up still, null where that can't be said now
+    fall(t: Omit<Throw, 'v' | 'spin' | 'lay'> & { lay: Turn }): Thrown | 'stays' | null {
+        const still = { x: 0, y: 0, z: 0 };
+        const thrown = this.throw({ ...t, v: still, spin: still });
+        if (!thrown) {
+            return null;
+        }
+        const { at, turn } = thrown.legs[0]!.pieces.at(-1)!;
+        const by = hypot(at.x - t.from.x, at.y + t.body.size.y / 2 - t.from.y, at.z - t.from.z);
+        return by < 0.03 && between(turn!, t.lay) < 0.12 ? 'stays' : thrown;
+    }
+
     //  The way it goes thrown so as to rest at |to| (or as near as is found),
     //  its speed up to |top|; |first| the formula's guess at it
     throwAt(t: Omit<Throw, 'v'>, to: { x: number; z: number }, velocity: (u: number) => Vec, first: number, top: number): Thrown | null {
@@ -276,7 +291,7 @@ export class Throwing {
         const legs: ThrownLeg[] = [];
         const half = t.body.size.y / 2;
         let place = this.world.place(t.place)!;
-        let now = { p: t.from, v: t.v, q: turnFacing(t.facing), w: t.spin };
+        let now = { p: t.from, v: t.v, q: t.lay ?? turnFacing(t.facing), w: t.spin };
         let startMs = 0;
         for (;;) {
             const { physics } = this.world.physicsIn(place.id);
@@ -324,7 +339,7 @@ export class Throwing {
         //  clear of the walls and the floor
         const outline = outlineOf(place.size);
         const inside = outline.inside(from.p, min(flat + 0.01, min(outline.hx, outline.hz) * 0.9));
-        const at = { x: inside.x, y: max(from.p.y, min(reach, size.y / 2) + 0.01), z: inside.z };
+        const at = t.lay ? from.p : { x: inside.x, y: max(from.p.y, min(reach, size.y / 2) + 0.01), z: inside.z };
         const quat = (q: Turn) => ({ x: q[0], y: q[1], z: q[2], w: q[3] });
         world.gravity = { x: 0, y: -physics.g, z: 0 };
         const m = 1 / (t.body.round ? 10 : 12);
@@ -346,8 +361,9 @@ export class Throwing {
         const off: Rapier.Collider[] = [];
         try {
             const collider = world.createCollider(desc.setDensity(0).setFriction(0.6).setRestitution(t.keeps).setRestitutionCombineRule(R.CoefficientCombineRule.Max), body);
-            //  what it begins in lets it out
-            world.intersectionsWithShape(body.translation(), body.rotation(), collider.shape, c => {
+            //  what it begins in lets it out (not one that lies there: it
+            //  touches what holds it up)
+            !t.lay && world.intersectionsWithShape(body.translation(), body.rotation(), collider.shape, c => {
                 if (loose.has(c.handle)) {
                     off.push(c);
                 }

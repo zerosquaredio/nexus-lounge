@@ -1027,7 +1027,8 @@ export class BuildingCarry {
         for (const leg of played.slice(1)) {
             later(Math.max(0, leg.start - this.b.now()), () => this.b.deps.changed?.());
         }
-        later(Math.max(0, last.end - this.b.now()), () => {
+        //  (a little after, as timers may run a hair early)
+        later(Math.max(0, last.end - this.b.now()) + 20, () => {
             const now = this.b.loose.get(held.id);
             if (now && !now.held && now.play?.legs?.length && now.play.legs[now.play.legs.length - 1]!.end === last.end) {
                 this.event({ thing: held.id, event: 'landed', by: did, place: last.place, at: now.at });

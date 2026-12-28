@@ -1170,6 +1170,22 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         const end = l.play!.legs!.at(-1)!.pieces.at(-1)!;
         assert.deepEqual(end.turn, lies.turn);
         assert.ok(Math.abs(end.at.y + 0.15 - (e().at.y! + lies.mid)) < 0.006);
+        //  a little nudge of something elsewhere: it stays
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'lamp', at: { x: 4, z: 3 } });
+        await building.throwing.settled();
+        assert.equal(e().flight, undefined);
+        //  the table moved from under it: it falls to the floor, and lies there
+        const over = e().at.y!;
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 3.5, z: 2 } });
+        await building.throwing.settled();
+        assert.ok(e().flight?.length, 'it falls');
+        assert.ok(e().flight![0]!.at.y > over - 0.2);
+        const fallen = building.loose.get('i2')!;
+        building.now = () => fallen.since + 1;
+        assert.ok(Math.abs(e().at.y!) < 0.02, `on the floor: ${JSON.stringify(e().at)}`);
+        building.deps.changed!();
+        await building.throwing.settled();
+        assert.equal(e().flight, undefined, 'and stays there');
         //  picked up, it's upright in one's hand
         world.walk(Ana, e().at.x, e().at.z);
         await building.say(Ana, '/take book');
@@ -1180,6 +1196,44 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         building.now = () => start + 120_000;
         assert.ok((await building.edit(Ana, { op: 'throw', facing: 0 })).ok);
         assert.ok(e().flight && !e().turned);
+    });
+
+    it('lets fall what lay on something removed, or picked up', async () => {
+        const { building, world, quiet } = made();
+        const engine = new Throwing(world);
+        building.deps.throws = { engine, shapes: { get: () => null, want: async () => {} }, model: () => null };
+        await engine.ready();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        let now = Date.now();
+        building.now = () => now;
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'book', at: { x: 0, z: 2 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 0.2, y: 0.1, z: 0.2 } });
+        await building.say(Ana, '/carry book any');
+        const e = () => building.entities('en').find(x => 'built:i1' === x.id)!;
+        for (const [n, away] of ['/remove crate', '/take crate'].entries()) {
+            await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'crate', at: { x: 0, z: -2 } });
+            await building.edit(Ana, { op: 'facts', thing: `i${n + 2}`, size: { x: 2, y: 0.6, z: 2 } });
+            await building.say(Ana, '/carry crate any');
+            //  (put down on the book, it pushes it out)
+            await building.throwing.settled();
+            now += 60_000;
+            world.walk(Ana, e().at.x, e().at.z);
+            await building.say(Ana, '/take book');
+            quiet();
+            assert.ok((await building.edit(Ana, { op: 'throw', at: { x: 0, z: -2 } })).ok);
+            now = building.loose.get('i1')!.since + 1;
+            quiet();
+            await building.throwing.settled();
+            assert.ok(Math.abs(e().at.y! - 0.6) < 0.02 && !e().flight, `on the crate: ${JSON.stringify(e().at)}`);
+            world.walk(Ana, 0, -0.8);
+            await building.say(Ana, away);
+            quiet();
+            await building.throwing.settled();
+            assert.ok(e().flight?.length, `${away}: it falls`);
+            now = building.loose.get('i1')!.since + 1;
+            assert.ok(Math.abs(e().at.y!) < 0.02);
+        }
     });
 
     it('resets a place (10c): now by its owners, every so many hours, or once it has been empty a while; what is held stays held', async () => {
