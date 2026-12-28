@@ -527,8 +527,8 @@ moved into the alleys, clear of the shops' doors.
     hub signs them (`src/story_lines.ts`), not the player's page, and keeps accounts
     rather than names; a muted person's name isn't given to who muted them, but the
     picture on the wall is the same for all.
-  - *The wall showing the story while nobody plays:* built on the test hub,
-    2026-12-27 (build_arcade_parts.md, step 1).
+  - *The wall showing the story while nobody plays:* live 2026-12-28 UTC
+    (build_arcade_parts.md, step 1), with the game server tower.
   - Later: larger text from a phone's cast.
   - *Or handing over the controls only:* the game stays on the first player's
     computer, the other's keys sent to it through the hub or the voice server and
