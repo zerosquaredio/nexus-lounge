@@ -5,7 +5,7 @@ holds, its dev tool and the inspector opened on any object, and avatars that are
 objects like any other: copied, left standing in the air, edited, and put on like
 a suit of clothes.
 
-Status: steps 1 to 3 are live (2026-12-28); §5's step 1 is built, on the test hub; the rest
+Status: steps 1 to 3 are live (2026-12-28); §5's step 1 is live too (parts); the rest
 is proposed.
 
 ## 1. What Resonite does
@@ -256,7 +256,7 @@ To settle first, each with the step that needs it:
 - How it's drawn: the list is applied in every view alike (3D at each Detail), and a lighter
   copy must keep the parts' and materials' names for it to work at Low.
 
-### Step 1 as built, 2026-12-28 (space 1.59; not live yet)
+### Step 1, live 2026-12-28 (space 1.59)
 
 A thing's panel has **Parts**: its model's parts in a tree, read from its file. Each has Hide;
 the one chosen is outlined in 3D and is moved, turned, sized about its own middle, taken off

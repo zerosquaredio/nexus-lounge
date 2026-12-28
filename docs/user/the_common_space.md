@@ -512,6 +512,35 @@ A thing's panel, wherever it's shown, has these too:
 
 Undo takes back any of them.
 
+#### A thing's parts
+
+**Parts**, in a thing's panel, lists the parts its model is made of. What you change is
+changed on this one thing: its model's file, and others made of it, stay as they are.
+
+- **Hide** and **Show** are beside each part.
+- Click a part's name to choose it: it's outlined in 3D, and you can set how far it's
+  **moved** (right, up, forward), how it's **turned**, and its **size**. Each shows at once.
+- With Parts open, clicking the selected thing in 3D chooses the part under the pointer.
+  Click again for the larger part it belongs to, where there is one.
+- **Take off** removes a part with all that's on it. **Put back** returns it.
+- **As made** puts back the part you've chosen; **Every part as made**, all of them.
+
+Undo takes back each change. Copies of the thing, and kits made from it, keep its parts as
+you've changed them. Choosing another look for it starts afresh.
+
+You can type it too: `/part THING` lists the parts, and `/part THING PART` followed by
+`hide`, `show`, `remove`, `up 0.2` (or `down`, `left`, `right`, `forward`, `back`), `turn 30`,
+`size 1.5` or `as made` changes one. `/part THING as made` puts them all back.
+
+Some things can't be changed:
+
+- A part that bends with the model's bones can only be hidden or taken off.
+- A model whose licence forbids changes is left as it is.
+- The parts of an avatar standing as a thing can't be changed yet.
+- A solid thing stops people where it did before, even if you move a part of it.
+
+`/look THING` says who made its model, and whether its parts were changed.
+
 #### Your avatar as a thing
 
 **My avatar**, in the bar or under **Add…** on the wheel, stands a copy of the avatar
