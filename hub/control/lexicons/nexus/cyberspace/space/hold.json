@@ -12,6 +12,7 @@
           "maxLength": 80,
           "description": "The thing, as the model names it (built:i15)."
         },
+        "facing": { "type": "integer", "minimum": 0, "maximum": 360, "description": "The way it is turned meanwhile, degrees clockwise from north; without it, as it was (1.65). Without at, it stays turned so in front of one." },
         "at": {
           "type": "unknown",
           "description": "Its foot: a point {x, y, z} in metres, as edit's at. No farther from one than one reaches."

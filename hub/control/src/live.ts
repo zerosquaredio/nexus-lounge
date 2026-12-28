@@ -580,9 +580,9 @@ export interface LiveSources {
     //  done or refused, its code, the ids of what it made and the sentence;
     //  and what the edit API takes, sent on connecting (space.editing)
     edit?: (did: string, op: unknown, accept: string | undefined) => Promise<EditReply>;
-    //  where someone carries |thing|, held out, as it may be passed on; null
-    //  if they don't hold it
-    carriedAt?: (did: string, thing: string, at: { x: number; y: number; z: number }) => { x: number; y?: number; z: number } | null;
+    //  where someone carries |thing|, held out, as it may be passed on (true
+    //  in front of them, no |at|); null if they don't hold it
+    carriedAt?: (did: string, thing: string, at: { x: number; y: number; z: number } | null, facing?: number) => { x: number; y?: number; z: number } | true | null;
     editing?: () => { space: string; ops: string[]; kinds: string[] };
     //  someone's build mode (space.building), in their language, sent when
     //  a stream opens; and their last stream gone, which ends it
@@ -1608,7 +1608,7 @@ export class Live {
             v.holds = times;
             if (times.length < MaxHoldsPerSecond) {
                 times.push(now);
-                this.hold(v, message as { thing?: unknown; at?: unknown });
+                this.hold(v, message as { thing?: unknown; at?: unknown; facing?: unknown });
             }
             return;
         }
@@ -2035,18 +2035,19 @@ export class Live {
 
     //  Where someone carries what they hold out, to the others in their
     //  place (their own view drew it there already); kept nowhere
-    private hold(v: Viewer, m: { thing?: unknown; at?: unknown }): number {
+    private hold(v: Viewer, m: { thing?: unknown; at?: unknown; facing?: unknown }): number {
         const place = v.actor ? this.sources.world?.where.get(v.actor)?.place : undefined;
         const { x, y, z } = (m.at ?? { x: 0, y: 0, z: 0 }) as Record<string, unknown>;
         if (!v.actor || !place || 'string' !== typeof m.thing || ![x, y, z].every(n => 'number' === typeof n && Number.isFinite(n))) {
             return 0;
         }
-        const at = this.sources.carriedAt?.(v.actor, m.thing, { x: x as number, y: y as number, z: z as number });
+        const facing = Number.isInteger(m.facing) && (m.facing as number) >= 0 && (m.facing as number) <= 360 ? (m.facing as number) : undefined;
+        const at = this.sources.carriedAt?.(v.actor, m.thing, m.at ? { x: x as number, y: y as number, z: z as number } : null, facing);
         if (!at) {
             return 0;
         }
         v.acted = this.now();
-        return this.show(v, place, { $type: `${this.nsid}.holding`, version: LiveVersion, seq: this.seq, person: `person:${v.actor}`, thing: m.thing, ...(m.at ? { at } : {}) }, false);
+        return this.show(v, place, { $type: `${this.nsid}.holding`, version: LiveVersion, seq: this.seq, person: `person:${v.actor}`, thing: m.thing, ...(undefined !== facing ? { facing } : {}), ...(true === at ? {} : { at }) }, false);
     }
 
     //  |message|, of what |v| does, to those standing in |place| who haven't

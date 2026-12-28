@@ -651,7 +651,7 @@ export class People {
             const now = performance.now();
             const was = held.out || held.group.position;
             const k = 1 - Math.exp((held.outAt || now - 16) / CarryEaseMs - now / CarryEaseMs);
-            held.out = { x: was.x + (out.x - was.x) * k, y: was.y + ((out.y || 0) - was.y) * k, z: was.z + (out.z - was.z) * k };
+            held.out = { x: was.x + (out.x - was.x) * k, y: was.y + ((out.y || 0) - was.y) * k, z: was.z + (out.z - was.z) * k, facing: out.facing };
             held.outAt = now;
             return held.out;
         }

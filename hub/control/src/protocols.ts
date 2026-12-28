@@ -188,7 +188,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.63: a thing held out by the hand alone, and let go in the air (out)
         //  1.64: where it's carried, as it goes (hold, holding), and thrown by
         //  letting go of it in a swing (drop's swing)
-        version: '1.64',
+        //  1.65: turned while it's held (hold's, holding's and drop's facing)
+        version: '1.65',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

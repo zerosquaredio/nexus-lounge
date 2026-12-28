@@ -295,7 +295,7 @@ describe('places in the live model', () => {
         profiles.signedIn({ did: Cara, handle: 'cara.example' });
         let t = 1_000_000;
         //  (what they hold is the building's to say: building.test.ts)
-        const carriedAt = (did: string, thing: string, at: { x: number; y: number; z: number }) => (Ana === did && 'built:i2' === thing ? { ...at, x: Math.min(12, at.x) } : null);
+        const carriedAt = (did: string, thing: string, at: { x: number; y: number; z: number } | null) => (Ana === did && 'built:i2' === thing ? (at ? { ...at, x: Math.min(12, at.x) } : (true as const)) : null);
         const live = new Live({ ...sources, carriedAt }, { sessionValid: () => true }, () => {}, () => t);
         const [ana, ben, cara] = [peer(), peer(), peer()];
         const join = (did: string, p: ReturnType<typeof peer>) => {
@@ -312,14 +312,14 @@ describe('places in the live model', () => {
         world.go(Cara, 'north');
         const hold = (m: object, v = va) => live.hear(v as never, JSON.stringify({ $type: 'nexus.cyberspace.dev.space.hold', ...m }));
         const got = (p: ReturnType<typeof peer>) => p.sent.filter(m => String(m.$type).endsWith('.holding'));
-        hold({ thing: 'built:i2', at: { x: 40, y: 1.5, z: 2 } });
-        assert.deepEqual(got(ben).map(m => [m.person, m.thing, m.at]), [[`person:${Ana}`, 'built:i2', { x: 12, y: 1.5, z: 2 }]]);
+        hold({ thing: 'built:i2', at: { x: 40, y: 1.5, z: 2 }, facing: 90 });
+        assert.deepEqual(got(ben).map(m => [m.person, m.thing, m.at, m.facing]), [[`person:${Ana}`, 'built:i2', { x: 12, y: 1.5, z: 2 }, 90]]);
         checkSpace(JSON.stringify(got(ben)[0]));
         assert.equal(got(ana).length, 0, 'her own view has it');
         assert.equal(got(cara).length, 0, 'not in another place');
         //  in front of her again
-        hold({ thing: 'built:i2' });
-        assert.equal(got(ben)[1]!.at, undefined);
+        hold({ thing: 'built:i2', facing: 'up' });
+        assert.deepEqual([got(ben)[1]!.at, got(ben)[1]!.facing], [undefined, undefined]);
         //  nothing she doesn't hold, nor by others, nor nonsense
         hold({ thing: 'built:i3', at: { x: 0, y: 0, z: 0 } });
         hold({ thing: 'built:i2', at: { x: 0, y: 0, z: 0 } }, vb);

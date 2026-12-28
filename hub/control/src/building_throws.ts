@@ -33,6 +33,8 @@ const Around: [number, number][] = [[0, 0], ...[0.12, 0.25].flatMap(r => [0, 1, 
 //  let go inside something: how far back toward one it's tried, and how far up
 const Back = [0, 0.15, 0.3, 0.5, 0.75, 1, 1.5, 2, 3];
 const BackUp = 0.4;
+//  and from no higher than this above where it stands, set down, not dropped
+const SetDown = 0.4;
 const rad = (d: unknown) => ((Number(d) || 0) * Math.PI) / 180;
 
 export class BuildingThrows {
@@ -323,6 +325,25 @@ export class BuildingThrows {
         const off = by ? Math.hypot(by.x - spot.x, by.z - spot.z) || 1 : 1;
         for (const [dx, dz] of by ? Back.filter(d => d < off).map(d => [((by.x - spot.x) * d) / off, ((by.z - spot.z) * d) / off] as const) : Around) {
             const at = t.engine.standing(l.place, { x: spot.x + dx, z: spot.z + dz }, Math.max(0, from), by ? Math.min(most, from + BackUp) : most, body, lay, solids);
+            if (at && by && from - at.y <= SetDown) {
+                //  just above where it stands: it settles there upright, facing
+                //  as it was held
+                const on = { place: l.place, facing: l.facing, lay, body, keeps: 0.1, passes: () => false, solids };
+                if ('stays' === t.engine.fall({ ...on, from: { x: at.x, y: at.y + body.size.y / 2, z: at.z } })) {
+                    const high = from - at.y;
+                    if (high < 0.01) {
+                        this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: body.size.y / 2 } });
+                        return true;
+                    }
+                    const g = Math.max(1, (physics.physics.g ?? 9.8) * (1 - Number(thing.data.lift ?? 0)));
+                    const ms = Math.round(1000 * Math.sqrt((2 * high) / g));
+                    const still = { x: 0, y: 0, z: 0 };
+                    const spotAt = { x: at.x, y: from, z: at.z };
+                    const rest = point(at.x, at.z, at.y);
+                    this.sent({ ...down, at: spotAt }, { legs: [{ place: l.place, startMs: 0, endMs: ms, at: rest, pieces: [{ t: 0, kind: 'arc', at: spotAt, v: still, turn: lay }, { t: ms, kind: 'rest', at: { ...at }, v: still, turn: lay }] }], facing: l.facing, lies: null }, body, scale);
+                    return true;
+                }
+            }
             if (at && by) {
                 at.y = Math.max(at.y, from);
             }

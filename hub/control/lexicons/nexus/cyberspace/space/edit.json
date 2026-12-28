@@ -145,7 +145,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 360,
-          "description": "Degrees clockwise from north."
+          "description": "Degrees clockwise from north. For drop with out: the way what is let go is turned, else as it was (1.65)."
         },
         "toward": {
           "type": "string",

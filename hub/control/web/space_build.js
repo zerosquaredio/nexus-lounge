@@ -332,7 +332,7 @@ export class Builder {
                 }
                 //  (thrown: on its way meanwhile, for as long as an answer takes)
                 const t = s.swing ? Math.min(0.4, (performance.now() - s.began) / 1000) : 0;
-                return t ? { x: q.x + s.swing.x * t, y: Math.max(0, q.y + s.swing.y * t - 4.9 * t * t), z: q.z + s.swing.z * t } : q;
+                return t ? { ...q, x: q.x + s.swing.x * t, y: Math.max(0, q.y + s.swing.y * t - 4.9 * t * t), z: q.z + s.swing.z * t } : q;
             }
             const arrived = Math.abs(p.x - q.x) < 0.02 && Math.abs(p.z - q.z) < 0.02 && Math.abs((p.y || 0) - (q.y || 0)) < 0.02;
             const m = this.v.movers.get(id);
@@ -548,7 +548,7 @@ export class Builder {
             this.groupTo(d, { x: p.x - d.from.x, y: y - d.from.y, z: p.z - d.from.z }, 0);
             return;
         }
-        d.preview = { x: p.x, y, z: p.z };
+        d.preview = { x: p.x, y, z: p.z, ...(undefined !== d.shown ? { facing: d.shown } : {}) };
     }
 
     //  The mouse wheel while one's carried: farther, or nearer. Whether it was

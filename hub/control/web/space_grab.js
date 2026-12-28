@@ -1,7 +1,7 @@
 //  Taking hold of a thing with the right button and letting it go, outside
 //  build mode (the owner's, 2026-12-28, as Resonite's): what its builder lets
 //  be picked up follows the pointer through the air, the mouse wheel taking it
-//  farther or nearer, and falls from where it's let go, or flies on if it was
+//  farther or nearer (or turning it, with Shift), and falls from where it's let go, or flies on if it was
 //  swung. Play, not building:
 //  the hub holds it out for one meanwhile (take and drop with |out|). A press
 //  that doesn't move is a right-click still.
@@ -21,6 +21,13 @@ const SwingShare = 0.4;
 const SwingAway = 0.9;
 const SwingLeast = 1.8;
 const SwingMost = 15;
+//  degrees a notch of the wheel turns it with Shift; and with Alt too
+const TurnStep = 15;
+const TurnFine = 1;
+//  the wheel's own measure of a notch, at least; a touchpad's many small ones
+//  are added up to |Notch|
+const NotchLeast = 40;
+const Notch = 100;
 const cm = n => Math.round(n * 100) / 100;
 
 export class Grab {
@@ -109,6 +116,9 @@ export class Grab {
                 drag.stop = behind && ['built', 'object', 'gate', 'door'].includes(behind.d.kind) ? behind.far : Infinity;
             }
             const want = Math.min(drag.far, drag.stop);
+            if (undefined !== drag.turn) {
+                drag.shown += (drag.turn - drag.shown) * 0.35;
+            }
             drag.near = undefined === drag.near ? want : drag.near + (want - drag.near) * 0.35;
             this.v.builder.carryTo(this.last);
             const ray = this.v.builder.rayAt(this.last);
@@ -116,6 +126,33 @@ export class Grab {
             drag.way.push({ t: now, from: ray.origin.clone(), to: ray.direction.clone() });
             this.tell(drag, now);
         }
+    }
+
+    //  The mouse wheel with Shift: what's held turned, up clockwise, to the
+    //  next 15 degrees that way; whether it was
+    turnBy(e) {
+        const drag = this.press && this.press.drag;
+        if (!e.shiftKey || !drag || this.v.drag !== drag) {
+            return false;
+        }
+        //  (with Shift, some browsers say it's sideways)
+        const by = (e.deltaY || e.deltaX) * (1 === e.deltaMode ? 33 : 1);
+        drag.rolled = Math.abs(by) >= NotchLeast ? Math.sign(by) * Notch : (drag.rolled || 0) + by;
+        if (Math.abs(drag.rolled) < Notch) {
+            return true;
+        }
+        const step = e.altKey ? TurnFine : TurnStep;
+        const way = -Math.sign(drag.rolled);
+        drag.rolled = 0;
+        drag.turn ??= this.v.movers.get(drag.id)?.item.facing || 0;
+        drag.shown ??= drag.turn;
+        drag.turn = way > 0 ? (Math.floor(drag.turn / step + 1e-6) + 1) * step : (Math.ceil(drag.turn / step - 1e-6) - 1) * step;
+        return true;
+    }
+
+    //  the way it was turned, as the hub is told: nothing if it wasn't
+    facing(drag) {
+        return undefined === drag.turn ? {} : { facing: ((Math.round(drag.turn) % 360) + 360) % 360 };
     }
 
     //  Where it's carried, for the others there
@@ -126,9 +163,9 @@ export class Grab {
         }
         const was = drag.told;
         const since = was ? now - was.t : Infinity;
-        if (since >= StillMs || (since >= TellMs && Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z) >= 0.01)) {
-            drag.told = { ...p, t: now };
-            this.v.map.send('hold', { thing: drag.id, at: { x: cm(p.x), y: cm(p.y), z: cm(p.z) } });
+        if (since >= StillMs || (since >= TellMs && (drag.turn !== was.turn || Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z) >= 0.01))) {
+            drag.told = { ...p, turn: drag.turn, t: now };
+            this.v.map.send('hold', { thing: drag.id, at: { x: cm(p.x), y: cm(p.y), z: cm(p.z) }, ...this.facing(drag) });
         }
     }
 
@@ -172,7 +209,7 @@ export class Grab {
             return true;
         }
         this.v.drag = null;
-        const at = drag.preview || drag.from;
+        const at = { ...(drag.preview || drag.from), ...this.facing(drag) };
         //  drawn there until the hub has it on its way
         const v = drag.preview && 'pointerup' === e.type ? this.swing(drag) : null;
         const settle = { id: drag.id, preview: at, until: performance.now() + 5000, letGo: true, swing: v, began: performance.now() };
@@ -187,7 +224,7 @@ export class Grab {
                 over();
                 return;
             }
-            this.v.map.edit({ op: 'drop', out: true, at: { x: cm(at.x), y: cm(at.y), z: cm(at.z) }, ...(v ? { swing: { x: cm(v.x), y: cm(v.y), z: cm(v.z) } } : {}) }, r => {
+            this.v.map.edit({ op: 'drop', out: true, at: { x: cm(at.x), y: cm(at.y), z: cm(at.z) }, ...this.facing(drag), ...(v ? { swing: { x: cm(v.x), y: cm(v.y), z: cm(v.z) } } : {}) }, r => {
                 settle.answered = true;
                 if (!r || !r.ok) {
                     over();
@@ -205,7 +242,7 @@ export class Grab {
         this.stop();
         if (drag && this.v.drag === drag) {
             this.v.drag = null;
-            this.v.map.send('hold', { thing: drag.id });
+            this.v.map.send('hold', { thing: drag.id, ...this.facing(drag) });
         }
     }
 

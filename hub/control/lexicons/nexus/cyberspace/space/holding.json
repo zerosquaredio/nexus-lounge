@@ -25,6 +25,7 @@
           "type": "string",
           "maxLength": 80
         },
+        "facing": { "type": "integer", "minimum": 0, "maximum": 360, "description": "The way it is turned meanwhile, degrees clockwise from north (1.65)." },
         "at": {
           "type": "unknown",
           "description": "Its foot: a point {x, y, z} in metres."

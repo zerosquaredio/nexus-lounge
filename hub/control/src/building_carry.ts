@@ -264,7 +264,7 @@ export class BuildingCarry {
                 //  swung: thrown from there (so many a minute: else it falls)
                 const w = input.op.swing;
                 const swung = !!w && Math.hypot(w.x, w.y ?? 0, w.z) >= SwingLeast && !!this.b.loose.grabbedBy(did) && !this.throws.full(did);
-                return swung ? this.throwHeld(did, input, rest, place, t) : this.letGo(did, spot, place, t);
+                return swung ? this.throwHeld(did, input, rest, place, t) : this.letGo(did, spot, input.op.facing, place, t);
             }
             //  what a grabber holds out goes first (10d), where it is
             const grabbed = this.b.loose.grabbedBy(did);
@@ -808,17 +808,28 @@ export class BuildingCarry {
     }
 
     //  Where |did| carries |thing| (its id in the live model), if they hold
-    //  it out, to be passed on to those there (live.ts, space.hold); null
-    //  if they don't
-    carriedAt(did: string, thing: string, at: { x: number; y?: number; z: number }): Point | null {
+    //  it out, to be passed on to those there (live.ts, space.hold); true
+    //  where it's in front of them again (no |at|), turned as they left it
+    //  (|facing|); null if they don't hold it
+    carriedAt(did: string, thing: string, at: { x: number; y?: number; z: number } | null, facing?: number): Point | true | null {
         const held = this.b.loose.grabbedBy(did);
-        return held && `built:${held.id}` === thing && this.b.deps.world.where.get(did)?.place === held.place ? this.withinReach(did, at) : null;
+        if (!held || `built:${held.id}` !== thing || this.b.deps.world.where.get(did)?.place !== held.place) {
+            return null;
+        }
+        if (at) {
+            return this.withinReach(did, at);
+        }
+        if (undefined !== facing && norm(facing) !== held.facing) {
+            this.b.loose.set({ ...held, facing: norm(facing) });
+            this.b.deps.changed?.();
+        }
+        return true;
     }
 
     //  What one holds out, let go at |spot| in the air: it falls from there,
     //  or stands on what it's on. As far off as one reaches at most; back
     //  where it was taken from when there's no room for it
-    private async letGo(did: string, spot: { x: number; y?: number; z: number }, place: Place, t: T): Promise<EditReply> {
+    private async letGo(did: string, spot: { x: number; y?: number; z: number }, facing: number | undefined, place: Place, t: T): Promise<EditReply> {
         const r = replier(t);
         const { world } = this.b.deps;
         const held = this.b.loose.grabbedBy(did);
@@ -833,7 +844,7 @@ export class BuildingCarry {
             const now = this.b.loose.get(held.id);
             return now?.held === did && !!now.play?.attrs?.grabbed && now.place === place.id;
         };
-        const done = await this.b.throwing.stand(held, at, world.physicsIn(place.id).box.height, mine, me);
+        const done = await this.b.throwing.stand({ ...held, facing: norm(facing ?? held.facing) }, at, world.physicsIn(place.id).box.height, mine, me);
         if (!done) {
             if (!mine()) {
                 return r('carry.nothing');
@@ -1136,7 +1147,7 @@ export class BuildingCarry {
             const u = Math.hypot(swing.x, swing.y ?? 0, swing.z);
             const k = Math.min(1, top / u);
             v = { x: swing.x * k, y: (swing.y ?? 0) * k, z: swing.z * k };
-            facing = held.facing;
+            facing = norm(op.facing ?? held.facing);
             thrown = engine?.throw({ ...leaving(facing), v, spin: over(v, 4) }) ?? null;
         } else if (op.at) {
             //  toward a spot: launched at 45° (level where there's no

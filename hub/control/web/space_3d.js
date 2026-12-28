@@ -556,7 +556,7 @@ class View3D {
             'wheel',
             e => {
                 e.preventDefault();
-                if (this.builder.carryBy(e)) {
+                if (this.grab.turnBy(e) || this.builder.carryBy(e)) {
                     return;
                 }
                 this.zoom(e.deltaY > 0 ? 1 : -1);
@@ -2055,8 +2055,9 @@ class View3D {
         let want = null;
         if (mine) {
             want = Math.PI - this.yaw;
-        } else if ('number' === typeof m.item.facing) {
-            want = Math.PI - (m.item.facing * Math.PI) / 180;
+        } else if ('number' === typeof (p.facing ?? m.item.facing)) {
+            //  (|p|'s own: one carried, turned by who carries it)
+            want = Math.PI - ((p.facing ?? m.item.facing) * Math.PI) / 180;
         } else if (was) {
             const dx = p.x - was.x;
             const dz = p.z - was.z;

@@ -167,7 +167,7 @@ function stepped(dir, run) {
 //  thing: said several times a second, forgotten after CarriedMs without
 var CarriedMs = 3000, carriedNow = new Map();
 function carriedTo(m) {
-    if (m.at) { carriedNow.set(m.thing, { by: m.person, at: m.at, seen: Date.now() }); } else { carriedNow.delete(m.thing); }
+    if (m.at) { carriedNow.set(m.thing, { by: m.person, at: 'number' === typeof m.facing ? { x: m.at.x, y: m.at.y, z: m.at.z, facing: m.facing } : m.at, seen: Date.now() }); } else { carriedNow.delete(m.thing); }
     if (!threeD && state) { drawSoon(); }
 }
 function heldOut(id) {
@@ -175,6 +175,11 @@ function heldOut(id) {
     if (!c) { return null; }
     if (!t || !t.grabbed || t.heldBy !== c.by || Date.now() - c.seen > CarriedMs) { carriedNow.delete(id); return null; }
     return c.at;
+}
+//  the way a thing faces, turned by who carries it or not
+function facesNow(t) {
+    var c = t.grabbed ? heldOut(t.id) : null;
+    return (c && 'number' === typeof c.facing ? c.facing : t.facing) || 0;
 }
 function posAt(item, zone, when) {
     if (undefined === when && ownWalk && you === item.person && 'world' === item.source) {
@@ -435,7 +440,7 @@ function drawPlaced(zone) {
             });
             if (ps0 < ps.x / 2) { bar(ps0, ps.x / 2, 'partition'); }
         } else if (t.size && !by) {
-            var sc = scaleOf(zone) * scale, fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
+            var sc = scaleOf(zone) * scale, fa = facesNow(t) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
             var rx = Math.cos(fa), ry = Math.sin(fa), ax = Math.sin(fa), ay = -Math.cos(fa);
             var corner = function (i, j) { return (q.x + i * w2 * rx + j * d2 * ax) + ',' + (q.y + i * w2 * ry + j * d2 * ay); };
             b.appendChild(el('polygon', { class: 'footprint', points: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].join(' ') }));
@@ -446,7 +451,7 @@ function drawPlaced(zone) {
         if (tint && !builtIcon) { box.setAttribute('style', 'fill:' + tint); }
         box.appendChild(el('title', {}, t.said));
         b.appendChild(box);
-        if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
+        if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : facesNow(t), '')); }
         //  leaning (5b) is set in 3D, its panel or by typing; said here
         b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + heightText((t.at && t.at.y) || 0) + (t.tilt ? ' (tilted)' : '') + (t.draft ? ' (draft)' : '')));
         if (here && building.on) {
