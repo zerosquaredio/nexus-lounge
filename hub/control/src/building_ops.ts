@@ -51,6 +51,7 @@ export const Commands = [
     'solid',
     'part',
     'material',
+    'export',
     'pose',
     'copies',
     'fit',
@@ -155,6 +156,7 @@ export const EditOps = [
     'facts',
     'fitting',
     'parting',
+    'export',
     'wear',
     'kit',
     'kits',
@@ -334,6 +336,9 @@ export interface EditOp {
     //  none) and variant (its default without one); a built-in shape
     look?: string;
     variant?: number;
+    //  with a look brought back from where it was worked on: as large as its
+    //  file is, in metres, the file's middle where the thing's foot is
+    asFile?: boolean;
     shape?: string;
     //  node interfaces (resource_node.md §1.2): the node driving it (hub, or
     //  none); a node terminal's nodes (all, or a list; empty, none)
@@ -561,6 +566,8 @@ export interface LibraryPick {
     suits: string[];
     //  a model's own size (model_bounds.ts), for its thing's proportions
     size?: { x: number; y: number; z: number };
+    //  and where its foot is in its file (asFile)
+    foot?: { x: number; y: number; z: number };
 }
 //  the library as the build panel shows it
 export interface LibraryEntry {
@@ -689,6 +696,8 @@ export interface EditReply {
     fitting?: Fitting;
     //  to parting: the parts of a thing's model
     parting?: Parting;
+    //  to export: where its model is to be had for a while, and its file's name
+    taking?: { url: string; name: string };
     //  to kits: the kits one may make here
     kits?: KitInfo[];
     //  to gates: those waiting for one's yes, or one's own
@@ -816,7 +825,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'swap', 'out'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'asFile', 'swap', 'out'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;

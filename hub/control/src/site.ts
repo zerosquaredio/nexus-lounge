@@ -137,7 +137,7 @@ import { Limiter } from './limiter.ts';
 import type { SiteContext } from './site_context.ts';
 import { NotMine, type Visit } from './site_visit.ts';
 import {
-    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, MaxLeftLately, MaxSaidKept, readForm,
+    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, ModelBackPath, ModelOutPath, OwnModelsPath, MaxLeftLately, MaxSaidKept, readForm,
     readRaw, SaidKeptMs,
 } from './site_http.ts';
 import {
@@ -150,6 +150,7 @@ import { makePublicPages } from './site_public.ts';
 import { makeAccountPages } from './site_account.ts';
 import { makeProfilePages } from './site_profile.ts';
 import { makeLibraryPages } from './site_library.ts';
+import { type Leaving, ModelTrips } from './model_trips.ts';
 import { makeBoardCalls } from './site_board_calls.ts';
 import { makeSignOnPages } from './site_signon.ts';
 import { makeCare } from './site_care.ts';
@@ -571,6 +572,7 @@ export function createSite(deps: SiteDeps): Site {
         get placesData() { return placesData; },
         get everyoneData() { return everyoneData; },
         get setSoundBan() { return setSoundBan; },
+        get modelTrips() { return modelTrips; },
         get arcade() { return arcade; },
         get standsIn() { return standsIn; },
         get arcadePlay() { return arcadePlay; },
@@ -611,7 +613,7 @@ export function createSite(deps: SiteDeps): Site {
     const {
         pictureOf, lookOf, figures, lookParts, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage,
     } = makeProfilePages(site);
-    const { mayPreview, previewPage, uploadRoom, uploadLook, libraryPage } = makeLibraryPages(site);
+    const { mayPreview, previewPage, uploadRoom, uploadLook, bringBack, ownModels, libraryPage } = makeLibraryPages(site);
     const {
         presenceReport, signOnRedeem, doorFor, doorError, NotThemselves, doorChatToken, doorChatPeople,
         doorMutes, doorAct, doorVoice, doorRoomSound, doorModerate,
@@ -959,6 +961,7 @@ export function createSite(deps: SiteDeps): Site {
         }
         return out;
     };
+    const modelTrips = deps.worldLooks && deps.hubLooks ? new ModelTrips({ read: sha256 => deps.worldLooks!.read(sha256), hub: deps.hubLooks, site: config.site.publicUrl, now, log }) : null;
     let building: Building | null = null;
     if (world && worldStore && buildRights) {
         building = new Building({
@@ -1004,8 +1007,9 @@ export function createSite(deps: SiteDeps): Site {
             partsOf: data => {
                 const look = deps.worldLooks && thingLook(deps.worldLooks, data as Parameters<typeof thingLook>[1]);
                 const parts = look && deps.worldLooks!.partsOf(look.sha256);
-                return parts ? { ...parts, sha256: look.sha256, ...(look.credit?.licence ? { licence: look.credit.licence } : {}) } : null;
+                return parts ? { ...parts, sha256: look.sha256, ...(look.credit?.licence ? { licence: look.credit.licence } : {}), ...(look.credit ? { credit: look.credit } : {}) } : null;
             },
+            ...(modelTrips ? { takeModel: (did: string, leaving: Leaving) => modelTrips.out(did, leaving) } : {}),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
@@ -1636,8 +1640,26 @@ export function createSite(deps: SiteDeps): Site {
             return json(res, status, body);
         }
 
-        //  a builder's own look (decision 5): the file is the body
-        if ('POST' === req.method && LibraryUploadPath === path) {
+        //  a thing's model taken away, by a link of one's own (model_trips.ts),
+        //  and the models on one's node, to bring one back from there
+        if ('GET' === req.method && path.startsWith(ModelOutPath) && modelTrips) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const glb = await modelTrips.file(who.did, path.slice(ModelOutPath.length)).catch((e: Error) => e);
+            if (!glb || glb instanceof Error) {
+                return json(res, glb ? 503 : 404, { error: glb ? `That file couldn't be made: ${glb.message}.` : 'That link is over: export it again.' });
+            }
+            res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Length': glb.length, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="model.glb"', 'X-Content-Type-Options': 'nosniff' });
+            return void res.end(glb);
+        }
+        if ('GET' === req.method && OwnModelsPath === path) {
+            return who ? json(res, 200, { models: ownModels(who.did) }) : json(res, 401, { error: 'Sign in first.' });
+        }
+
+        //  a builder's own look (decision 5): the file is the body; or a thing's
+        //  model brought back
+        if ('POST' === req.method && (LibraryUploadPath === path || ModelBackPath === path)) {
             if (req.headers.origin !== config.site.publicUrl) {
                 return json(res, 403, { error: 'That came from somewhere else.' });
             }
@@ -1650,7 +1672,7 @@ export function createSite(deps: SiteDeps): Site {
                     error: 'off' === config.space.building.uploads ? "This hub doesn't take builders' own looks." : "Only those who build in one of the hub's places may upload looks.",
                 });
             }
-            return uploadLook(req, res, url, who.did, room);
+            return LibraryUploadPath === path ? uploadLook(req, res, url, who.did, room) : bringBack(req, res, url, who, room);
         }
 
         //  a view's package's files (H42, build_view_host.md §2.1): to anyone

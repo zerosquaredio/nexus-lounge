@@ -189,7 +189,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.64: where it's carried, as it goes (hold, holding), and thrown by
         //  letting go of it in a swing (drop's swing)
         //  1.65: turned while it's held (hold's, holding's and drop's facing)
-        version: '1.65',
+        //  1.66: a thing's model taken away as one file (the export edit, and
+        //  taking), and a look brought back as its file is (facts' asFile)
+        version: '1.66',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

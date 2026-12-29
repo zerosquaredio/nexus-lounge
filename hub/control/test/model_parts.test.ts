@@ -16,7 +16,7 @@ import { Registry } from '../src/registry.ts';
 import { LocalesDir, Strings } from '../src/strings.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
-// @ts-expect-error: plain JS
+// @ts-ignore: only one of its functions has its type said
 import { applyParts, boxOf, movePart, nodeOf, partPlace, turnedBy } from '../web/model_parts.js';
 // @ts-expect-error: plain JS
 import { BoxGeometry, Group, Mesh, Vector3 } from '../vendor/three/build/three.module.js';

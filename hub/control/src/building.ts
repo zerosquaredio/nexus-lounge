@@ -33,6 +33,7 @@ import { BuildingResets } from './building_resets.ts';
 import type { Instance, Kit, WorldStore } from './world_store.ts';
 import { type Drafts, DraftSpace, mergeDraft, type Space } from './drafts.ts';
 import { BuildingFigures, type FigureLooks } from './building_figures.ts';
+import type { Leaving, Left } from './model_trips.ts';
 import { BuildingParts, type PartedModel, partsOf } from './building_parts.ts';
 import { BuildingThrows, type Throws } from './building_throws.ts';
 import type { Wearing } from './profiles.ts';
@@ -148,6 +149,8 @@ export interface BuildingDeps {
     figures?: FigureLooks;
     //  the model a thing of these facts is drawn as, and its parts
     partsOf?: (data: Record<string, unknown>) => PartedModel | null;
+    //  a link for someone to take a thing's model by (model_trips.ts)
+    takeModel?: (did: string, leaving: Leaving) => Left;
     //  throws that meet what's in a place; none: flown by formula
     throws?: Throws;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting

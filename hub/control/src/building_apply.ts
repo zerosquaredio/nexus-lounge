@@ -27,6 +27,19 @@ import type { UnitSystem } from './strings.ts';
 import { DefaultItems, facingOf, FeatureNameRe, type Place, type TextRule, TextRules } from './world.ts';
 import type { Instance, Kit } from './world_store.ts';
 
+//  |v|, metres in a thing's model as it's fitted, in its place: turned to its
+//  look's front, leaned and turned as the thing is (web/space_people.js)
+export function stoodAs(data: Record<string, unknown>, v: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
+    const rad = (d: unknown): number => (Number(d ?? 0) * Math.PI) / 180;
+    const about = (p: { x: number; y: number; z: number }, a: number) => ({ x: p.x * Math.cos(a) + p.z * Math.sin(a), y: p.y, z: p.z * Math.cos(a) - p.x * Math.sin(a) });
+    const tilt = data.tilt as Tilt | undefined;
+    const [f, s] = [rad(tilt?.forward), rad(tilt?.side)];
+    const a = about(v, -rad(data.front));
+    const b = { x: a.x * Math.cos(s) - a.y * Math.sin(s), y: a.x * Math.sin(s) + a.y * Math.cos(s), z: a.z };
+    const c = { x: b.x, y: b.y * Math.cos(f) - b.z * Math.sin(f), z: b.y * Math.sin(f) + b.z * Math.cos(f) };
+    return about(c, Math.PI - rad(data.facing));
+}
+
 export class BuildingApply {
     private readonly b: Building;
 
@@ -392,6 +405,8 @@ export class BuildingApply {
                 this.b.deps.changed?.();
                 return r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
             }
+            case 'export':
+                return this.b.parts.exporting(did, thingOf(op.thing), t);
             case 'group':
                 return this.b.grouping.apply(did, op, place, noRoom, t);
             case 'move': {
@@ -608,7 +623,19 @@ export class BuildingApply {
                         //  on it (unless its size is given with it)
                         if (picked.size && !size) {
                             const now = (data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
-                            data.size = proportioned(picked.size, now.y, widest, top);
+                            data.size = proportioned(picked.size, op.asFile ? picked.size.y : now.y, widest, top);
+                        }
+                        //  brought back from where it was worked on: what was
+                        //  changed of the other is in it, and what of it moved
+                        //  from over the thing's foot is still there
+                        if (op.asFile) {
+                            delete data.parts;
+                            const k = picked.size ? (data.size as { y: number }).y / picked.size.y : 1;
+                            const off = picked.foot && stoodAs(data, { x: picked.foot.x * k, y: picked.foot.y * k, z: picked.foot.z * k });
+                            if (off && Math.hypot(off.x, off.y, off.z) > 0.01) {
+                                const at = data.at as Point;
+                                data.at = this.b.exactly(place, { x: at.x + off.x, y: (at.y ?? 0) + off.y, z: at.z + off.z });
+                            }
                         }
                     }
                 }

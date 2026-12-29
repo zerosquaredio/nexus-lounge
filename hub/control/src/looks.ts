@@ -18,7 +18,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
 import { budgetForLevel, type CheckedModel, checkGlb, type ModelFigures } from './gltf.ts';
-import { modelSize } from './model_bounds.ts';
+import { boxOfModel, modelSize } from './model_bounds.ts';
 import { type ModelParts, readParts } from './model_parts.ts';
 import { LevelNames, classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
@@ -756,7 +756,8 @@ export class HubLooks {
             throw new HubError('usage', 'How it was made (--made) is hand or checked.');
         }
         const checked = passable(checkLook(kind, body, limitFor(this.maxBytes(), kind, level), level, given.checked));
-        if (l.variants.some(v => v.sha256 === checked.sha256)) {
+        //  (one withdrawn may be put up again)
+        if (l.variants.some(v => v.sha256 === checked.sha256 && 'withdrawn' !== v.status)) {
             throw new HubError('usage', `That file is "${key}" already.`);
         }
         this.keep(checked);
@@ -817,6 +818,28 @@ export class HubLooks {
         }
         this.save();
         return l;
+    }
+
+    //  |did|'s withdrawn uploads under |name| and the names made after it
+    //  ("NAME 2") let go for good, but for the newest |keep| and those |used|
+    letGo(did: string, name: string, keep: number, used: (name: string, n: number) => boolean): number {
+        this.load(true);
+        const old = this.uploads({ status: 'withdrawn', by: did })
+            .filter(x => x.name.name === name || (x.name.name.startsWith(`${name} `) && /^\d+$/.test(x.name.name.slice(name.length + 1))))
+            .slice(keep)
+            .filter(x => !used(x.name.name, x.variant.n));
+        for (const { name: l, variant } of old) {
+            l.variants = l.variants.filter(v => v !== variant);
+            if (!l.variants.length) {
+                delete this.state.library[l.name];
+            } else if (!l.variants.some(v => v.n === l.default)) {
+                l.default = l.variants.at(-1)!.n;
+            }
+        }
+        if (old.length) {
+            this.save();
+        }
+        return old.length;
     }
 
     //  Builders' uploads (decision 5): the bytes |did| has up (or all
@@ -901,7 +924,7 @@ export function libraryOf(
     blocked?: (sha256: string) => boolean,
     order?: () => string[]
 ): {
-    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[]; size?: { x: number; y: number; z: number } } | null;
+    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[]; size?: { x: number; y: number; z: number }; foot?: { x: number; y: number; z: number } } | null;
     libraryList: (did?: string) => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string; mine?: boolean }[] }[];
 } {
     //  a name's models, or its pictures (a floor's, a wall's): a name is one
@@ -910,7 +933,7 @@ export function libraryOf(
     //  what |did| may choose: what's reviewed, and their own uploads still
     //  waiting (decision 11: usable in their places at once); nothing
     //  blocked
-    const sizes = new Map<string, { x: number; y: number; z: number } | null>();
+    const sizes = new Map<string, { size: { x: number; y: number; z: number }; foot: { x: number; y: number; z: number } } | null>();
     const offered = (v: LibraryVariant, did?: string) => ('reviewed' === v.status || (!!did && 'proposed' === v.status && v.by === did)) && !blocked?.(v.sha256);
     return {
         library: (name, n, kind = 'model', did) => {
@@ -929,13 +952,16 @@ export function libraryOf(
             if (undefined === size && 'model' === v.kind) {
                 const f = hub.file(v.sha256);
                 try {
-                    size = f ? modelSize(readFileSync(f.path)) : null;
+                    const body = f ? readFileSync(f.path) : null;
+                    const own = body && modelSize(body);
+                    const box = own && boxOfModel(body);
+                    size = box ? { size: own, foot: { x: (box.lo[0]! + box.hi[0]!) / 2, y: box.lo[1]!, z: (box.lo[2]! + box.hi[2]!) / 2 } } : null;
                 } catch {
                     size = null;
                 }
                 sizes.set(v.sha256, size);
             }
-            return { name: l.name, n: v.n, words: v.words, suits: l.suits, ...(size ? { size } : {}) };
+            return { name: l.name, n: v.n, words: v.words, suits: l.suits, ...size };
         },
         libraryList: did => {
             const first = order ? order() : [];

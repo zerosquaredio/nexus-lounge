@@ -925,7 +925,7 @@ export function glowOf(p: Pixels): [number, number, number] | null {
 
 //  What nothing uses any more, let go, so it isn't written
 //  (|materials|: those kept, so each stays in its place)
-function prune(doc: Document, materials = false): void {
+export function prune(doc: Document, materials = false): void {
     const root = doc.getRoot();
     const unused = (p: { listParents(): { propertyType: string }[] }) => p.listParents().every(q => 'Root' === q.propertyType);
     for (const m of root.listMeshes()) {

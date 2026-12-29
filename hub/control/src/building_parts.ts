@@ -9,6 +9,8 @@ import type { Building } from './building.ts';
 import { type EditOp, type EditReply, KindSizes } from './building_ops.ts';
 import { cap, replier, type T, title, unquote } from './building_text.ts';
 import { type MaterialAsk, type MaterialChanges, materialsAsked, materialTyped, materialWith, materialWords, Ready } from './building_materials.ts';
+import type { FileCredit } from './looks.ts';
+import type { Leaving } from './model_trips.ts';
 import type { ModelMaterial, ModelPart, ModelParts } from './model_parts.ts';
 import { withArticle } from './placement.ts';
 import type { Instance } from './world_store.ts';
@@ -51,8 +53,9 @@ export type PartAsk = { hide?: boolean; gone?: boolean; at?: Three | null; turn?
 //  The model a thing is drawn as, for its parts
 export interface PartedModel extends ModelParts {
     sha256: string;
-    //  its licence, where it's known
+    //  its licence, where it's known, and its credit whole
     licence?: string;
+    credit?: FileCredit;
 }
 
 //  What there is to change of one (space.edited's parting)
@@ -122,10 +125,14 @@ export class BuildingParts {
         return 'figure' === thing.data.kind || 'partition' === thing.data.kind || thing.data.globe ? null : (this.b.deps.partsOf?.(thing.data) ?? null);
     }
 
+    private boxOf(thing: Instance): { x: number; y: number; z: number } {
+        return (thing.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+    }
+
     //  metres one of |model|'s units is drawn as on |thing| (as the views fit
     //  it: web/space_common.js fit)
     private per(thing: Instance, model: PartedModel): number {
-        const box = (thing.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+        const box = this.boxOf(thing);
         const m = model.size;
         return (m && Math.min(box.x / (m.x || 1), box.y / (m.y || 1), box.z / (m.z || 1))) || 1;
     }
@@ -261,6 +268,27 @@ export class BuildingParts {
                 return `${model?.parts.find(p => String(p.n) === n)?.name ?? n}: ${what.join(', ')}`;
             })
             .join('; ');
+    }
+
+    //  |thing|'s model as it looks now, to be taken by a link for |did| alone
+    //  (model_trips.ts); or why not
+    exporting(did: string, thing: Instance | null, t: T): EditReply {
+        const r = replier(t);
+        if (!thing) {
+            return r('build.usage.export');
+        }
+        const the = cap(withArticle(title(thing), 'the'));
+        const model = this.modelOf(thing);
+        if (!model || !this.b.deps.takeModel) {
+            return r('build.export.none', { thing: the });
+        }
+        const look = thing.data.look as { name: string; n: number } | undefined;
+        const leaving: Leaving = { title: title(thing), model, parts: partsOf(thing.data), size: this.boxOf(thing), ...(look ? { look } : {}), ...(model.credit ? { credit: model.credit } : {}) };
+        const left = this.b.deps.takeModel(did, leaving);
+        if ('no' in left) {
+            return 'licence' === left.no ? r('build.export.licence', { thing: the, licence: left.licence! }) : r('build.export.unknown', { thing: the });
+        }
+        return { ...r('build.export', { thing: the, url: `${this.b.deps.config.site.publicUrl}${left.url}` }), taking: left };
     }
 
     //  What parts |thing| has, for its panel and in words

@@ -17,6 +17,8 @@ import { Profiles } from '../src/profiles.ts';
 import { MemberAssets } from '../src/member_assets.ts';
 import { BoardFiles } from '../src/board_files.ts';
 import { HubLooks, lookLimits, WorldLooks } from '../src/looks.ts';
+import { World } from '../src/world.ts';
+import { WorldStore } from '../src/world_store.ts';
 import { box, buildGlb, makePng, sphere } from './glb.ts';
 import { checkGlb, hubCopyBudget } from '../src/gltf.ts';
 import { LookPreviews } from '../src/look_preview.ts';
@@ -2026,5 +2028,85 @@ describe('the session over https', () => {
         assert.equal((await call('GET', '/bbs', { cookie: `__Host-hub_session=${token}`, headers: https })).status, 200);
         //  whichever comes last
         assert.equal((await call('GET', '/bbs', { cookie: `__Host-hub_session=${token}; hub_session=planted`, headers: https })).status, 200);
+    });
+});
+
+describe("a thing's model taken away and brought back (build_inspect.md §5, step 5)", () => {
+    const Ann = 'did:plc:annannannannannannannann';
+    const Bob = 'did:plc:bobbobbobbobbobbobbobbob';
+    const crate = (wide: number, x = 0): Buffer => buildGlb({ materials: [{ name: 'Wood' }], meshes: [{ primitives: [{ ...box(wide, 1, 1), material: 0 }] }], nodes: [{ name: 'Crate', mesh: 0, translation: [x, 0.5, 0] }] });
+
+    it('goes and comes by its builders alone, the credit kept, the thing drawn as it on the same spot', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-trips-'));
+        try {
+            let hub!: HubLooks;
+            let store!: WorldStore;
+            let world!: World;
+            const more = { space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [10, 8], build: [Ann] }], building: { uploads: 'approve', uploadQuota: 2 * crate(1).length } } };
+            await start(true, {}, null, null, more, (reg, config) => {
+                hub = new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets));
+                hub.addVariant('crate', crate(1), { words: 'a crate', about: 'a crate', suits: ['decoration'], credit: { text: 'Zed', licence: 'CC-BY-4.0', url: 'https://example.org/crate' }, by: 'hubctl', reviewed: true });
+                hub.addVariant('idol', crate(1.5), { words: 'an idol', about: 'an idol', suits: ['decoration'], credit: { text: 'Yan', licence: 'CC-BY-ND-4.0' }, by: 'hubctl', reviewed: true });
+                store = new WorldStore(reg.db);
+                world = new World(store.configFor(config));
+                const chat = new Proxy({}, { get: () => () => undefined });
+                return { hubLooks: hub, worldLooks: new WorldLooks({ hub, files: null, slotsOf: () => ({}), maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets) }, dir), chat, world, worldStore: store };
+            });
+            const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
+            const bob = await signedIn({ did: Bob, handle: 'bob.example' }, '/me');
+            world.enter(Ann);
+            const thing = (look: string) => store.add('kind:decoration', 'garden', { kind: 'decoration', title: look, at: { x: 1, y: 0, z: 1 }, facing: 180, size: { x: 2, y: 2, z: 2 }, look: { name: look, n: 1 } }, Ann, 'made').id;
+            const id = thing('crate');
+            const data = () => store.instances('garden').find(i => i.id === id)!.data as { look: { name: string; n: number }; size: { x: number; y: number; z: number }; at: { x: number; y: number; z: number } };
+            const back = (cookie: string, body: Buffer, q: Record<string, string> = {}) =>
+                call('POST', `/space/model/back?${new URLSearchParams({ thing: id, size: 'file', ...q }).toString()}`, { cookie, raw: { body, type: 'model/gltf-binary' } });
+
+            //  2 m wide, its middle half a metre to the model's left
+            const r = await back(ann, crate(2, 0.5));
+            assert.equal(r.status, 200, r.body);
+            const now = data();
+            assert.deepEqual([now.look, now.size, now.at], [{ name: 'crate - changed', n: 1 }, { x: 2, y: 1, z: 1 }, { x: 1.5, y: 0, z: 1 }]);
+            const v = hub.variant('crate - changed', 1)!.variant;
+            assert.deepEqual([v.credit.text, v.credit.licence, v.credit.url, v.right, v.status], ['Zed; changed by @ann.example', 'CC-BY-4.0', 'https://example.org/crate', 'licence', 'proposed']);
+            //  again: the one before makes way, and the credit says it once
+            assert.equal((await back(ann, crate(3))).status, 200);
+            assert.deepEqual([data().look.n, hub.variant('crate - changed', 1)!.variant.status, hub.variant('crate - changed', 2)!.variant.credit.text], [2, 'withdrawn', 'Zed; changed by @ann.example']);
+            //  as tall as the thing is
+            assert.equal((await back(ann, crate(2), { size: 'thing' })).status, 200);
+            assert.deepEqual(data().size, { x: 2, y: 1, z: 1 });
+            //  the same file again, the other size: the one it has
+            assert.equal((await back(ann, crate(2))).status, 200);
+            assert.deepEqual([data().look.n, hub.variant('crate - changed', 3)!.variant.status], [3, 'proposed']);
+
+            //  again and again: the last few are kept for Undo, not all of them
+            for (let k = 0; k < 8; k++) {
+                assert.equal((await back(ann, crate(4 + k / 10))).status, 200);
+            }
+            const kept = () => hub.variant('crate - changed', data().look.n)!.name.variants.map(x => [x.n, x.status]);
+            assert.equal(data().look.n, 11);
+            assert.deepEqual(kept().slice(-6), [...[6, 7, 8, 9, 10].map(n => [n, 'withdrawn']), [11, 'proposed']]);
+            //  (older ones only where a kept version of the place has them)
+            assert.ok(kept().every(([n]) => (n as number) > 5 || store.wears('crate - changed', n as number, true)));
+            //  one that something else is drawn as stays up, and counts
+            store.add('kind:decoration', 'garden', { ...data(), kind: 'decoration', title: 'copy' }, Ann, 'copied');
+            assert.equal((await back(ann, crate(6))).status, 200);
+            assert.deepEqual(kept().slice(-2), [[11, 'proposed'], [12, 'proposed']]);
+            const at = data().look.n;
+
+            //  not what isn't a model, nor another's, nor what may not be changed
+            assert.match((await back(ann, Buffer.from('no model'))).body, /error/);
+            assert.equal(data().look.n, at, 'left as it was');
+            assert.equal((await back(bob, crate(4))).status, 403);
+            assert.equal((await back('', crate(4))).status, 401);
+            const idol = thing('idol');
+            assert.match((await back(ann, crate(4), { thing: idol })).body, /may not be taken away: its licence is CC-BY-ND-4\.0/);
+            assert.match((await back(ann, crate(4), { thing: 'i999' })).body, /error/);
+            //  a link that's no one's
+            assert.equal((await call('GET', '/space/model/out/nothing', { cookie: ann })).status, 404);
+            assert.equal((await call('GET', '/space/model/out/nothing')).status, 401);
+            assert.deepEqual(JSON.parse((await call('GET', '/space/model/mine', { cookie: ann })).body), { models: [] });
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

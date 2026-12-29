@@ -303,10 +303,12 @@ ${WorldCss}
 .build-panel > h3 { margin: 0; font-size: var(--t-md); }
 .build-panel details.bsec { border-top: 1px solid var(--line); padding: var(--s1) 0; }
 .build-panel details.bsec > summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: var(--s1) 0; }
-.build-panel .fits > label { display: flex; align-items: center; gap: var(--s2); margin: var(--s1) 0; }
+.build-panel .fits > label, .build-panel .filebox > label { display: flex; align-items: center; gap: var(--s2); margin: var(--s1) 0; }
 .build-panel .fits > label > button { white-space: nowrap; margin-left: auto; }
 .build-panel .fits > label > button + input { margin-left: 0 !important; }
-.build-panel .fits > label > select, .build-panel .fits > label > input { width: 11rem; max-width: 60%; margin-left: auto; }
+.build-panel .fits > label > select, .build-panel .fits > label > input, .build-panel .filebox > label > select, .build-panel .filebox > label > input[type=file] { width: 11rem; max-width: 60%; margin-left: auto; }
+.build-panel .filebox > label[hidden] { display: none; }
+.build-panel .filebox > label > input[type=checkbox] { margin-left: auto; }
 .build-panel .tints { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; margin: var(--s2) 0; }
 .build-panel .tints > span:first-child { flex-basis: 100%; }
 .build-panel .tint { display: inline-flex; align-items: center; gap: var(--s1); }
@@ -609,7 +611,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_stood.js', 'map_update.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_stood.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
 const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
     pageVersion,

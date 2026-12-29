@@ -27,11 +27,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { Worker } from 'node:worker_threads';
 import { keepWhole } from './kept_files.ts';
 import type { CutFigures, CutTarget } from './cutdown.ts';
 import { budgetForLevel, checkGlb, FullBudget, hubCopyBudget } from './gltf.ts';
 import type { LevelBudgets, LookClass } from './levels.ts';
+import { inOneWorker } from './one_worker.ts';
 
 const WorkerFile = new URL('./cutdown_worker.ts', import.meta.url);
 
@@ -114,37 +114,15 @@ export interface HubCutsDeps {
 const MaxQueued = 200;
 
 //  The worker: a copy, a model already within |target|, or why not
-export const cutInWorker: Cutter = (body, target, ms) =>
-    new Promise(resolve => {
-        let done = false;
-        const finish = (m: Made): void => {
-            if (!done) {
-                done = true;
-                clearTimeout(timer);
-                void worker.terminate();
-                resolve(m);
-            }
-        };
-        const worker = new Worker(WorkerFile, {
-            workerData: { body, target },
-            env: {},
-            execArgv: [],
-            stdout: true,
-            stderr: true,
-            //  the pictures' pixels are the most it holds: a 4096 square
-            //  is 64 MB unpacked
-            resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 64, stackSizeMb: 4 },
-        });
-        const timer = setTimeout(() => finish({ error: `took longer than ${Math.round(ms / 1000)} seconds` }), ms);
-        worker.once('message', (m: { glb?: Uint8Array; figures?: CutFigures; error?: string }) => {
-            if (m.glb && m.figures) {
-                return finish({ glb: Buffer.from(m.glb), figures: m.figures });
-            }
-            finish(m.error ? { error: m.error } : { fits: true });
-        });
-        worker.once('error', e => finish({ error: e.message }));
-        worker.once('exit', () => finish({ error: 'the worker ended' }));
-    });
+//  (the pictures' pixels are the most it holds: a 4096 square is 64 MB unpacked)
+export const cutInWorker: Cutter = async (body, target, ms) => {
+    try {
+        const m = await inOneWorker<{ glb?: Uint8Array; figures?: CutFigures; error?: string }>(WorkerFile, { body, target }, ms, 1024);
+        return m.glb && m.figures ? { glb: Buffer.from(m.glb), figures: m.figures } : m.error ? { error: m.error } : { fits: true };
+    } catch (e) {
+        return { error: (e as Error).message };
+    }
+};
 
 interface Job {
     key: string;

@@ -25,6 +25,7 @@ import type { LiveObjects } from './live_objects.ts';
 import type { LookOffers } from './look_page.ts';
 import type { Deck } from './looks.ts';
 import type { Mobs } from './mobs.ts';
+import type { ModelTrips } from './model_trips.ts';
 import type { Act } from './moderate_command.ts';
 import type { Moderation } from './moderation.ts';
 import type { MudKeys } from './mud_keys.ts';
@@ -274,6 +275,7 @@ export interface SiteContext {
     readonly setSoundBan: (who: {
         did: string;
     } | null, form: URLSearchParams) => Act;
+    readonly modelTrips: ModelTrips | null;
     readonly arcade: Arcade;
     //  the arcade's calls (site_arcade.ts), and whether someone stands in a
     //  place and may be there (site_voice.ts)

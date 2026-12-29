@@ -138,6 +138,10 @@ export const readRaw = (req: IncomingMessage, max: number): Promise<Buffer> =>
 //  Builders' own looks (build_looks_content.md decision 5): where they're
 //  sent, the page for them, and the licences an uploader may say
 export const LibraryUploadPath = '/space/library/upload';
+//  a thing's model taken away, brought back, and one's node's to choose from
+export const ModelOutPath = '/space/model/out/';
+export const ModelBackPath = '/space/model/back';
+export const OwnModelsPath = '/space/model/mine';
 export const LibraryPath = '/space/library';
 export const LibraryActPath = '/space/library/act';
 export const UploadLicences: [string, string][] = [

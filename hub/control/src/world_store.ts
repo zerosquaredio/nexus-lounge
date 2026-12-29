@@ -314,6 +314,16 @@ export class WorldStore {
         return rows.map(instanceOf);
     }
 
+    //  Whether anything is drawn as the library's |name| |n|: something placed,
+    //  a kit or a draft; with |before|, a kept version of a place too
+    wears(name: string, n: number, before = false): boolean {
+        const said = `"name":${JSON.stringify(name)}`;
+        const tables = [['world_instance', 'data'], ['world_kit', 'data'], ['world_draft', 'data'], ...(before ? [['world_version', 'instances']] : [])];
+        return tables.some(([table, column]) =>
+            [`${said},"n":${n}}`, `${said},"n":${n},`].some(w => !!this.db.prepare(`SELECT 1 FROM ${table} WHERE instr(${column}, ?) > 0 LIMIT 1`).get(w))
+        );
+    }
+
     byKey(key: string): Instance | null {
         const row = this.db.prepare('SELECT id, key, type, place, data FROM world_instance WHERE key = ?').get(key) as Row | undefined;
         return row ? instanceOf(row) : null;

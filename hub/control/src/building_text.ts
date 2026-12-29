@@ -51,6 +51,7 @@ const Done = new Set([
     'build.figure.fitting',
     'build.part.changed',
     'build.part.parting',
+    'build.export',
     'build.material.list',
     'build.figure.worn',
     'build.figure.swapped',

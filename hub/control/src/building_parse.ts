@@ -231,6 +231,11 @@ export class BuildingParse {
                 const materials = this.b.parts.materialTyped(found?.thing ?? null, found?.rest ?? '', t);
                 return 'said' in materials ? (materials as EditReply) : { op: 'facts', thing: found!.thing.id, materials };
             }
+            case 'export': {
+                //  /export THING: its model as it looks now, to take away
+                const thing = rest ? this.b.findThing(did, place.id, rest) : null;
+                return thing || !rest ? { op: 'export', ...(thing ? { thing: thing.id } : {}) } : r('build.thing.unknown', { name: unquote(rest) });
+            }
             case 'pose': {
                 //  /pose THING floppy|stand|sit...: a standing avatar's
                 const found = this.b.thingAndRest(did, place.id, rest);

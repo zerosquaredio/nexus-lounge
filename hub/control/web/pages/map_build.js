@@ -1985,6 +1985,11 @@ function thingPanel(panel, t, opens, close) {
             if (!partsPart.open && partOn && partOn.thing === t.id) { partOn = null; }
         });
         fillParts();
+        //  its file, taken away and brought back (map_model.js)
+        var fileBox = atOnce(html('div', undefined, 'filebox')), filePart = section(ModelName, [fileBox]);
+        var fillFile = function () { if (filePart.open && !fileBox.firstChild) { modelRows(t, fileBox); } };
+        filePart.addEventListener('toggle', fillFile);
+        fillFile();
     }
     //  a globe's data input (H50): where its satellites come from, not
     //  connected till someone connects it (the hub alone offers them

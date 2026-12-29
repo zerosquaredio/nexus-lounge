@@ -9,11 +9,15 @@ import { budgetForLevel } from './gltf.ts';
 import { esc, page } from './html.ts';
 import { classOfSlot, modelBytes } from './levels.ts';
 import { boardReport, previewPageBody, PreviewPath, PreviewStyle } from './look_preview.ts';
-import { type LibraryName, LibrarySuits, UploadRights, type UploadRight, type LibraryVariant, limitFor, lookLimits } from './looks.ts';
+import { type LibraryName, LibrarySuits, UploadRights, type UploadRight, type LibraryVariant, limitFor, lookLimits, MaxVariants } from './looks.ts';
 import { checkHere } from './model_check.ts';
+import { changedName } from './model_trips.ts';
 import { rulesText } from './protocols.ts';
 import { LibraryActPath, LibraryPath, readRaw, UploadLicences } from './site_http.ts';
 import type { SiteContext } from './site_context.ts';
+
+//  how many of the models one brought back before are kept, for Undo
+const KeptForUndo = 5;
 
 export function makeLibraryPages(site: SiteContext) {
     const { deps, config, registry, log, profiles, json } = site;
@@ -85,6 +89,101 @@ export function makeLibraryPages(site: SiteContext) {
         return { review: 'approve' === b.uploads && !site.buildRights.curates({ did }), quota: b.uploadQuota, used: deps.hubLooks.uploadedBytes(did) };
     }
 
+    //  Why |more| bytes can't go up, if they can't
+    function noRoom(room: UploadRoom, more: number): string | null {
+        const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+        if (room.used + more > room.quota) {
+            return `That would take you past your ${mb(room.quota)} (you have ${mb(room.used)} up). Withdraw one of yours on ${LibraryPath} first.`;
+        }
+        return deps.hubLooks!.uploadedBytes() + more > config.space.building.uploadTotal ? "The hub has no room for more uploads just now: its admin's limit." : null;
+    }
+
+    //  The models on |did|'s own nodes, to bring one back from
+    function ownModels(did: string): { path: string; sha256: string; size: number }[] {
+        return (deps.nodeFiles?.models(did) ?? []).filter(m => m.owner === did && /\.glb$/i.test(m.path)).map(({ path, sha256, size }) => ({ path, sha256, size }));
+    }
+
+    //  A thing's model brought back from where it was worked on (model_trips.ts):
+    //  the file as the body, or one on their own node (node); an upload with the
+    //  credit of what it was made from, and the thing drawn as it. |size|: as
+    //  large as the file is ("file"), or as tall as the thing is now
+    async function bringBack(req: IncomingMessage, res: ServerResponse, url: URL, who: { did: string; handle: string | null }, room: UploadRoom): Promise<void> {
+        const { did } = who;
+        const looks = deps.hubLooks!;
+        const { building, modelTrips: trips } = site;
+        const thing = url.searchParams.get('thing') ?? '';
+        const refuse = (error: string, status = 400) => json(res, status, { error });
+        if (!building || !trips) {
+            return refuse("This hub doesn't take models back.");
+        }
+        //  asked as if to take it away: that says whether they may change it,
+        //  and what it's made from
+        const asked = await building.edit(did, { version: 1, op: 'export', thing });
+        const was = asked.taking && trips.leaving(did, asked.taking.url.split('/').pop()!);
+        if (!was) {
+            return refuse(asked.said);
+        }
+        const limits = lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets);
+        const from = url.searchParams.get('node');
+        let body: Buffer;
+        if (from) {
+            const got = ownModels(did).some(m => m.sha256 === from) ? await deps.nodeFiles!.open(did, from) : null;
+            if (!got) {
+                return refuse("Your node didn't give that file: is it connected?");
+            }
+            body = got.body;
+        } else {
+            try {
+                body = await readRaw(req, limits.model);
+            } catch (e) {
+                return refuse((e as Error).message, 413);
+            }
+        }
+        const source = trips.libraryOf(was);
+        //  one they brought back before gives way to this one
+        const last = source && source.variant.by === did && / - changed( \d+)?$/.test(source.name.name) && 'withdrawn' !== source.variant.status ? source : null;
+        const full = noRoom({ ...room, used: room.used - (last?.variant.size ?? 0) }, body.length);
+        if (full) {
+            return refuse(full);
+        }
+        const credit = was.credit ?? source?.variant.credit;
+        const by = `; changed by ${who.handle ? `@${who.handle}` : did}`;
+        try {
+            const checked = await (deps.modelCheck ?? checkHere)(body, budgetForLevel('3d', limitFor(limits, 'model', '3d')));
+            const name = changedName(source?.name.name ?? was.title, n => (looks.variant(n)?.name.variants.length ?? 0) >= MaxVariants);
+            const suits = (source?.name.suits ?? ['decoration']).filter(s => !['floor', 'wall', 'room'].includes(s));
+            const words = (source?.variant.words ?? was.title).replace(/, changed$/, '');
+            //  (the same file again, to try it the other size, say: the one it has)
+            const has = looks.variant(name)?.name.variants.find(x => x.sha256 === checked.sha256 && x.by === did && 'withdrawn' !== x.status);
+            const v = has ?? looks.addVariant(name, body, {
+                checked,
+                words: `${words.slice(0, 110)}, changed`,
+                about: name,
+                suits: suits.length ? suits : ['decoration'],
+                credit: { ...credit!, text: `${credit!.text.replace(by, '')}${by}`, licence: credit!.licence ?? 'hub-only' },
+                right: 'own' === source?.variant.right && source.variant.by === did ? 'own' : 'licence',
+                by: did,
+                reviewed: !room.review,
+            });
+            log(`library: ${did} brought back "${name}" ${v.n} (${v.sha256.slice(0, 12)}, ${v.size} bytes, ${v.status})`);
+            const done = await building.edit(did, { version: 1, op: 'facts', thing, look: name, variant: v.n, ...('file' === url.searchParams.get('size') ? { asFile: true } : {}) });
+            const made = { name: { name }, variant: v };
+            const old = !done.ok ? (has ? null : made) : last?.variant.n === v.n && last.name.name === name ? null : last;
+            //  (but not where something else, a copy say, is drawn as it)
+            if (old && !site.worldStore?.wears(old.name.name, old.variant.n)) {
+                looks.reviewVariant(old.name.name, old.variant.n, 'withdraw');
+                looks.letGo(did, name.replace(/ \d+$/, ''), KeptForUndo, (l, n) => !!site.worldStore?.wears(l, n, true));
+            }
+            building.refresh(did);
+            return done.ok ? json(res, 200, { ok: true, name, n: v.n, said: done.said }) : refuse(done.said);
+        } catch (e) {
+            if (e instanceof HubError) {
+                return refuse(e.message);
+            }
+            throw e;
+        }
+    }
+
     //  A builder's upload: the file as the body, what it is in the address
     //  (name, words, for, credit, url, licence); a variant of the library,
     //  theirs to use at once, everyone's once reviewed
@@ -123,12 +222,9 @@ export function makeLibraryPages(site: SiteContext) {
         } catch (e) {
             return json(res, 413, { error: (e as Error).message });
         }
-        const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
-        if (room.used + body.length > room.quota) {
-            return json(res, 400, { error: `That would take you past your ${mb(room.quota)} (you have ${mb(room.used)} up). Withdraw one of yours on ${LibraryPath} first.` });
-        }
-        if (looks.uploadedBytes() + body.length > config.space.building.uploadTotal) {
-            return json(res, 400, { error: "The hub has no room for more uploads just now: its admin's limit." });
+        const full = noRoom(room, body.length);
+        if (full) {
+            return json(res, 400, { error: full });
         }
         const name = q('name').toLowerCase();
         const had = looks.variant(name)?.name;
@@ -207,5 +303,5 @@ ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? w
             who
         );
     }
-    return { mayPreview, previewPage, uploadRoom, uploadLook, libraryPage };
+    return { mayPreview, previewPage, uploadRoom, uploadLook, bringBack, ownModels, libraryPage };
 }

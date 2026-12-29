@@ -307,3 +307,30 @@ Later, for this step: another picture put on, or one moved and sized; a material
 in 3D; glass that bends what's behind it, at High; those shaders made ready before a visitor
 sees the thing; a part whose file gives it no material; ready ones a place's builders save;
 the parts and materials of a standing avatar.
+
+### Step 5, on the test hub 2026-12-28 (space 1.66)
+
+Under **Model file** on a thing's panel. **Export** (typed: `/export THING`) gives its model as it
+looks now, in one `.glb`: changed parts and materials made part of it, what's hidden or taken off
+left out, in metres, standing on the file's middle. **Bring it back** takes a `.glb` from this
+computer or from one's own node and draws the thing as that, as large as it is in the file and on
+the same spot, or as tall as the thing is now.
+
+- **How** (`src/model_export.ts`, `src/model_trips.ts`): baked in a worker, one at a time; a link of
+  one's own, good for ten minutes. About a second for a 1.5 MB cabinet.
+- **Licences**: refused where the licence lets no changed copy be passed on (no derivatives, for
+  this hub only) or isn't known. The credit, the licence and what was changed are in the file.
+- **What comes back** is an upload, checked and counted as one, in the library as "NAME - changed",
+  with the maker's credit and who changed it. The hub keeps it, so it stays when a node is off.
+- **One before gives way** to the next, unless something else is drawn as it. The last five are
+  kept for Undo, and any a kept version of a place has; the rest go. The same file again uses the
+  one the hub has.
+- **Mended with it**: a model with bones was measured without them, so one placed by its own size
+  could come out many times too tall (`src/model_bounds.ts`).
+- **Tried** with Blender 5.3: a cabinet with parts and materials changed, at Low, Medium and High;
+  a robot dog with bones, its three animations kept.
+
+Later, for this step: a standing avatar, a partition or a globe exported; the seats and hand holds
+of a thing moved when what comes back stands differently; the export saved straight to one's own
+node; uploads withdrawn by hand cleared away too, as they count against no one's room; exact
+colours where a painted material has both a picture and coloured corners.

@@ -4,10 +4,10 @@
 //  known by its hash) in a worker (shape_worker.ts), one at a time, and kept
 //  in memory; till it's there, whatever asked makes do with a box.
 
-import { Worker } from 'node:worker_threads';
 import { Logger, NodeIO, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { inOneWorker } from './one_worker.ts';
 
 export interface ModelShape {
     //  x, y, z of each corner, the model's own units, y from its foot
@@ -118,26 +118,13 @@ export async function readShape(glb: Uint8Array, target = ShapeTriangles): Promi
 
 export type ShapeReader = (glb: Buffer) => Promise<ModelShape | null>;
 
-export const shapeInWorker: ShapeReader = glb =>
-    new Promise((resolve, reject) => {
-        const worker = new Worker(new URL('./shape_worker.ts', import.meta.url), {
-            workerData: glb,
-            env: {},
-            execArgv: [],
-            stdout: true,
-            stderr: true,
-            resourceLimits: { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 4 },
-        });
-        const end = (fn: () => void) => {
-            clearTimeout(timer);
-            void worker.terminate();
-            fn();
-        };
-        const timer = setTimeout(() => end(() => reject(new Error('took too long'))), WorkerMs);
-        worker.once('message', (m: { shape?: ModelShape | null; error?: string }) => end(() => (m.error ? reject(new Error(m.error)) : resolve(m.shape ?? null))));
-        worker.once('error', e => end(() => reject(e)));
-        worker.once('exit', () => end(() => reject(new Error('the worker ended'))));
-    });
+export const shapeInWorker: ShapeReader = async glb => {
+    const m = await inOneWorker<{ shape?: ModelShape | null; error?: string }>(new URL('./shape_worker.ts', import.meta.url), glb, WorkerMs, 512);
+    if (m.error) {
+        throw new Error(m.error);
+    }
+    return m.shape ?? null;
+};
 
 export class ModelShapes {
     private readonly known = new Map<string, ModelShape | null>();
