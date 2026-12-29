@@ -189,6 +189,20 @@ is there only when the browser finds a headset; iPhones don't have it.
   turns it, and forward or back takes it farther or nearer.
 - **A step in your own room** is a step in the place.
 
+If you'd rather glide than jump, press **VR moves**, beside **Enter VR**,
+before you put the headset on. It changes between three ways, and is kept on
+that device:
+
+- **Jumps:** as above. It starts this way, as it's the kindest to the stomach.
+- **Smooth:** the left stick moves you, forward being where you look: push it
+  gently to go slowly, or press it in to run until you let go. The right stick
+  turns you for as long as you push it. The edges of your sight darken as you
+  move, which helps if moving this way makes you queasy.
+- **Smooth, edges clear:** the same, without the darkening.
+
+The trigger still jumps to where you point. While a hand holds something, its
+stick moves and turns that instead of you.
+
 To leave, press your headset's own button, or **Leave VR** on the page.
 
 It's a first trial. The wheels, panels, chat, boards and building aren't in the
