@@ -596,6 +596,31 @@ You can type it too. `/material THING` lists a thing's materials, and
 a ready one's name, `colour red`, `metal 0.8`, `rough 0.2`, `clear 0.5`, `glow teal 3`,
 `glow off` or `as made`. `/part THING PART` with the same changes that part alone.
 
+#### Working on a model in Blender
+
+For finer work than the panel does, take the model out, change it in Blender or any other
+tool that opens `.glb` files, and bring it back. Both are under **Model file** in a thing's
+panel, for those who may change the thing.
+
+- **Export** downloads the thing's model through your browser, as it looks now: parts and
+  materials you changed are built in, and what you hid or took off is left out. You can type
+  `/export THING` too.
+- In Blender, use File, Import, glTF 2.0. When you're done, use File, Export, glTF 2.0, with
+  the format set to glTF Binary (.glb).
+- **Bring back**: choose the file, or one your node shares under **or from your node**, and
+  press **Bring it back**. The thing is drawn as that file from then on, in the same spot.
+  **Undo** takes it back.
+- It comes back as large as it is in the file. Untick **As large as it is in the file** to
+  have it as tall as the thing is now.
+- The hub keeps its own copy, so it stays when your computer is off. It counts toward your
+  room for uploads.
+- The maker's name and licence go with the file and come back with it, with your name as who
+  changed it. A model whose licence doesn't let changed copies be passed on, or isn't known,
+  can't be exported.
+
+Avatars standing as things, partitions and globes can't be exported yet. If the model comes
+back in a new shape, check the thing's seats and hand holds: they stay where they were.
+
 #### Your avatar as a thing
 
 **My avatar**, in the bar or under **Add…** on the wheel, stands a copy of the avatar

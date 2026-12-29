@@ -308,7 +308,7 @@ in 3D; glass that bends what's behind it, at High; those shaders made ready befo
 sees the thing; a part whose file gives it no material; ready ones a place's builders save;
 the parts and materials of a standing avatar.
 
-### Step 5, on the test hub 2026-12-28 (space 1.66)
+### Step 5, live 2026-12-29 (space 1.66)
 
 Under **Model file** on a thing's panel. **Export** (typed: `/export THING`) gives its model as it
 looks now, in one `.glb`: changed parts and materials made part of it, what's hidden or taken off
@@ -332,5 +332,5 @@ the same spot, or as tall as the thing is now.
 
 Later, for this step: a standing avatar, a partition or a globe exported; the seats and hand holds
 of a thing moved when what comes back stands differently; the export saved straight to one's own
-node; uploads withdrawn by hand cleared away too, as they count against no one's room; exact
+node (**Save to my node** beside Export, through the node's inbox: next, agreed 2026-12-29); uploads withdrawn by hand cleared away too, as they count against no one's room; exact
 colours where a painted material has both a picture and coloured corners.
