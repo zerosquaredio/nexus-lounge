@@ -329,8 +329,12 @@ the same spot, or as tall as the thing is now.
   could come out many times too tall (`src/model_bounds.ts`).
 - **Tried** with Blender 5.3: a cabinet with parts and materials changed, at Low, Medium and High;
   a robot dog with bones, its three animations kept.
+- **Save to my node** (on the test hub 2026-12-29): beside Export, for those whose node is connected
+  and has a folder that takes files from the hub; which one, where it has several. It goes the
+  way files put on `/node` do (`src/node_upload.ts`), with the same limits. The file is then the
+  one chosen under "or from your node". **Bring it back** has the node's list read again first,
+  and says so if the file is still as it was exported.
 
 Later, for this step: a standing avatar, a partition or a globe exported; the seats and hand holds
-of a thing moved when what comes back stands differently; the export saved straight to one's own
-node (**Save to my node** beside Export, through the node's inbox: next, agreed 2026-12-29); uploads withdrawn by hand cleared away too, as they count against no one's room; exact
+of a thing moved when what comes back stands differently; uploads withdrawn by hand cleared away too, as they count against no one's room; exact
 colours where a painted material has both a picture and coloured corners.

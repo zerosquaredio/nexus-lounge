@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -32,6 +32,7 @@ describe('files put on one’s own node from the hub’s page', () => {
     let now: number;
     let links: string[];
     let fetchedBy: string;
+    let rescan: () => Promise<void>;
     const make = (more: object = {}) => new NodeUploads({ config: makeConfig({ domain: 'hub.test', database: ':memory:', nodes: { enabled: true, ...more } }), registry, files: nodeFiles, now: () => now });
 
     beforeEach(async () => {
@@ -48,6 +49,7 @@ describe('files put on one’s own node from the hub’s page', () => {
         nc = nodeConfig({ name: 'anasnode', domain: 'hub.test', owner: Ana, folders: [{ name: 'writing', path: join(dir, 'writing'), uploads: true }, { name: 'pictures', path: join(dir, 'pictures') }] });
         const files = new Files(nc.folders);
         await files.scan();
+        rescan = () => files.scan();
         //  the node fetches its copy from the hub, as over https
         const inbox = new Inbox(nc, {
             get: async url => {
@@ -72,6 +74,29 @@ describe('files put on one’s own node from the hub’s page', () => {
 
     const req = (body: Buffer, length: number | null = body.length) =>
         Object.assign(Readable.from([body]), { headers: null === length ? {} : { 'content-length': String(length) } }) as unknown as IncomingMessage;
+    it('may be files the hub made, where the node takes them (model_trips.ts)', async () => {
+        const up = make();
+        assert.deepEqual(up.folders(Ana), ['writing']);
+        assert.equal(up.folders(Ben), null, 'no node');
+        assert.equal(make({ uploadMB: 0 }).folders(Ana), null, 'none passed on');
+        const save = (into: string, last = true) => up.keep(Ana, { into, name: 'crate.glb', size: Words.length, last }, async () => Words);
+        assert.deepEqual(await save('writing'), { status: 200, body: { kept: 'writing/crate.glb' } });
+        assert.deepEqual(readFileSync(join(dir, 'writing', 'crate.glb')), Words);
+        assert.deepEqual((await save('writing')).body, { kept: 'writing/crate.glb' }, 'the same again: kept once');
+        assert.equal((await save('pictures')).status, 403);
+        //  worked on there: its owner's asking has the list read again at once
+        const listed = () => nodeFiles.files('anasnode').find(f => 'writing/crate.glb' === f.path)!.size;
+        writeFileSync(join(dir, 'writing', 'crate.glb'), 'worked on since');
+        await rescan();
+        assert.equal(listed(), Words.length);
+        await nodeFiles.readOwn(Ben);
+        assert.equal(listed(), Words.length, 'no one else has it read');
+        await nodeFiles.readOwn(Ana);
+        assert.equal(listed(), 15);
+        registry.proxyClosed('anasnode', 'anasnode.node');
+        assert.equal(up.folders(Ana), null, 'not connected');
+    });
+
     const put = (up: NodeUploads, into: string, name: string, did = Ana, body = Words) => up.take(req(body), did, new URLSearchParams({ in: into, name, last: '1' }));
 
     it('are kept there, checked, and listed at once; the link was for that one file, once', async () => {

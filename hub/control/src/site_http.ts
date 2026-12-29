@@ -141,6 +141,8 @@ export const LibraryUploadPath = '/space/library/upload';
 //  a thing's model taken away, brought back, and one's node's to choose from
 export const ModelOutPath = '/space/model/out/';
 export const ModelBackPath = '/space/model/back';
+//  (and what it's to be saved by, as its link says)
+export const ModelSavePath = '/space/model/save/';
 export const OwnModelsPath = '/space/model/mine';
 export const LibraryPath = '/space/library';
 export const LibraryActPath = '/space/library/act';

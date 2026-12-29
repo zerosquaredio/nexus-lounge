@@ -63,6 +63,8 @@ export const ListEveryMs = 3 * 60 * 1000;
 //  again at once, but never sooner than this after its last reading: a
 //  node changing all the time is read at most so often
 export const ListGapMs = 10_000;
+//  and, asked for by its owner, this
+export const ReadOwnGapMs = 2_000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
 const FetchMs = 15_000;
@@ -201,6 +203,8 @@ export class NodeFiles {
     //  the folders each node takes its owner's files into, as its list last
     //  said (its owner's to choose, on the node): none until it has said
     private uploads = new Map<string, string[]>();
+    //  when each node's owner last asked for its list to be read (readOwn)
+    private askedAt = new Map<string, number>();
     //  the tags its owner hid everywhere (1.9); null from a node that takes no
     //  corrections
     private hidden = new Map<string, string[] | null>();
@@ -303,6 +307,15 @@ export class NodeFiles {
         //  no copy is kept of what the admin blocked
         this.db.exec('DELETE FROM node_cache WHERE sha256 IN (SELECT sha256 FROM asset_block)');
         this.prune();
+    }
+
+    //  |did|'s own nodes' lists read again now, for them; each no sooner than
+    //  ReadOwnGapMs after the last time they asked
+    async readOwn(did: string): Promise<void> {
+        const now = (this.deps.now ?? (() => new Date()))().getTime();
+        const due = this.deps.registry.leavesOf(did).filter(n => 'node' === n.kind && n.sysopDid === did && 'active' === n.state && n.connected && now - (this.askedAt.get(n.name) ?? 0) >= ReadOwnGapMs);
+        due.forEach(n => this.askedAt.set(n.name, now));
+        await Promise.all(due.map(n => this.readList(n)));
     }
 
     //  Read |node|'s list now; returns why not, if it couldn't

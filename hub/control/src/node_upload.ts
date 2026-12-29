@@ -48,10 +48,26 @@ export class NodeUploads {
         this.deps = deps;
     }
 
+    //  The folders of |did|'s own node, connected now, that take files from
+    //  here; null where they have none, or the hub passes none on
+    folders(did: string): readonly string[] | null {
+        const { config, registry, files } = this.deps;
+        const node = registry.leavesOf(did).find(l => 'node' === l.kind && l.sysopDid === did);
+        return config.nodes.enabled && config.nodes.uploadMB && node?.connected && 'active' === node.state ? files.takesUploads(node.name) : null;
+    }
+
     //  |req|'s body, a file |did| puts in their own node's folder ?in, as
     //  ?name; with ?last, the node's list read again after it
     async take(req: IncomingMessage, did: string, query: URLSearchParams): Promise<Said> {
+        const size = Number(req.headers['content-length'] ?? NaN);
+        return this.keep(did, { into: query.get('in') ?? '', name: query.get('name') ?? '', size, last: query.has('last') }, max => readRaw(req, max));
+    }
+
+    //  A file of |size| bytes, which |bytes| gives, put in |did|'s own node's
+    //  folder |into| as |name|
+    async keep(did: string, file: { into: string; name: string; size: number; last: boolean }, bytes: (max: number) => Promise<Buffer>): Promise<Said> {
         const { config, registry, files } = this.deps;
+        const { into, name, size } = file;
         const no = (status: number, error: string): Said => ({ status, body: { error } });
         const max = config.nodes.uploadMB * MB;
         if (!config.nodes.enabled || !max) {
@@ -64,15 +80,12 @@ export class NodeUploads {
         if (!node.connected) {
             return no(409, "Your node isn't connected.");
         }
-        const into = query.get('in') ?? '';
-        const name = query.get('name') ?? '';
         if (!name || name.length > 200 || into.length > 512) {
             return no(400, 'Say what the file is called, and which folder it goes in.');
         }
         if (!files.takesUploads(node.name).includes(into.split('/')[0]!)) {
             return no(403, "Your node doesn't take files into that folder: its own settings page says which do.");
         }
-        const size = Number(req.headers['content-length'] ?? NaN);
         if (!Number.isSafeInteger(size) || size > max) {
             return no(413, `That file is larger than ${config.nodes.uploadMB} MB, the most the hub passes on.`);
         }
@@ -92,7 +105,7 @@ export class NodeUploads {
             this.sent.set(did, (this.sent.get(did) ?? 0) + size);
             let body: Buffer;
             try {
-                body = await readRaw(req, max);
+                body = await bytes(max);
             } catch (e) {
                 return no(413, (e as Error).message);
             }
@@ -101,7 +114,7 @@ export class NodeUploads {
                 return no(422, `Your node didn't keep it: ${said.why}.`);
             }
             this.deps.log?.(`node upload: ${node.name} kept a ${body.length}-byte file from its owner`);
-            if (query.has('last')) {
+            if (file.last) {
                 await files.readList(node);
             }
             return { status: 200, body: said };

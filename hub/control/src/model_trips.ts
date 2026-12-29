@@ -35,6 +35,7 @@ export interface Leaving {
     credit?: FileCredit;
 }
 //  or why it can't be
+export const fileNameOf = (title: string): string => `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'model'}.glb`;
 export type Left = { url: string; name: string } | { no: 'licence' | 'unknown'; licence?: string };
 
 //  What was changed of a model, in words for its file and its credit
@@ -126,7 +127,7 @@ export class ModelTrips {
         }
         const token = randomBytes(18).toString('base64url');
         this.trips.set(token, { did, until: this.now() + TripMs, leaving });
-        return { url: `${ModelOutPath}${token}`, name: `${leaving.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'model'}.glb` };
+        return { url: `${ModelOutPath}${token}`, name: fileNameOf(leaving.title) };
     }
 
     //  What |did| has a link for, by its words

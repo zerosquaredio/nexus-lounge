@@ -137,7 +137,7 @@ import { Limiter } from './limiter.ts';
 import type { SiteContext } from './site_context.ts';
 import { NotMine, type Visit } from './site_visit.ts';
 import {
-    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, ModelBackPath, ModelOutPath, OwnModelsPath, MaxLeftLately, MaxSaidKept, readForm,
+    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, ModelBackPath, ModelOutPath, ModelSavePath, OwnModelsPath, MaxLeftLately, MaxSaidKept, readForm,
     readRaw, SaidKeptMs,
 } from './site_http.ts';
 import {
@@ -150,7 +150,7 @@ import { makePublicPages } from './site_public.ts';
 import { makeAccountPages } from './site_account.ts';
 import { makeProfilePages } from './site_profile.ts';
 import { makeLibraryPages } from './site_library.ts';
-import { type Leaving, ModelTrips } from './model_trips.ts';
+import { fileNameOf, type Leaving, ModelTrips } from './model_trips.ts';
 import { makeBoardCalls } from './site_board_calls.ts';
 import { makeSignOnPages } from './site_signon.ts';
 import { makeCare } from './site_care.ts';
@@ -1654,7 +1654,31 @@ export function createSite(deps: SiteDeps): Site {
             return void res.end(glb);
         }
         if ('GET' === req.method && OwnModelsPath === path) {
-            return who ? json(res, 200, { models: ownModels(who.did) }) : json(res, 401, { error: 'Sign in first.' });
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            if (url.searchParams.has('now')) {
+                await deps.nodeFiles?.readOwn(who.did);
+            }
+            return json(res, 200, { models: ownModels(who.did), into: nodeUploads?.folders(who.did) ?? null });
+        }
+
+        //  or saved on one's own node, in the folder ?in
+        if ('POST' === req.method && path.startsWith(ModelSavePath) && modelTrips && nodeUploads) {
+            if (req.headers.origin !== config.site.publicUrl) {
+                return json(res, 403, { error: 'That came from somewhere else.' });
+            }
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const token = path.slice(ModelSavePath.length);
+            const leaving = modelTrips.leaving(who.did, token);
+            const glb = await modelTrips.file(who.did, token).catch((e: Error) => e);
+            if (!leaving || !glb || glb instanceof Error) {
+                return json(res, glb ? 503 : 404, { error: glb instanceof Error ? `That file couldn't be made: ${glb.message}.` : 'That link is over: export it again.' });
+            }
+            const { status, body } = await nodeUploads.keep(who.did, { into: url.searchParams.get('in') ?? '', name: fileNameOf(leaving.title), size: glb.length, last: true }, async () => glb);
+            return json(res, status, body);
         }
 
         //  a builder's own look (decision 5): the file is the body; or a thing's

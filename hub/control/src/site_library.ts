@@ -129,7 +129,7 @@ export function makeLibraryPages(site: SiteContext) {
         if (from) {
             const got = ownModels(did).some(m => m.sha256 === from) ? await deps.nodeFiles!.open(did, from) : null;
             if (!got) {
-                return refuse("Your node didn't give that file: is it connected?");
+                return refuse("Your node didn't give that file: it isn't connected, or the file has just changed. Try again in a few seconds.");
             }
             body = got.body;
         } else {

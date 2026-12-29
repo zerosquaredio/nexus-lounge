@@ -2042,7 +2042,7 @@ describe("a thing's model taken away and brought back (build_inspect.md §5, ste
             let hub!: HubLooks;
             let store!: WorldStore;
             let world!: World;
-            const more = { space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [10, 8], build: [Ann] }], building: { uploads: 'approve', uploadQuota: 2 * crate(1).length } } };
+            const more = { nodes: { enabled: true }, space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [10, 8], build: [Ann] }], building: { uploads: 'approve', uploadQuota: 2 * crate(1).length } } };
             await start(true, {}, null, null, more, (reg, config) => {
                 hub = new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets));
                 hub.addVariant('crate', crate(1), { words: 'a crate', about: 'a crate', suits: ['decoration'], credit: { text: 'Zed', licence: 'CC-BY-4.0', url: 'https://example.org/crate' }, by: 'hubctl', reviewed: true });
@@ -2050,7 +2050,10 @@ describe("a thing's model taken away and brought back (build_inspect.md §5, ste
                 store = new WorldStore(reg.db);
                 world = new World(store.configFor(config));
                 const chat = new Proxy({}, { get: () => () => undefined });
-                return { hubLooks: hub, worldLooks: new WorldLooks({ hub, files: null, slotsOf: () => ({}), maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets) }, dir), chat, world, worldStore: store };
+                reg.add('annsnode', Ann, null, {}, 'node');
+                reg.proxyOpened('annsnode', 'annsnode.node', null);
+                const nodeFiles = new Proxy({ models: () => [], takesUploads: () => ['art'] } as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (() => undefined) });
+                return { nodeFiles, hubLooks: hub, worldLooks: new WorldLooks({ hub, files: null, slotsOf: () => ({}), maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets) }, dir), chat, world, worldStore: store };
             });
             const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
             const bob = await signedIn({ did: Bob, handle: 'bob.example' }, '/me');
@@ -2060,6 +2063,10 @@ describe("a thing's model taken away and brought back (build_inspect.md §5, ste
             const data = () => store.instances('garden').find(i => i.id === id)!.data as { look: { name: string; n: number }; size: { x: number; y: number; z: number }; at: { x: number; y: number; z: number } };
             const back = (cookie: string, body: Buffer, q: Record<string, string> = {}) =>
                 call('POST', `/space/model/back?${new URLSearchParams({ thing: id, size: 'file', ...q }).toString()}`, { cookie, raw: { body, type: 'model/gltf-binary' } });
+
+            //  saved on their own node only by a link of their own
+            const save = (cookie: string) => call('POST', '/space/model/save/nothing?in=art', { cookie });
+            assert.deepEqual([(await save('')).status, (await save(ann)).status], [401, 404]);
 
             //  2 m wide, its middle half a metre to the model's left
             const r = await back(ann, crate(2, 0.5));
@@ -2104,7 +2111,7 @@ describe("a thing's model taken away and brought back (build_inspect.md §5, ste
             //  a link that's no one's
             assert.equal((await call('GET', '/space/model/out/nothing', { cookie: ann })).status, 404);
             assert.equal((await call('GET', '/space/model/out/nothing')).status, 401);
-            assert.deepEqual(JSON.parse((await call('GET', '/space/model/mine', { cookie: ann })).body), { models: [] });
+            assert.deepEqual(JSON.parse((await call('GET', '/space/model/mine', { cookie: ann })).body), { models: [], into: ['art'] });
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
