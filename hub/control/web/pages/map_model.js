@@ -7,7 +7,7 @@ var ModelName = 'Model file', ownModelList = null, modelBusy = false;
 //  the folders of one's node that take files from here (null: no node now),
 //  the one last saved in, and where each thing's model was last saved,
 //  and as what (its bytes' hash, to tell whether it's been worked on)
-var FolderKey = 'hub-model-folder', ownFolders = null, savedModels = {}, savedAs = {};
+var FolderKey = 'hub-model-folder', ownFolders = null, nodeAway = false, savedModels = {}, savedAs = {};
 function ownModelAt(path) {
     return (ownModelList || []).filter(function (m) { return m.path === path; })[0];
 }
@@ -16,8 +16,8 @@ function ownModelAt(path) {
 function askOwnModels(now) {
     return fetch('/space/model/mine' + (now ? '?now=1' : ''), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
-        .then(function (r) { ownModelList = r.models || []; ownFolders = r.into || null; })
-        .catch(function () { ownModelList = []; ownFolders = null; });
+        .then(function (r) { ownModelList = r.models || []; ownFolders = r.into || null; nodeAway = !!r.away; })
+        .catch(function () { ownModelList = []; ownFolders = null; nodeAway = false; });
 }
 function modelSaid(text, ok) {
     lastSaid = { text: text, ok: ok, at: Date.now() };
@@ -106,7 +106,7 @@ function modelRows(t, box) {
     into.setAttribute('aria-label', into.title);
     out.appendChild(into);
     box.appendChild(out);
-    var none = html('p', 'To save it on your node, let one of its folders take files from the hub, on the node’s own settings page.', 'dim');
+    var none = html('p', '', 'dim');
     box.appendChild(none);
     var fillInto = function () {
         var was = into.value;
@@ -116,7 +116,9 @@ function modelRows(t, box) {
         if (ownFolders && ownFolders.indexOf(was) >= 0) { into.value = was; }
         save.hidden = !ownFolders || !ownFolders.length;
         into.hidden = !ownFolders || ownFolders.length < 2;
-        none.hidden = !ownFolders || !!ownFolders.length;
+        none.textContent = nodeAway ? 'Your node isn’t connected, so nothing can be saved on it now.'
+            : 'To save it on your node, let one of its folders take files from the hub, on the node’s own settings page.';
+        none.hidden = !nodeAway && (!ownFolders || !!ownFolders.length);
     };
     var relist = fillInto;
     fillInto();

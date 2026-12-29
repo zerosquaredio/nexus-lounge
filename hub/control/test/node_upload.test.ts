@@ -78,6 +78,7 @@ describe('files put on one’s own node from the hub’s page', () => {
         const up = make();
         assert.deepEqual(up.folders(Ana), ['writing']);
         assert.equal(up.folders(Ben), null, 'no node');
+        assert.equal(up.away(Ana), false);
         assert.equal(make({ uploadMB: 0 }).folders(Ana), null, 'none passed on');
         const save = (into: string, last = true) => up.keep(Ana, { into, name: 'crate.glb', size: Words.length, last }, async () => Words);
         assert.deepEqual(await save('writing'), { status: 200, body: { kept: 'writing/crate.glb' } });
@@ -95,6 +96,7 @@ describe('files put on one’s own node from the hub’s page', () => {
         assert.equal(listed(), 15);
         registry.proxyClosed('anasnode', 'anasnode.node');
         assert.equal(up.folders(Ana), null, 'not connected');
+        assert.deepEqual([up.away(Ana), up.away(Ben), make({ uploadMB: 0 }).away(Ana)], [true, false, false]);
     });
 
     const put = (up: NodeUploads, into: string, name: string, did = Ana, body = Words) => up.take(req(body), did, new URLSearchParams({ in: into, name, last: '1' }));

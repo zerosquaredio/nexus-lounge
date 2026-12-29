@@ -1660,7 +1660,7 @@ export function createSite(deps: SiteDeps): Site {
             if (url.searchParams.has('now')) {
                 await deps.nodeFiles?.readOwn(who.did);
             }
-            return json(res, 200, { models: ownModels(who.did), into: nodeUploads?.folders(who.did) ?? null });
+            return json(res, 200, { models: ownModels(who.did), into: nodeUploads?.folders(who.did) ?? null, ...(nodeUploads?.away(who.did) ? { away: true } : {}) });
         }
 
         //  or saved on one's own node, in the folder ?in

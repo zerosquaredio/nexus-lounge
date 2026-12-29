@@ -56,6 +56,13 @@ export class NodeUploads {
         return config.nodes.enabled && config.nodes.uploadMB && node?.connected && 'active' === node.state ? files.takesUploads(node.name) : null;
     }
 
+    //  Whether |did| has a node that would take files, but isn't connected now
+    away(did: string): boolean {
+        const { config, registry } = this.deps;
+        const node = registry.leavesOf(did).find(l => 'node' === l.kind && l.sysopDid === did);
+        return !!(config.nodes.enabled && config.nodes.uploadMB && node && 'active' === node.state && !node.connected);
+    }
+
     //  |req|'s body, a file |did| puts in their own node's folder ?in, as
     //  ?name; with ?last, the node's list read again after it
     async take(req: IncomingMessage, did: string, query: URLSearchParams): Promise<Said> {
