@@ -171,6 +171,31 @@ colours, **Throw**, **Put down**), with **Faces** a step on.
 Without a middle button: R is your own wheel, and a thing's panel has the same
 buttons as its wheel (in 3D, right-click it).
 
+## In a VR headset (a trial)
+
+You can stand in a place, at its real size, with a headset that shows web
+pages in VR, such as a Quest. Open this page in the headset's own browser, or
+in Chrome or Edge on a Windows PC with the headset connected to it. Sign in,
+choose **3D**, then press **Enter VR** among the 3D view's buttons. The button
+is there only when the browser finds a headset; iPhones don't have it.
+
+- **Trigger:** point at the floor to be there at once, up to 12 metres away, or
+  at a door to go through it, or at a seat to sit. Other people see your figure
+  walk there. If something stops it on the way, you're brought back to it.
+  Point at most other things and you're told what they are.
+- **Grip:** picks up what you point at or touch, if it may be picked up. Let go
+  to drop it; swing your arm as you let go to throw it.
+- **Stick:** turns you 30 degrees at a time. While you hold something, sideways
+  turns it, and forward or back takes it farther or nearer.
+- **A step in your own room** is a step in the place.
+
+To leave, press your headset's own button, or **Leave VR** on the page.
+
+It's a first trial. The wheels, panels, chat, boards and building aren't in the
+headset yet, a see-through gate shows a haze, and others don't see your hands
+move. Busy places such as the Long Street may be slow on a headset by itself;
+it starts at **Low** detail there. If it makes you feel unwell, take it off.
+
 ## The keys
 
 Most are as VRChat and Resonite have them, where a browser allows: **W A
