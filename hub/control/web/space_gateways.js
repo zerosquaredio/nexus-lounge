@@ -345,11 +345,13 @@ export class Gateways {
         const size = this.v.renderer.getDrawingBufferSize(new Vector2());
         const scale = this.v.draws().gates;
         const samples = this.v.draws().smooth;
+        //  (in a headset too: the picture's for one eye)
+        const plain = 'low' === this.v.detail || this.v.vr.on;
         this.v.camera.updateMatrixWorld();
         const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(this.v.camera.projectionMatrix, this.v.camera.matrixWorldInverse));
         for (const [name, pane] of this.v.portalPanes) {
             let p = this.v.portals.find(x => x.gate.name === name) || null;
-            if (p && p.waits && 'low' !== this.v.detail && frustum.intersectsObject(pane) && pane.getWorldPosition(new Vector3()).distanceTo(new Vector3().setFromMatrixPosition(this.v.camera.matrixWorld)) < NearGate) {
+            if (p && p.waits && !plain && frustum.intersectsObject(pane) && pane.getWorldPosition(new Vector3()).distanceTo(new Vector3().setFromMatrixPosition(this.v.camera.matrixWorld)) < NearGate) {
                 this.come(p);
                 p = this.v.portals.find(x => x.gate.name === name);
             }
@@ -360,7 +362,7 @@ export class Gateways {
             const u = pane.material.uniforms;
             //  shut to one: frosted; at Low: a haze, the far place not
             //  drawn (a hole in the wall, dark)
-            if ((p && !p.far) || 'low' === this.v.detail) {
+            if ((p && !p.far) || plain) {
                 u.shown.value = 0;
                 u.frost.value = p ? new Color(p.waits ? this.v.colours.accent : this.v.colours.dim) : BehindWall;
                 u.frostAlpha.value = !p ? 0.9 : p.waits ? 0.25 : 0.6;

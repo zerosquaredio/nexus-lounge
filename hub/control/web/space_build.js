@@ -352,8 +352,13 @@ export class Builder {
         return null;
     }
 
-    //  The ray under a pointer
+    //  The ray under a pointer (a hand in a headset has its own: space_vr.js)
     rayAt(e) {
+        if (e.ray) {
+            this.v.raycaster.ray.copy(e.ray);
+            this.v.raycaster.camera = this.v.camera;
+            return this.v.raycaster.ray;
+        }
         const r = this.v.canvas.getBoundingClientRect();
         const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         this.v.raycaster.setFromCamera(at, this.v.camera);
@@ -535,6 +540,8 @@ export class Builder {
         //  (in play, no farther than what's behind it)
         const at = this.rayAt(e).at(d.near ?? d.far, new Vector3()).sub(d.grab);
         const fine = e.altKey || !!d.play;
+        //  (by a hand in a headset, as smoothly as it moves)
+        const snap = v => (e.ray ? v : snapTo(v, fine));
         const me = d.play && this.v.me;
         if (me) {
             //  in play, no farther than one reaches
@@ -542,8 +549,8 @@ export class Builder {
             at.x = me.x + (at.x - me.x) * k;
             at.z = me.z + (at.z - me.z) * k;
         }
-        const p = outlineOf(zone.layout.size).inside({ x: snapTo(at.x, fine), z: snapTo(at.z, fine) });
-        const y = snapTo(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)), fine);
+        const p = outlineOf(zone.layout.size).inside({ x: snap(at.x), z: snap(at.z) });
+        const y = snap(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)));
         if (d.group) {
             this.groupTo(d, { x: p.x - d.from.x, y: y - d.from.y, z: p.z - d.from.z }, 0);
             return;

@@ -1,0 +1,607 @@
+//  The place seen in a headset, by WebXR (H56, a trial): one stands in it at
+//  its own size, looks round with one's head, and points with either hand.
+//  The trigger goes to where one points, or uses what's there; the grip takes
+//  hold of a thing and lets it go (space_grab.js), thrown by the hand's own
+//  swing; the stick turns one, or what one holds.
+//
+//  One's figure walks, as the hub has it; one's eyes don't ride along with it
+//  (that makes people ill): they're put down where one pointed at once, and
+//  the figure comes after. Where it ends up somewhere else (something in the
+//  way, a seat, another place), one is put there with it, through a blink.
+
+import {
+    BackSide, BoxGeometry, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
+    PlaneGeometry, Quaternion, Ray, RingGeometry, SphereGeometry, SRGBColorSpace, Vector3,
+} from '../vendor/three/build/three.module.js';
+import { DetailNames } from './space_common.js';
+import { outlineOf } from './room_shape.js';
+
+//  how far one may point to be there at once, and to use a thing (metres)
+const FarMost = 12;
+//  one's figure at rest this near where one looks from is where one is; and
+//  how far one steps in one's own room before it steps too
+const Near = 0.6;
+const Step = 0.4;
+//  its rest, and how long the hub may take to set it walking (ms)
+const RestMs = 400;
+const AnswerMs = 1500;
+//  what's pointed at looked for this often, a hand (ms)
+const LookMs = 120;
+//  a touch of the stick, at least; and how far it turns one, or a held thing a
+//  second (degrees), and takes that nearer or farther a second (times)
+const StickLeast = 0.6;
+const TurnDeg = 30;
+const HeldTurnDeg = 120;
+const HeldFar = 2.5;
+//  a hand this near a thing takes hold of it whichever way it points
+const Touching = 0.1;
+//  a blink, dark at once and light again (ms); words before one, and how long
+const BlinkMs = 260;
+const SaidMs = 7000;
+//  the metres of words' height a pixel is drawn at
+const SaidDot = 0.0011;
+
+const Up = new Vector3(0, 1, 0);
+//  how far |q| is turned about the upright (radians, against the clock)
+const turnAbout = q => 2 * Math.atan2(q.y, q.w);
+const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
+//  (nothing of this file's is pointed at)
+const unpicked = o => {
+    o.raycast = () => {};
+    return o;
+};
+
+//  A hand's controller: a pointer as the mouse is one, by its |ray|
+class Hand {
+    constructor(vr, i) {
+        const { renderer, colours } = vr.v;
+        this.vr = vr;
+        this.ray = new Ray(new Vector3(), new Vector3(0, 0, -1));
+        this.turn = 0;
+        this.source = null;
+        this.on = null;
+        this.lookedAt = 0;
+        this.aim = renderer.xr.getController(i);
+        this.grip = renderer.xr.getControllerGrip(i);
+        const colour = colours.accent;
+        const line = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([0, 0, 0, 0, 0, -1], 3));
+        this.beam = unpicked(new Line(line, new LineBasicMaterial({ color: colour, transparent: true, opacity: 0.6 })));
+        this.beam.frustumCulled = false;
+        this.aim.add(this.beam);
+        this.body = new Group();
+        const part = (w, h, d, y, z, color) => {
+            const m = unpicked(new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color })));
+            m.position.set(0, y, z);
+            this.body.add(m);
+        };
+        part(0.035, 0.03, 0.12, 0, 0.02, 0x20242c);
+        part(0.045, 0.012, 0.045, 0.015, -0.05, colour);
+        this.grip.add(this.body);
+        this.dot = unpicked(new Mesh(new SphereGeometry(0.012, 12, 8), new MeshBasicMaterial({ color: colour })));
+        this.heard = {
+            connected: e => {
+                this.source = e.data;
+            },
+            disconnected: () => {
+                //  (what it held falls from there)
+                vr.v.grab.release(this, 'pointercancel');
+                this.source = null;
+            },
+            selectstart: () => vr.use(this),
+            squeezestart: () => vr.v.grab.hand(this),
+            squeezeend: () => vr.v.grab.release(this, 'pointerup'),
+        };
+        for (const [type, fn] of Object.entries(this.heard)) {
+            this.aim.addEventListener(type, fn);
+        }
+    }
+
+    //  Where it points now, and how far it's turned about the upright
+    look() {
+        const m = this.aim.matrixWorld;
+        this.ray.origin.setFromMatrixPosition(m);
+        this.ray.direction.set(0, 0, -1).transformDirection(m);
+        this.turn = turnAbout(new Quaternion().setFromRotationMatrix(m));
+    }
+
+    //  The stick, right and forward, each of -1 to 1; none while it's let be
+    stick() {
+        const axes = this.source?.gamepad?.axes || [];
+        return { x: axes[2] || 0, y: -(axes[3] || 0) };
+    }
+
+    stop() {
+        for (const [type, fn] of Object.entries(this.heard)) {
+            this.aim.removeEventListener(type, fn);
+        }
+        this.aim.remove(this.beam);
+        this.grip.remove(this.body);
+        for (const o of [this.beam, this.dot, ...this.body.children]) {
+            o.removeFromParent();
+            o.geometry.dispose();
+            o.material.dispose();
+        }
+        this.aim.removeFromParent();
+        this.grip.removeFromParent();
+    }
+}
+
+export class Headset {
+    //  |v|: the view it is a part of (space_3d.js)
+    constructor(v) {
+        this.v = v;
+        this.on = false;
+        this.hands = [];
+        //  the headset's own floor in the place: where its middle is, and turned
+        //  how far about the upright
+        this.floor = { at: new Vector3(), turn: 0 };
+        this.head = { at: new Vector3(), turn: 0, own: new Vector3(), ownTurn: 0 };
+    }
+
+    //  |button| shown where the browser has a headset to draw to
+    offer(button) {
+        const { xr } = navigator;
+        const look = () =>
+            xr.isSessionSupported('immersive-vr').then(
+                has => {
+                    button.hidden = !has;
+                },
+                () => {
+                    button.hidden = true;
+                },
+            );
+        if (xr && xr.isSessionSupported) {
+            look();
+            this.v.on(xr, 'devicechange', look);
+        }
+    }
+
+    toggle() {
+        if (this.session) {
+            void this.session.end();
+            return;
+        }
+        if (this.asking) {
+            return;
+        }
+        this.asking = true;
+        navigator.xr
+            .requestSession('immersive-vr', { requiredFeatures: ['local-floor'] })
+            .then(session => this.start(session))
+            .catch(e => {
+                console.warn(`3D view: no headset: ${e.message}`);
+                this.v.say('The headset could not be used: is it on, and connected?');
+            })
+            .finally(() => {
+                this.asking = false;
+            });
+    }
+
+    async start(session) {
+        const { v } = this;
+        if (v.stopped) {
+            void session.end();
+            return;
+        }
+        const { xr } = v.renderer;
+        this.session = session;
+        session.addEventListener(
+            'end',
+            () => {
+                this.session = null;
+            },
+            { once: true },
+        );
+        //  finest in the middle of the eye alone, where the headset can
+        xr.setFoveation(1);
+        xr.enabled = true;
+        await xr.setSession(session);
+        if (this.session !== session || v.stopped) {
+            xr.enabled = false;
+            void session.end().catch(() => {});
+            return;
+        }
+        this.on = true;
+        //  (three.js's own word of it: once it has let the headset go)
+        this.over = () => this.ended();
+        xr.addEventListener('sessionend', this.over);
+        this.space = xr.getReferenceSpace();
+        this.placed = null;
+        this.was = { detail: v.detail, first: v.firstPerson, fov: v.camera.fov };
+        v.firstPerson = true;
+        v.people.syncMovers();
+        //  the effects and the mirrors are drawn for one eye: Medium at most;
+        //  and a headset that draws by itself is a phone inside
+        const alone = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
+        if (!['debug', 'low'].includes(v.detail)) {
+            this.detail(alone && !v.detailChosen ? 'low' : 'medium');
+        }
+        this.hands = [0, 1].map(i => new Hand(this, i));
+        for (const h of this.hands) {
+            v.scene.add(h.aim, h.grip, h.dot);
+        }
+        const flat = more => new MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, ...more });
+        this.dark = unpicked(new Mesh(new SphereGeometry(0.4, 16, 12), flat({ color: 0, side: BackSide, opacity: 0 })));
+        this.dark.renderOrder = 1000;
+        this.dark.frustumCulled = false;
+        this.ring = unpicked(new Mesh(new RingGeometry(0.2, 0.26, 40).rotateX(-Math.PI / 2), flat({ color: v.colours.accent, side: DoubleSide, opacity: 0.8, depthTest: true })));
+        this.ring.visible = false;
+        this.words = unpicked(new Mesh(new PlaneGeometry(1, 1), flat({})));
+        this.words.renderOrder = 900;
+        this.words.visible = false;
+        v.scene.add(this.dark, this.ring, this.words);
+        cancelAnimationFrame(v.frame);
+        v.renderer.setAnimationLoop(t => v.tick(t));
+        v.vrButton.textContent = 'Leave VR';
+        this.say('Trigger: go there, or use it. Grip: take hold of it. Stick: turn.');
+    }
+
+    //  Out of the headset: the page's view as it was
+    ended() {
+        const { v } = this;
+        this.session = null;
+        v.renderer.xr.removeEventListener('sessionend', this.over);
+        v.renderer.xr.enabled = false;
+        this.hands.forEach(h => {
+            v.grab.release(h, 'pointercancel');
+            h.stop();
+        });
+        this.on = false;
+        this.hands = [];
+        for (const o of [this.dark, this.ring, this.words]) {
+            o.removeFromParent();
+            o.geometry.dispose();
+            o.material.map?.dispose();
+            o.material.dispose();
+        }
+        v.renderer.setAnimationLoop(null);
+        v.vrButton.textContent = 'Enter VR';
+        if (v.stopped) {
+            return;
+        }
+        v.firstPerson = this.was.first;
+        v.camera.fov = this.was.fov;
+        v.camera.zoom = 1;
+        //  (sized again, as the page may have changed meanwhile)
+        v.w = 0;
+        v.size();
+        this.detail(this.was.detail);
+        v.people.syncMovers();
+        v.last = performance.now();
+        v.frame = requestAnimationFrame(t => v.tick(t));
+    }
+
+    //  Drawn at |detail| meanwhile; not kept as the person's choice
+    detail(detail) {
+        const { v } = this;
+        if (detail === v.detail) {
+            return;
+        }
+        v.detail = detail;
+        v.detailButton.textContent = 'Detail: ' + DetailNames[detail];
+        v.applyDetail();
+    }
+
+    //  |draw| something that isn't what the eyes see (a room's reflections)
+    aside(draw) {
+        const { xr } = this.v.renderer;
+        const was = xr.enabled;
+        xr.enabled = false;
+        try {
+            draw();
+        } finally {
+            xr.enabled = was;
+        }
+    }
+
+    //  ── Each frame ────────────────────────────────────────────────────
+
+    //  Before anything's moved: where the head and the hands are
+    look(now, dt) {
+        const pose = this.v.renderer.xr.getFrame()?.getViewerPose(this.space);
+        if (pose) {
+            const { position: p, orientation: o } = pose.transform;
+            this.head.own.set(p.x, p.y, p.z);
+            this.head.ownTurn = turnAbout(o);
+        }
+        this.headAt();
+        for (const h of this.hands) {
+            h.look();
+            this.steer(h, dt);
+        }
+        //  one's figure faces as one looks (the hub's word lags behind)
+        this.v.yawTarget = null;
+        this.v.turnedAt = now;
+        //  (not while it walks: it faces its way, and a word of facing would end
+        //  its walk through a door)
+        const walks = now - (this.movedAt ?? -Infinity) < RestMs || now - (this.askedAt ?? -Infinity) < AnswerMs;
+        this.v.setYaw(-this.head.turn, walks);
+    }
+
+    headAt() {
+        this.head.at.copy(this.head.own).applyAxisAngle(Up, this.floor.turn).add(this.floor.at);
+        this.head.turn = this.floor.turn + this.head.ownTurn;
+    }
+
+    //  A hand's stick: what it holds nearer, farther or turned; else oneself
+    //  turned, a step at a time
+    steer(h, dt) {
+        const s = h.stick();
+        const held = this.v.grab.heldBy(h);
+        if (held) {
+            if (Math.abs(s.y) >= StickLeast) {
+                held.far = Math.max(0.05, Math.min(FarMost, Math.max(held.far, s.y > 0 ? 0.3 : 0) * HeldFar ** (s.y * dt)));
+            }
+            if (Math.abs(s.x) >= StickLeast) {
+                held.by = (held.by || 0) + s.x * HeldTurnDeg * dt;
+            }
+            h.turned = true;
+            return;
+        }
+        if (Math.abs(s.x) < StickLeast) {
+            h.turned = false;
+        } else if (!h.turned) {
+            h.turned = true;
+            this.turnTo(this.head.turn - (Math.sign(s.x) * TurnDeg * Math.PI) / 180);
+        }
+    }
+
+    //  The head turned to look |turn| in the place, where it is
+    turnTo(turn) {
+        const at = this.head.at.clone();
+        this.floor.turn = shortest(turn - this.head.ownTurn);
+        this.stand(at.x, at.z, this.floor.at.y);
+    }
+
+    //  The head over |x|, |z|, the floor at |y|
+    stand(x, z, y) {
+        const own = this.head.own.clone().applyAxisAngle(Up, this.floor.turn);
+        this.floor.at.set(x - own.x, y, z - own.z);
+        this.headAt();
+    }
+
+    //  One's figure at |me| in |zone|: whether one is where it is, or it's to
+    //  come, or one goes to it; then all that's drawn for one's eyes and hands
+    follow(zone, me, dt) {
+        const now = performance.now();
+        const { v } = this;
+        if (me && zone && zone.layout) {
+            const mine = v.map.standing();
+            const fly = 'weightless' === v.map.physicsOf(zone).mode;
+            //  (sat, the floor is the seat's: one's own body is as high as it is)
+            const on = mine && mine.seat && v.map.state()?.entities?.get('built:' + mine.seat.thing);
+            const y = on ? on.at?.y || 0 : (me.y || 0) + (fly ? 0 : v.grounds.heightAt(me.x, me.z));
+            const seat = mine && mine.seat ? mine.seat.thing + '#' + mine.seat.index : null;
+            if (this.placed !== zone.id || seat !== this.seat) {
+                //  come into another place, sat down or got up: there, facing
+                //  as one's figure does
+                const came = this.placed !== zone.id;
+                this.placed = zone.id;
+                this.seat = seat;
+                if (came || seat) {
+                    const f = seat ? mine.seat.facing : mine && mine.facing;
+                    if ('number' === typeof f) {
+                        this.floor.turn = shortest((-f * Math.PI) / 180 - this.head.ownTurn);
+                    }
+                    this.land(me, y);
+                }
+            }
+            if (!this.seen || Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 0.005) {
+                this.movedAt = now;
+                this.went = true;
+            }
+            this.seen = { x: me.x, z: me.z };
+            const off = Math.hypot(me.x - this.head.at.x, me.z - this.head.at.z);
+            if (off < Near) {
+                this.floor.at.y += (y - this.floor.at.y) * (1 - Math.exp(-dt * 10));
+            }
+            if (now - this.movedAt > RestMs && now - (this.askedAt || 0) > (this.went ? RestMs : AnswerMs)) {
+                const to = this.wanted;
+                const there = to && Math.hypot(me.x - to.x, me.z - to.z) < Near;
+                if ((this.went || (to && !to.own)) && !there && off > Near && !seat) {
+                    //  elsewhere than one meant: with it
+                    this.land(me, y);
+                } else if (off > Step && !seat && v.map.here() && !(to && to.own && Math.hypot(this.head.at.x - to.x, this.head.at.z - to.z) < Step)) {
+                    //  one stepped in one's own room: it steps too
+                    this.walk(this.head.at, true);
+                }
+                if (there) {
+                    this.wanted = null;
+                }
+                this.went = false;
+            }
+        }
+        this.setSpace();
+        for (const h of this.hands) {
+            this.point(h, now, zone);
+        }
+        this.ringAt();
+        this.dark.position.copy(this.head.at);
+        this.dark.material.opacity = Math.max(0, 1 - (now - (this.blinked ?? -Infinity)) / BlinkMs);
+        this.dark.visible = this.dark.material.opacity > 0;
+        this.showWords(now, dt);
+    }
+
+    //  With one's figure, through a blink
+    land(me, y) {
+        this.wanted = null;
+        this.stand(me.x, me.z, y);
+        this.blinked = performance.now();
+    }
+
+    //  One's figure asked to |to|; |own|: as one walked there oneself
+    walk(to, own = false) {
+        this.wanted = { x: to.x, z: to.z, own };
+        this.askedAt = performance.now();
+        this.went = false;
+        this.v.map.send('walk', { x: Math.round(to.x * 100) / 100, z: Math.round(to.z * 100) / 100 });
+    }
+
+    //  The headset's poses in the place's own measure, so that what's drawn,
+    //  the hands and the labels need no frame of their own
+    setSpace() {
+        const { at, turn } = this.floor;
+        const key = [at.x, at.y, at.z, turn].map(n => n.toFixed(4)).join();
+        if (key === this.spaceKey && this.spaceOf === this.space) {
+            return;
+        }
+        this.spaceKey = key;
+        this.spaceOf = this.space;
+        //  (the place's middle, as the headset's floor has it)
+        const p = at.clone().negate().applyAxisAngle(Up, -turn);
+        const q = new Quaternion().setFromAxisAngle(Up, -turn);
+        this.v.renderer.xr.setReferenceSpace(this.space.getOffsetReferenceSpace(new XRRigidTransform({ x: p.x, y: p.y, z: p.z }, { x: q.x, y: q.y, z: q.z, w: q.w })));
+    }
+
+    //  ── The hands ─────────────────────────────────────────────────────
+
+    //  What |h| points at, past a way through one stands in
+    under(h) {
+        return this.v.under(h, (d, o) => ['door', 'gate', 'portal'].includes(d.kind) && this.v.inside(o));
+    }
+
+    //  Whether |on| is floor one may stand on, and where: the place's own, or
+    //  a thing's (a slab, a step)
+    standAt(on, zone) {
+        const { v } = this;
+        if (!on || !zone || !zone.layout || on.far > FarMost || !v.map.here()) {
+            return null;
+        }
+        if ('floor' !== on.d.kind && !(['built', 'gate'].includes(on.d.kind) && v.grounds.clicked(on.hit))) {
+            return null;
+        }
+        const p = outlineOf(zone.layout.size).inside({ x: on.point.x, z: on.point.z }, 0.3);
+        return { x: p.x, y: on.point.y, z: p.z };
+    }
+
+    //  |h|'s beam as far as what it's on, and what may be done there
+    point(h, now, zone) {
+        const held = this.v.grab.heldBy(h);
+        if (now - h.lookedAt >= LookMs) {
+            h.lookedAt = now;
+            h.on = h.source && !held ? this.under(h) : null;
+            h.stand = this.standAt(h.on, zone);
+            const named = this.hands.map(x => x.on).find(on => on && 'built' === on.d.kind);
+            this.v.hovered = named ? named.d.id : null;
+        }
+        const far = h.on ? Math.min(h.on.far, FarMost) : held ? 0 : FarMost;
+        h.beam.visible = !!h.source && !held;
+        h.beam.scale.z = far || 1;
+        h.dot.visible = h.beam.visible && !!h.on && h.on.far <= FarMost && !h.stand;
+        if (h.dot.visible) {
+            h.dot.position.copy(h.on.point);
+        }
+    }
+
+    ringAt() {
+        const spot = this.hands.map(h => h.stand).find(Boolean);
+        this.ring.visible = !!spot;
+        if (spot) {
+            this.ring.position.set(spot.x, spot.y + 0.02, spot.z);
+        }
+    }
+
+    //  The trigger: there, or what's there used
+    use(h) {
+        const { v } = this;
+        h.look();
+        const on = this.under(h);
+        const spot = this.standAt(on, v.map.zone());
+        if (spot) {
+            this.stand(spot.x, spot.z, spot.y);
+            this.blinked = performance.now();
+            this.walk(spot);
+            return;
+        }
+        if (!on) {
+            return;
+        }
+        const t = v.map.state()?.entities?.get(on.d.id);
+        const uses = 'built' === on.d.kind && t && (t.takes || ((t.seats || []).length && !t.carry && !t.heldBy));
+        if ('board' === on.d.kind || 'portal' === on.d.kind) {
+            this.say("Boards open on the page, not in the headset yet: you'd walk up to it.");
+        } else if (('built' === on.d.kind || 'object' === on.d.kind) && !uses) {
+            //  (its panel is the page's: what it says, here)
+            this.say(t ? v.map.describe(t) : '');
+            return;
+        }
+        //  (where it takes one, if it does, is where one means to be)
+        this.wanted = null;
+        this.askedAt = performance.now();
+        v.click(h, uses ? 'use' : 'go');
+    }
+
+    //  What |h| touches that may be picked up, as if it pointed at it
+    touched(h) {
+        const at = new Vector3().setFromMatrixPosition(h.grip.matrixWorld);
+        let best = null;
+        for (const [id, m] of this.v.movers) {
+            if ('built' !== m.group.userData.kind || !m.item.carry || m.group.position.distanceTo(at) > 3) {
+                continue;
+            }
+            const far = this.v.boxOf(m.group).distanceToPoint(at);
+            if (far <= Touching && (!best || far < best.near)) {
+                best = { d: m.group.userData.id ? m.group.userData : { kind: 'built', id }, point: h.ray.origin.clone(), far: 0.001, near: far };
+            }
+        }
+        return best;
+    }
+
+    //  ── Words ─────────────────────────────────────────────────────────
+
+    //  |text| before one's eyes for a while (the page's own can't be seen)
+    say(text) {
+        if (!this.on) {
+            return;
+        }
+        this.saidAt = text ? performance.now() : -Infinity;
+        if (!text) {
+            return;
+        }
+        const c = document.createElement('canvas');
+        const g = c.getContext('2d');
+        const font = '36px system-ui, -apple-system, "Segoe UI", sans-serif';
+        g.font = font;
+        const rows = [''];
+        for (const word of String(text).split(/\s+/).slice(0, 80)) {
+            const longer = (rows[rows.length - 1] + ' ' + word).trim();
+            if (g.measureText(longer).width > 820 && rows[rows.length - 1]) {
+                rows.push(word);
+            } else {
+                rows[rows.length - 1] = longer;
+            }
+        }
+        c.width = Math.min(1000, Math.ceil(Math.max(...rows.map(r => g.measureText(r).width))) + 48);
+        c.height = rows.length * 46 + 36;
+        g.font = font;
+        g.fillStyle = 'rgba(11, 14, 20, .88)';
+        g.fillRect(0, 0, c.width, c.height);
+        g.fillStyle = '#e8edf5';
+        g.textBaseline = 'middle';
+        rows.forEach((r, i) => g.fillText(r, 24, 18 + 46 * (i + 0.5)));
+        const { material } = this.words;
+        material.map?.dispose();
+        material.map = new CanvasTexture(c);
+        material.map.colorSpace = SRGBColorSpace;
+        material.needsUpdate = true;
+        this.words.scale.set(c.width * SaidDot, c.height * SaidDot, 1);
+        this.wordsTurn = this.head.turn;
+    }
+
+    //  Ahead and a little low, coming round after the head
+    showWords(now, dt) {
+        this.words.visible = now - (this.saidAt ?? -Infinity) < SaidMs;
+        if (this.words.visible) {
+            this.wordsTurn += shortest(this.head.turn - this.wordsTurn) * (1 - Math.exp(-dt * 4));
+            const t = this.wordsTurn;
+            this.words.position.copy(this.head.at).add(new Vector3(-Math.sin(t) * 1.5, -0.35, -Math.cos(t) * 1.5));
+            this.words.rotation.set(0, t, 0);
+        }
+    }
+
+    stop() {
+        if (this.session) {
+            void this.session.end();
+        }
+    }
+}

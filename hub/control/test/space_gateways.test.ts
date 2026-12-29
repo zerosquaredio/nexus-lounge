@@ -26,6 +26,7 @@ const made = (detail = 'high', beyond: object[] = [street]) => {
         dispose: () => built.push('dropped'),
         camera: new PerspectiveCamera(60, 1, 0.1, 100),
         draws: () => ({ gates: 1, smooth: 0 }),
+        vr: { on: false },
         renderer: { getDrawingBufferSize: () => new Vector2(4, 4) },
     };
     const gateways = new Gateways(v);

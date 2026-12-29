@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 
 const Web = new URL('../web/', import.meta.url);
 //  classes the browser has and node hasn't
-const Browser = new Set(['Audio', 'AudioContext', 'FileReader', 'Image', 'IntersectionObserver', 'MutationObserver', 'OffscreenCanvas', 'ResizeObserver', 'WebSocket', 'Worker', 'XMLHttpRequest', 'DOMParser', 'MediaStream', 'AudioWorkletNode']);
+const Browser = new Set(['Audio', 'AudioContext', 'FileReader', 'Image', 'IntersectionObserver', 'MutationObserver', 'OffscreenCanvas', 'ResizeObserver', 'WebSocket', 'Worker', 'XMLHttpRequest', 'DOMParser', 'MediaStream', 'AudioWorkletNode', 'XRRigidTransform']);
 
 describe("the browser's scripts", () => {
     for (const file of readdirSync(Web).filter(f => f.endsWith('.js'))) {

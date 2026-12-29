@@ -55,6 +55,7 @@ import { RoomLight } from './space_light.js';
 import { RoomMaker } from './space_room.js';
 import { CastScreen, Casts } from './space_casts.js';
 import { RainScreen, screenParts, showOn } from './space_screens.js';
+import { Headset } from './space_vr.js';
 import { Wearing } from './space_wear.js';
 import { meshBox, Wires } from './space_wires.js';
 import { waysOf } from './wire_plan.js';
@@ -220,6 +221,7 @@ class View3D {
         this.chessPlay = new ChessPlay(this);
         this.builder = new Builder(this);
         this.grab = new Grab(this);
+        this.vr = new Headset(this);
         this.benching = new Benching(this);
         //  E by a chessboard: looked at, or back (H49)
         if (map.onUse) {
@@ -337,6 +339,9 @@ class View3D {
         this.fullButton = button('Full screen', 'Full screen (V)', () => this.toggleFull());
         //  (the page's own, where it has one)
         this.fullButton.hidden = !!map.toggleFull;
+        //  shown where there's a headset to draw to
+        this.vrButton = button('Enter VR', 'See the place in your headset, and leave it again', () => this.vr.toggle());
+        this.vrButton.hidden = true;
         this.fpButton = button('First person', 'First person (P)', b => this.toggleFirstPerson(b));
         this.fpButton.setAttribute('aria-pressed', 'false');
         //  nearer and farther: only behind oneself, so hidden in first person
@@ -578,6 +583,7 @@ class View3D {
         map.setYaw(this.yaw);
         map.onDraw(() => this.sync());
         this.sync();
+        this.vr.offer(this.vrButton);
         this.frame = requestAnimationFrame(t => this.tick(t));
     }
 
@@ -596,6 +602,10 @@ class View3D {
     }
 
     size() {
+        //  (the headset's own size, while it's worn)
+        if (this.vr.on) {
+            return;
+        }
         let w, h;
         if (this.full()) {
             w = Math.max(200, this.view.clientWidth || this.stage.clientWidth || window.innerWidth);
@@ -619,6 +629,9 @@ class View3D {
 
     //  How finely it's drawn, for its Detail, its size and its screen
     dots() {
+        if (this.vr.on) {
+            return;
+        }
         const dots = dotsFor(this.detail, window.devicePixelRatio, this.w || 600, this.h || 400);
         if (dots !== this.renderer.getPixelRatio()) {
             this.renderer.setPixelRatio(dots);
@@ -1104,18 +1117,18 @@ class View3D {
                 o = o.parent;
             }
             const d = o && o.userData;
-            if (d && !unseen(hit, d.kind) && !('person' === d.kind && d.id === this.map.you()) && !(but && but === d.id)) {
-                return { d, point: hit.point, far: hit.distance };
+            const past = 'function' === typeof but ? d && but(d, o) : but && d && but === d.id;
+            if (d && !unseen(hit, d.kind) && !('person' === d.kind && d.id === this.map.you()) && !past) {
+                return { d, point: hit.point, far: hit.distance, hit };
             }
         }
         return null;
     }
 
     //  What's under the pointer at |e|, and the point of it; |but|: other than
-    //  that thing
+    //  that thing (or those it says so of)
     under(e, but = null) {
-        const r = this.canvas.getBoundingClientRect();
-        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        this.builder.rayAt(e);
         return this.firstHit(this.raycaster.intersectObjects(this.scene.children, true), but);
     }
 
@@ -1136,12 +1149,10 @@ class View3D {
     click(e, how) {
         const playing = this.overBoard && this.overBoard.key;
         //  a satellite round a globe (H50 step 3): what it is, its orbit
-        if (!playing && 'configure' !== how && this.satClick(e)) {
+        if (!playing && !e.ray && 'configure' !== how && this.satClick(e)) {
             return;
         }
-        const r = this.canvas.getBoundingClientRect();
-        const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-        this.raycaster.setFromCamera(at, this.camera);
+        this.builder.rayAt(e);
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
         const go = 'go' === how;
@@ -1453,10 +1464,15 @@ class View3D {
         }
     }
 
+    //  The box round |o|, as it stands
+    boxOf(o) {
+        return new Box3().setFromObject(o);
+    }
+
     //  Whether oneself or the camera is in a way through, or right up
     //  against it (half a metre round it)
     inside(o) {
-        const box = new Box3().setFromObject(o).expandByScalar(0.5);
+        const box = this.boxOf(o).expandByScalar(0.5);
         if (box.containsPoint(this.camera.position)) {
             return true;
         }
@@ -1750,6 +1766,7 @@ class View3D {
 
     //  Say |text| over the view for a while
     say(text) {
+        this.vr.say(text);
         clearTimeout(this.toldTimer);
         this.told.textContent = text;
         this.told.hidden = false;
@@ -1792,9 +1809,15 @@ class View3D {
         if (this.stopped) {
             return;
         }
-        this.frame = requestAnimationFrame(t => this.tick(t));
+        //  (the headset asks for its own frames)
+        if (!this.vr.on) {
+            this.frame = requestAnimationFrame(t => this.tick(t));
+        }
         const began = performance.now();
-        const dt = Math.min(0.1, (now - this.last) / 1000);
+        const dt = Math.min(0.1, Math.max(0, now - this.last) / 1000);
+        if (this.vr.on) {
+            this.vr.look(now, dt);
+        }
         if (this.bench && this.bench.sampling) {
             this.bench.gaps.push(now - this.last);
         }
@@ -1960,7 +1983,9 @@ class View3D {
         };
         this.gateways.drawPortals();
         this.drawFrame();
-        this.panels.draw();
+        if (!this.vr.on) {
+            this.panels.draw();
+        }
         if (this.bench && this.bench.sampling) {
             this.bench.calls += this.drawnNow.calls;
             this.bench.triangles += this.drawnNow.triangles;
@@ -2151,6 +2176,10 @@ class View3D {
     }
 
     placeCamera(zone, me, dt) {
+        if (this.vr.on) {
+            this.vr.follow(zone, me, dt);
+            return;
+        }
         if (!this.build.on && this.overBoard && this.chessPlay.overBoardCamera(me)) {
             return;
         }
@@ -2341,7 +2370,8 @@ class View3D {
     //  its size's least and most height on the screen (those gone from the
     //  scene let go)
     capTags() {
-        const k = this.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+        //  (in a headset, as large to the eye as on a page 900 high)
+        const k = this.vr.on ? 706 : this.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
         const mode = this.map.labels ? this.map.labels() : 'all';
         const size = LabelSizes[this.map.labelSize ? this.map.labelSize() : 'm'] || LabelSizes.m;
         const building = !!(this.build && this.build.on);
@@ -2379,7 +2409,11 @@ class View3D {
     //  A frame, at High with its effects (space_fx.js), else drawn plainly
     drawFrame() {
         this.capTags();
-        this.light.tick(performance.now());
+        this.vr.aside(() => this.light.tick(performance.now()));
+        if (this.vr.on) {
+            this.renderer.render(this.scene, this.camera);
+            return;
+        }
         if (this.fxWanted && !this.fx && !this.fxFailed) {
             try {
                 this.fxFor = this.draws();
@@ -2553,6 +2587,7 @@ class View3D {
 
     stop() {
         this.stopped = true;
+        this.vr.stop();
         this.panels.stop();
         this.casts?.stop();
         cancelAnimationFrame(this.frame);

@@ -33,7 +33,8 @@ const LabelPlateLightest = '#2a2c31';
 //  labels on a layer of their own: drawn over the frame after High's
 //  effects, not through them (their tone mapping and corner shadows would
 //  grey the plate and the text)
-export const LabelLayer = 1;
+//  (1 and 2 are the left eye's and the right's, in a headset)
+export const LabelLayer = 4;
 
 function luminanceOf(hex) {
     const ch = at => {

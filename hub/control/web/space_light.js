@@ -587,7 +587,8 @@ export class RoomLight {
     //  The room as its polished floor shows it: drawn from as far below the
     //  floor as the eye is above, only what's over it
     reflect() {
-        const share = this.v.draws().mirror;
+        //  (a picture for one eye)
+        const share = this.v.vr.on ? 0 : this.v.draws().mirror;
         const eye = this.v.camera;
         if (!share || !this.floors.length) {
             return;

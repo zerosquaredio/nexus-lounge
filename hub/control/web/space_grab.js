@@ -7,7 +7,8 @@
 //  that doesn't move is a right-click still. A finger does it too: held on the
 //  thing till it lifts a little, then dragged; a second one turns it by a twist
 //  and takes it nearer or farther by a pinch. One held and lifted without
-//  moving uses the thing, as ever.
+//  moving uses the thing, as ever. And a hand in a headset (space_vr.js), by
+//  its grip: what it points at or touches.
 
 //  pixels a press moves before it's a drag
 const Slip = 6;
@@ -23,6 +24,7 @@ const SpreadThen = 1.4;
 const Hints = {
     mouse: 'The mouse wheel takes it nearer or farther; with Shift, it turns it.',
     touch: 'A second finger turns it (twist), or takes it nearer or farther (pinch).',
+    hand: 'Turn your hand or push the stick sideways to turn it; the stick forward or back moves it. Swing as you let go to throw it.',
 };
 //  how often what's behind a thing held is looked for (ms)
 const LookMs = 100;
@@ -37,6 +39,9 @@ const SwingShare = 0.4;
 const SwingAway = 0.9;
 const SwingLeast = 1.8;
 const SwingMost = 15;
+//  a hand's own swing is the throw: what's held farther off than this goes no
+//  faster for it (metres)
+const HandSwings = 0.8;
 //  degrees a notch of the wheel turns it with Shift; and with Alt too
 const TurnStep = 15;
 const TurnFine = 1;
@@ -78,6 +83,52 @@ export class Grab {
         }, v.map.holdMs || 450);
         this.press = p;
         this.dragged = false;
+    }
+
+    //  The grip of |h|, a hand in a headset: what it touches, or points at,
+    //  taken hold of
+    hand(h) {
+        if (this.press) {
+            return;
+        }
+        h.look();
+        const on = this.v.vr.touched(h) || this.v.under(h);
+        if (!on || !this.v.map.here()) {
+            return;
+        }
+        const p = { hand: h, on };
+        this.press = p;
+        this.last = h;
+        this.begin(p);
+        if (p.drag) {
+            p.drag.hand = true;
+            p.drag.far = on.far;
+            p.drag.turned = h.turn;
+            p.drag.by = p.drag.shown;
+        } else if (this.press === p) {
+            this.stop();
+        }
+    }
+
+    //  What |h| holds, if it does
+    heldBy(h) {
+        const p = this.press;
+        return p && p.hand === h ? p.drag : null;
+    }
+
+    //  |h|'s grip let go (or, by |type|, the hand gone)
+    release(h, type) {
+        if (this.press && this.press.hand === h) {
+            this.up({ type });
+        }
+    }
+
+    //  What a hand holds turned as the hand is, and by its stick (|by|)
+    handTurns(drag, h) {
+        const more = h.turn - drag.turned;
+        drag.turned = h.turn;
+        drag.by -= (Math.atan2(Math.sin(more), Math.cos(more)) * 180) / Math.PI;
+        drag.turn = drag.shown = drag.by;
     }
 
     //  A finger that only rested, gone or looking round
@@ -212,7 +263,7 @@ export class Grab {
             return;
         }
         //  (a menu asked for after it is no right-click: menu)
-        this.dragged = !p.touch;
+        this.dragged = !p.touch && !p.hand;
         const take = said => this.v.map.edit({ op: 'take', thing: on.d.id.replace(/^built:/, ''), out: true }, said);
         if (!t.carry) {
             //  (the hub says why not)
@@ -227,8 +278,10 @@ export class Grab {
         //  (drawn anew as it's taken: facing as it did)
         p.drag.shown = this.facingOf(p.drag);
         this.v.drag = p.drag;
-        this.v.capture(p.id);
-        this.v.canvas.style.cursor = 'grabbing';
+        if (!p.hand) {
+            this.v.capture(p.id);
+            this.v.canvas.style.cursor = 'grabbing';
+        }
         const drag = p.drag;
         p.taken = new Promise(done => {
             take(r => {
@@ -243,7 +296,7 @@ export class Grab {
                     this.v.say(String((r && r.said) || ''));
                 }
                 drag.taken = !!(r && r.ok);
-                const how = p.touch ? 'touch' : 'mouse';
+                const how = p.hand ? 'hand' : p.touch ? 'touch' : 'mouse';
                 if (drag.taken && !this.hinted[how]) {
                     //  the first time: what else one can do with it
                     this.hinted[how] = true;
@@ -266,7 +319,9 @@ export class Grab {
                 drag.stop = behind && ['built', 'object', 'gate', 'door'].includes(behind.d.kind) ? behind.far : Infinity;
             }
             const want = Math.min(drag.far, drag.stop);
-            if (undefined !== drag.turn) {
+            if (this.press.hand) {
+                this.handTurns(drag, this.press.hand);
+            } else if (undefined !== drag.turn) {
                 drag.shown += (drag.turn - drag.shown) * 0.35;
             }
             drag.near = undefined === drag.near ? want : drag.near + (want - drag.near) * 0.35;
@@ -327,10 +382,10 @@ export class Grab {
         if (way.length < 2 || b.t - a.t < 25) {
             return null;
         }
-        const far = drag.near ?? drag.far;
+        const far = drag.hand ? Math.min(HandSwings, drag.near ?? drag.far) : (drag.near ?? drag.far);
         const at = w => w.to.clone().multiplyScalar(far).add(w.from);
-        const v = at(b).sub(at(a)).multiplyScalar((1000 * SwingShare) / (b.t - a.t));
-        if (v.y > 0) {
+        const v = at(b).sub(at(a)).multiplyScalar((1000 * (drag.hand ? 1 : SwingShare)) / (b.t - a.t));
+        if (v.y > 0 && !drag.hand) {
             const k = (v.y * SwingAway) / (Math.hypot(b.to.x, b.to.z) || 1);
             v.x += b.to.x * k;
             v.z += b.to.z * k;

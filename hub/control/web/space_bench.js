@@ -58,7 +58,8 @@ export class Benching {
         this.v.slowWindows = isSlow ? this.v.slowWindows + 1 : 0;
         if (this.v.slowWindows >= 2 && !this.v.detailChosen && 'low' !== this.v.detail) {
             this.v.slowWindows = 0;
-            if ('medium' === this.v.detail && this.v.map.foundSlow) {
+            //  (in a headset, twice as much is drawn: not this device's measure)
+            if ('medium' === this.v.detail && this.v.map.foundSlow && !this.v.vr.on) {
                 this.v.map.foundSlow();
             }
             this.v.detail = 'high' === this.v.detail ? 'medium' : 'low';
