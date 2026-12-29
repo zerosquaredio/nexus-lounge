@@ -605,10 +605,16 @@ panel, for those who may change the thing.
 - **Export** downloads the thing's model through your browser, as it looks now: parts and
   materials you changed are built in, and what you hid or took off is left out. You can type
   `/export THING` too.
+- **Save to my node** puts the same file in a folder of your own node instead, so nothing goes
+  through your downloads. Choose the folder beside it if there are several. It shows while your
+  node is connected and one of its folders takes files from the hub, which you set on the
+  node's own settings page. Nothing there is replaced: a changed copy gets a number.
 - In Blender, use File, Import, glTF 2.0. When you're done, use File, Export, glTF 2.0, with
   the format set to glTF Binary (.glb).
 - **Bring back**: choose the file, or one your node shares under **or from your node**, and
-  press **Bring it back**. The thing is drawn as that file from then on, in the same spot.
+  press **Bring it back**. One you saved to your node is chosen for you: export over the same
+  file in Blender, give it a few seconds, and press the button. The thing is drawn as that
+  file from then on, in the same spot.
   **Undo** takes it back.
 - It comes back as large as it is in the file. Untick **As large as it is in the file** to
   have it as tall as the thing is now.

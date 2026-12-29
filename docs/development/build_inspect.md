@@ -329,7 +329,7 @@ the same spot, or as tall as the thing is now.
   could come out many times too tall (`src/model_bounds.ts`).
 - **Tried** with Blender 5.3: a cabinet with parts and materials changed, at Low, Medium and High;
   a robot dog with bones, its three animations kept.
-- **Save to my node** (on the test hub 2026-12-29): beside Export, for those whose node is connected
+- **Save to my node** (live 2026-12-29): beside Export, for those whose node is connected
   and has a folder that takes files from the hub; which one, where it has several. It goes the
   way files put on `/node` do (`src/node_upload.ts`), with the same limits. The file is then the
   one chosen under "or from your node". **Bring it back** has the node's list read again first,
