@@ -2,6 +2,7 @@
 //  put, and how one's figure and they keep together. What's drawn, and the
 //  hands, are tried in a browser with an emulated headset.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 // @ts-expect-error (plain JS, no types)
 import { Headset } from '../web/space_vr.js';
@@ -128,4 +129,21 @@ describe('the place in a headset', () => {
         near(h.head.at.y, 1.6);
         near(Math.abs(h.head.turn), Math.PI);
     });
+});
+
+it('the headset is given its picture the older way, and let go if it cannot be started', () => {
+    const js = readFileSync(new URL('../web/space_vr.js', import.meta.url), 'utf8');
+    //  three.js asks this very thing before it takes the newer way
+    const three = readFileSync(new URL('../vendor/three/build/three.module.js', import.meta.url), 'utf8');
+    assert.match(three, /'createProjectionLayer' in XRWebGLBinding\.prototype/);
+    assert.match(js, /delete XRWebGLBinding\.prototype\.createProjectionLayer/);
+    assert.ok(js.indexOf('olderPicture();') < js.indexOf('await xr.setSession(session)'));
+    assert.match(js, /this\.start\(session\)\.catch\(/);
+});
+
+it('a door one stands right up to is pointed at, but not from pointing back into the place', () => {
+    const v: any = { boxOf: () => ({ getCenter: (c: any) => c.set(0, 1.5, 11.5) }) };
+    const outward = (x: number, z: number) => Headset.prototype.outward.call({ v }, { direction: { x, y: 0, z } }, {});
+    assert.equal(outward(0.1, 0.9), true);
+    assert.equal(outward(0.1, -0.9), false);
 });

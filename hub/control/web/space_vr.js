@@ -14,6 +14,7 @@ import {
     PlaneGeometry, Quaternion, Ray, RingGeometry, SphereGeometry, SRGBColorSpace, Vector3,
 } from '../vendor/three/build/three.module.js';
 import { DetailNames } from './space_common.js';
+import { InHeadset } from './space_labels.js';
 import { outlineOf } from './room_shape.js';
 
 //  how far one may point to be there at once, and to use a thing (metres)
@@ -40,6 +41,15 @@ const BlinkMs = 260;
 const SaidMs = 7000;
 //  the metres of words' height a pixel is drawn at
 const SaidDot = 0.0011;
+
+//  The picture handed to the headset the older way (XRWebGLLayer). three.js
+//  takes the newer one, projection layers, wherever a browser has it; Chrome
+//  159 on Windows with a Quest 2 by Link then never asks for a frame.
+const olderPicture = () => {
+    if (typeof XRWebGLBinding !== 'undefined') {
+        delete XRWebGLBinding.prototype.createProjectionLayer;
+    }
+};
 
 const Up = new Vector3(0, 1, 0);
 //  how far |q| is turned about the upright (radians, against the clock)
@@ -167,7 +177,16 @@ export class Headset {
         this.asking = true;
         navigator.xr
             .requestSession('immersive-vr', { requiredFeatures: ['local-floor'] })
-            .then(session => this.start(session))
+            .then(session =>
+                this.start(session).catch(e => {
+                    //  (left open, the headset would wait for a picture)
+                    if (!this.on) {
+                        this.v.renderer.setAnimationLoop(null);
+                    }
+                    void session.end().catch(() => {});
+                    throw e;
+                }),
+            )
             .catch(e => {
                 console.warn(`3D view: no headset: ${e.message}`);
                 this.v.say('The headset could not be used: is it on, and connected?');
@@ -195,9 +214,15 @@ export class Headset {
         //  finest in the middle of the eye alone, where the headset can
         xr.setFoveation(1);
         xr.enabled = true;
+        olderPicture();
+        //  (set before the session starts: three.js lets the page's own frames
+        //  go as one does, but starts them again if it's set later, and each
+        //  frame would be drawn twice)
+        v.renderer.setAnimationLoop(t => this.on && v.tick(t));
         await xr.setSession(session);
         if (this.session !== session || v.stopped) {
             xr.enabled = false;
+            v.renderer.setAnimationLoop(null);
             void session.end().catch(() => {});
             return;
         }
@@ -210,12 +235,16 @@ export class Headset {
         this.was = { detail: v.detail, first: v.firstPerson, fov: v.camera.fov };
         v.firstPerson = true;
         v.people.syncMovers();
-        //  the effects and the mirrors are drawn for one eye: Medium at most;
-        //  and a headset that draws by itself is a phone inside
+        InHeadset.value = 1;
+        //  a headset that draws by itself is a phone inside: Medium at most.
+        //  By a computer, High where one chose it (or Ultra); its effects and
+        //  the mirrors are drawn for one eye, so not here
         const alone = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
         if (!['debug', 'low'].includes(v.detail)) {
-            this.detail(alone && !v.detailChosen ? 'low' : 'medium');
+            const high = !alone && v.detailChosen && 'medium' !== v.detail;
+            this.detail(high ? 'high' : alone && !v.detailChosen ? 'low' : 'medium');
         }
+        v.effects(false);
         this.hands = [0, 1].map(i => new Hand(this, i));
         for (const h of this.hands) {
             v.scene.add(h.aim, h.grip, h.dot);
@@ -231,7 +260,6 @@ export class Headset {
         this.words.visible = false;
         v.scene.add(this.dark, this.ring, this.words);
         cancelAnimationFrame(v.frame);
-        v.renderer.setAnimationLoop(t => v.tick(t));
         v.vrButton.textContent = 'Leave VR';
         this.say('Trigger: go there, or use it. Grip: take hold of it. Stick: turn.');
     }
@@ -247,8 +275,9 @@ export class Headset {
             h.stop();
         });
         this.on = false;
+        InHeadset.value = 0;
         this.hands = [];
-        for (const o of [this.dark, this.ring, this.words]) {
+        for (const o of [this.dark, this.ring, this.words].filter(Boolean)) {
             o.removeFromParent();
             o.geometry.dispose();
             o.material.map?.dispose();
@@ -266,6 +295,7 @@ export class Headset {
         v.w = 0;
         v.size();
         this.detail(this.was.detail);
+        v.effects(v.draws().effects);
         v.people.syncMovers();
         v.last = performance.now();
         v.frame = requestAnimationFrame(t => v.tick(t));
@@ -457,7 +487,13 @@ export class Headset {
 
     //  What |h| points at, past a way through one stands in
     under(h) {
-        return this.v.under(h, (d, o) => ['door', 'gate', 'portal'].includes(d.kind) && this.v.inside(o));
+        return this.v.under(h, (d, o) => ['door', 'gate', 'portal'].includes(d.kind) && this.v.past(h, o));
+    }
+
+    //  Whether |ray| points out of the place through the way |o|, not back in
+    outward(ray, o) {
+        const out = this.v.boxOf(o).getCenter(new Vector3());
+        return ray.direction.x * out.x + ray.direction.z * out.z > 0;
     }
 
     //  Whether |on| is floor one may stand on, and where: the place's own, or

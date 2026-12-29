@@ -11,6 +11,31 @@ import {
 //  person's choice (the map page keeps it)
 export const Tags = new Set();
 
+//  A label drawn flat to the screen tilts and swings as one's head does in a
+//  headset: there it stands upright instead, turned to where one is
+//  (|InHeadset|: 1 while one is worn)
+export const InHeadset = { value: 0 };
+
+const standUp = shader => {
+    shader.uniforms.inHeadset = InHeadset;
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'uniform float inHeadset;\nvoid main() {').replace(
+        'mvPosition.xy += rotatedPosition;',
+        `if ( inHeadset > 0.5 ) {
+		vec2 off = cameraPosition.xz - modelMatrix[ 3 ].xz;
+		vec2 to = length( off ) > 0.001 ? normalize( off ) : vec2( 0.0, 1.0 );
+		mvPosition.xyz += ( viewMatrix * vec4( to.y * rotatedPosition.x, rotatedPosition.y, - to.x * rotatedPosition.x, 0.0 ) ).xyz;
+	} else {
+		mvPosition.xy += rotatedPosition;
+	}`,
+    );
+};
+
+export function labelMaterial(more) {
+    const m = new SpriteMaterial(more);
+    m.onBeforeCompile = standUp;
+    return m;
+}
+
 export const LabelSizes = { s: { min: 13, max: 22 }, m: { min: 17, max: 30 }, l: { min: 22, max: 42 } };
 
 //  how near a label must be to show in the Nearby mode, in metres
@@ -101,7 +126,7 @@ export function label(text, colour, height = 0.35, kind = 'thing') {
     //  drawn over everything, so a name stays readable behind a board
     //  as drawn on the canvas: not toned or fogged as the scene is, so the
     //  plate stays dark and the text keeps its contrast
-    const sprite = new Sprite(new SpriteMaterial({ map: texture, depthWrite: false, depthTest: false, toneMapped: false, fog: false }));
+    const sprite = new Sprite(labelMaterial({ map: texture, depthWrite: false, depthTest: false, toneMapped: false, fog: false }));
     sprite.scale.set((height * c.width) / c.height, height, 1);
     sprite.renderOrder = 10;
     sprite.layers.set(LabelLayer);

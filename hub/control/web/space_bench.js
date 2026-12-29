@@ -53,7 +53,9 @@ export class Benching {
         //  frames on any device: judged by the middling frame then, as one
         //  that can't keep up is slow in all of them
         const middling = gaps[Math.floor(gaps.length / 2)];
-        const isSlow = this.v.cameNow ? middling > Math.max(30, this.v.pace * 1.25) : slowest > Math.max(20, this.v.pace * 1.25);
+        //  (a headset's frames come at its own pace, 72 a second and more: slow
+        //  below 50)
+        const isSlow = this.v.vr.on ? middling > 20 : this.v.cameNow ? middling > Math.max(30, this.v.pace * 1.25) : slowest > Math.max(20, this.v.pace * 1.25);
         this.v.cameNow = false;
         this.v.slowWindows = isSlow ? this.v.slowWindows + 1 : 0;
         if (this.v.slowWindows >= 2 && !this.v.detailChosen && 'low' !== this.v.detail) {

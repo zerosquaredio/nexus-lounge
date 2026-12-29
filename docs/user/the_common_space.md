@@ -194,7 +194,9 @@ To leave, press your headset's own button, or **Leave VR** on the page.
 It's a first trial. The wheels, panels, chat, boards and building aren't in the
 headset yet, a see-through gate shows a haze, and others don't see your hands
 move. Busy places such as the Long Street may be slow on a headset by itself;
-it starts at **Low** detail there. If it makes you feel unwell, take it off.
+it starts at **Low** detail there. With the headset connected to a computer
+it's drawn at **High** if you chose High or Ultra before entering, else at
+Medium. If it makes you feel unwell, take it off.
 
 ## The keys
 

@@ -1217,7 +1217,7 @@ class View3D {
             //  one just came through, the camera against the wall behind),
             //  isn't what one clicks at until one is out of it: look past
             //  it, and past oneself
-            if (!ground && ('door' === d.kind || 'gate' === d.kind || 'portal' === d.kind) && this.inside(o)) {
+            if (!ground && ('door' === d.kind || 'gate' === d.kind || 'portal' === d.kind) && this.past(e, o)) {
                 continue;
             }
             if ('person' === d.kind && d.id === this.map.you()) {
@@ -1478,6 +1478,13 @@ class View3D {
         }
         const me = this.me;
         return !!me && box.containsPoint(new Vector3(me.x, (me.y || 0) + 1, me.z));
+    }
+
+    //  Whether the way through |o| is looked past by what |e| points: one is
+    //  in it. In a headset one steps right up to a door to go through it, so
+    //  there only when pointing back into the place
+    past(e, o) {
+        return this.inside(o) && !(this.vr.on && e.ray && this.vr.outward(e.ray, o));
     }
 
     //  ── The scene ─────────────────────────────────────────────────────

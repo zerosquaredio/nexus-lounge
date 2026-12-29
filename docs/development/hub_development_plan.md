@@ -1286,6 +1286,20 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | Later | Tried on the real headset, for speed and comfort. Wheels, panels, chat, boards and build mode in the world; walking by the stick for those who like it; hands without controllers; one's hands and head seen by others; leaning what's held; both hands at once; gates seen through and mirrored floors for two eyes |
 | Status | First part live 2026-12-28, as a trial; not yet tried on a real headset |
 
+**First run on a real headset (2026-12-29, Quest 2 by Link, Chrome 159 on
+Windows; on the test hub):** Enter VR showed Chrome's "This page isn't
+responding". three.js had taken projection layers (`createProjectionLayer`),
+which Chrome accepts there and then never asks for a frame, on a bare page
+too. The older `XRWebGLLayer` works, at a steady 72 frames a second, so
+`space_vr.js` always uses it. Found and mended on the same run: each frame
+drawn twice as VR starts; a door dead to one standing right up to it; name
+labels turning with the head; the detail dropped to Low by the page's own
+measure of slow frames.
+
+- Later: projection layers tried again when Chrome changes, or when sharp
+  panels of text in VR are wanted (quad layers need them).
+- Later: gliding by the stick as well as going by pointing.
+
 ### H57. More realistic physics (agreed in outline)
 
 | | |

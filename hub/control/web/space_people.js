@@ -4,13 +4,13 @@
 import {
     Box3, BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group,
     Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite,
-    SpriteMaterial, Vector3,
+    Vector3,
 } from '../vendor/three/build/three.module.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
 import { piecesOf } from './partition.js';
 import { DoorNear, isAncestor, LookHeights, lookUrl, onTop, rad, SlotBoxes } from './space_common.js';
 import { Globe } from './space_globe.js';
-import { bubbleTexture, FaceEmoji, FaceNames, faceTexture, label, LabelLayer } from './space_labels.js';
+import { bubbleTexture, FaceEmoji, FaceNames, faceTexture, label, LabelLayer, labelMaterial } from './space_labels.js';
 import { gateFrame } from './wire_plan.js';
 
 //  Building (build_building.md §9): the builder's camera, round the room,
@@ -117,7 +117,7 @@ export class People {
                 m.group.remove(b);
                 b.material.dispose();
             }
-            b = new Sprite(new SpriteMaterial({ map: bubbleTexture(emoji), depthWrite: false, depthTest: false, toneMapped: false, fog: false, transparent: true }));
+            b = new Sprite(labelMaterial({ map: bubbleTexture(emoji), depthWrite: false, depthTest: false, toneMapped: false, fog: false, transparent: true }));
             b.name = 'bubble';
             b.userData.emoji = emoji;
             b.renderOrder = 11;
@@ -199,7 +199,7 @@ export class People {
         post.position.y = 0.58;
         group.add(post);
         const url = person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url) ? person.picture.url : null;
-        const face = new Sprite(new SpriteMaterial({ map: faceTexture(url, colour), transparent: true }));
+        const face = new Sprite(labelMaterial({ map: faceTexture(url, colour), transparent: true }));
         face.scale.set(0.6, 0.6, 1);
         face.position.y = 1.45;
         group.add(face);
