@@ -81,6 +81,7 @@ function wanted() {
         if (fly) { v.y += (buttonOf(pad, padBinding(pad, 'up')) ? 1 : 0) - (buttonOf(pad, padBinding(pad, 'down')) ? 1 : 0); }
         v.run = v.run || buttonOf(pad, padBinding(pad, 'run'));
     });
+    if (viewStick) { v.x += viewStick.x; v.z += viewStick.z; v.run = v.run || viewStick.run; }
     var len = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
     if (len > 1) { v.x /= len; v.y /= len; v.z /= len; }
     return v;

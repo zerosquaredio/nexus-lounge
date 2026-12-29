@@ -25,6 +25,7 @@ import {
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
+import './bone_pick.js';
 import { dotsFor, Meter, offersUltra } from './detail_guess.js';
 import { fitArms, freeMaterial, freeModel, isShared, useRenderer } from './model_load.js';
 import { StageColours } from './model_stage.js';
@@ -342,6 +343,9 @@ class View3D {
         //  shown where there's a headset to draw to
         this.vrButton = button('Enter VR', 'See the place in your headset, and leave it again', () => this.vr.toggle());
         this.vrButton.hidden = true;
+        this.vrMovesButton = button('', 'How you move in VR: by jumps, or smoothly by the sticks, with the edges of your sight darkened as you go (kinder to the stomach) or not', () => this.vr.nextMoves());
+        this.vrMovesButton.hidden = true;
+        this.vr.showMoves();
         this.fpButton = button('First person', 'First person (P)', b => this.toggleFirstPerson(b));
         this.fpButton.setAttribute('aria-pressed', 'false');
         //  nearer and farther: only behind oneself, so hidden in first person
@@ -583,7 +587,7 @@ class View3D {
         map.setYaw(this.yaw);
         map.onDraw(() => this.sync());
         this.sync();
-        this.vr.offer(this.vrButton);
+        this.vr.offer([this.vrButton, this.vrMovesButton]);
         this.frame = requestAnimationFrame(t => this.tick(t));
     }
 

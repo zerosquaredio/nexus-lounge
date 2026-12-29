@@ -1298,7 +1298,27 @@ measure of slow frames.
 
 - Later: projection layers tried again when Chrome changes, or when sharp
   panels of text in VR are wanted (quad layers need them).
-- Later: gliding by the stick as well as going by pointing.
+
+**Second run (2026-12-29):** smooth, and the view follows the head. Two things
+came of it, both on the test hub:
+
+- **Moving smoothly.** With Link's cable one turns mostly by the stick, and
+  jumps and turns of 30 degrees are felt as jerks. **VR moves**, a button by
+  Enter VR, changes between jumps (as it starts), smooth, and smooth with the
+  edges clear; kept on the device. The left stick glides one along with one's
+  figure, forward being where one looks, up to 4 m/s, and pressed in one runs;
+  the right one turns one, up to 90 degrees a second. The edges of one's sight
+  are darkened meanwhile. One's eyes never slip back with a small mending of
+  where one's figure stopped. View API 1.15: `steerBy`, `vrMoves`, `setVrMoves`.
+- **The fish tank.** Slow only when pointed at: three.js works out every corner
+  of a model moved by bones each time it's asked what a ray is on, 160 ms for
+  the tank's 248,000 triangles, some eight times a second for each hand. A
+  moving model over 3,000 triangles is now felt by a box round what each bone
+  moves ([bone_pick.js](../../hub/control/web/bone_pick.js)): about 2 ms for
+  the whole room. The mouse gains too, and for detailed avatars.
+
+- Later: turning by steps while gliding, for who'd like that; the speed one's
+  own to choose; going up and down by the stick where there's no weight.
 
 ### H57. More realistic physics (agreed in outline)
 

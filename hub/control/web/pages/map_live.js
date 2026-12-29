@@ -133,8 +133,12 @@ window.hubPanes.map = { start: start, stop: stop };
 //  stream, the list and the "you're by" line kept under it. Forward is
 //  where its camera looks (decision 3): steering is turned by its yaw,
 //  radians clockwise from north, before it is sent
+//  |viewStick|: the 3D view's own stick (a hand's, in a headset), as a
+//  controller's
+var viewStick = null, vrMoves = 'jumps';
 var viewYaw = null, threeD = false, view3d = null, drawn = [], viewUse = null, viewAim = null, moveHints = true;
 try { moveHints = 'off' !== localStorage.getItem('hub-move-hints'); } catch (err) { /* on */ }
+try { vrMoves = localStorage.getItem('hub-vr-moves') || 'jumps'; } catch (err) { /* as it starts */ }
 function turned(v) {
     if (null === viewYaw) { return v; }
     var c = Math.cos(viewYaw), s = Math.sin(viewYaw);
@@ -178,6 +182,13 @@ window.hubMap = {
     setMoveHints: function (on) { moveHints = !!on; try { localStorage.setItem('hub-move-hints', moveHints ? 'on' : 'off'); } catch (err) { /* kept for now */ } },
     //  |quiet|: the view turning with what the hub said, not sent back
     setYaw: function (r, quiet) { viewYaw = r; if (!quiet) { steer(); } },
+    //  one walks by the view's own stick: |way| is { x: right, z: back,
+    //  run }, each of -1 to 1; null once it's let go
+    steerBy: function (way) { viewStick = way; steer(); },
+    //  how one moves in a headset (space_vr.js): 'jumps', 'smooth' or
+    //  'smooth-open' (kept on this device)
+    vrMoves: function () { return vrMoves; },
+    setVrMoves: function (how) { vrMoves = how; try { localStorage.setItem('hub-vr-moves', how); } catch (err) { /* this page only */ } },
     keysOn: keysOn,
     //  whether |code| is one of |action|'s keys, as the person chose
     bound: bound,

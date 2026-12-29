@@ -11,17 +11,21 @@ const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} i
 
 //  a headset in a place 20 m square, one's figure at |me| (the test moves it);
 //  the clock is the test's
-function worn(me: { x: number; y?: number; z: number }, standing: any = { facing: 90 }) {
+function worn(me: { x: number; y?: number; z: number }, standing: any = { facing: 90 }, moves = 'jumps') {
     const sent: any[] = [];
     const turned: any[] = [];
+    const steered: any[] = [];
     const v: any = {
         map: {
+            vrMoves: () => moves,
+            steerBy: (way: any) => steered.push(way),
             standing: () => standing,
             here: () => true,
             state: () => ({ entities: new Map([['built:i1', { at: { x: 4, y: 0, z: 4 } }]]) }),
             physicsOf: () => ({ mode: 'normal' }),
             send: (kind: string, fields: any) => sent.push([kind, fields]),
         },
+        grab: { heldBy: () => null },
         grounds: { heightAt: () => 0 },
         setYaw: (yaw: number, quiet: boolean) => turned.push([yaw, quiet]),
         renderer: { xr: { getFrame: () => null } },
@@ -30,6 +34,7 @@ function worn(me: { x: number; y?: number; z: number }, standing: any = { facing
     h.setSpace = () => {};
     h.ringAt = () => {};
     h.showWords = () => {};
+    h.edge = { material: { uniforms: { strength: { value: 0 } } }, visible: false };
     h.dark = { position: { copy: () => {} }, material: { opacity: 0 }, visible: false };
     //  a head 1.6 m up, a little off the middle of its own room, turned
     h.head.own.set(0.3, 1.6, -0.2);
@@ -51,7 +56,24 @@ function worn(me: { x: number; y?: number; z: number }, standing: any = { facing
             at(() => h.follow(zone, me, 0.05));
         }
     };
-    return { h, v, sent, turned, me, zone, clock, pass, at };
+    //  a hand with its stick pushed |x| right and |y| forward
+    const hand = (handedness: string, x: number, y: number, button = false) => ({ source: { handedness }, look: () => {}, stick: () => ({ x, y }), pressed: () => button });
+    //  |ms| with the |hands|' sticks so, one's figure going |by| a frame
+    const push = (ms: number, hands: any[], by = { x: 0, z: 0 }) => {
+        for (const x of hands) {
+            Object.assign(x, h.hands.find((o: any) => o.source.handedness === x.source.handedness), { stick: x.stick, pressed: x.pressed });
+        }
+        h.hands = hands;
+        h.point = () => {};
+        for (let k = 0; k < ms; k += 50) {
+            clock.now += 50;
+            me.x += by.x;
+            me.z += by.z;
+            at(() => h.look(clock.now, 0.05));
+            at(() => h.follow(zone, me, 0.05));
+        }
+    };
+    return { h, v, sent, turned, steered, me, zone, clock, pass, at, hand, push };
 }
 
 describe('the place in a headset', () => {
@@ -121,6 +143,79 @@ describe('the place in a headset', () => {
         assert.equal(sent.length, 1);
         assert.ok(Math.hypot(sent[0][1].x - x, sent[0][1].z - z) < 0.01);
         near(h.head.at.x, x);
+    });
+
+    it('glides one along with one\'s figure by the left stick, its edges dark, and stops with it', () => {
+        const { h, me, pass, steered, sent, hand, push } = worn({ x: 0, z: 0 }, undefined, 'smooth');
+        pass(3000);
+        push(1000, [hand('left', 0, 1)], { x: 0.1, z: 0 });
+        assert.deepEqual(steered.at(-1), { x: 0, z: -1, run: false });
+        near(h.head.at.x, 2);
+        near(h.head.at.z, 0);
+        assert.ok(h.edge.visible && h.edge.material.uniforms.strength.value > 0.9);
+        //  let go: told once, and along till one's figure rests
+        push(100, [hand('left', 0, 0.1)], { x: 0.1, z: 0 });
+        push(3000, [hand('left', 0, 0)]);
+        assert.equal(steered.filter(x => null === x).length, 1);
+        assert.equal(steered.at(-1), null);
+        near(h.head.at.x, me.x);
+        //  (as far as one's eyes went: not back with a small mending of it)
+        push(50, [hand('left', 0, 1)], { x: 0.1, z: 0 });
+        const got = h.head.at.x;
+        push(50, [hand('left', 0, 0)], { x: -0.05, z: 0 });
+        near(h.head.at.x, got);
+        push(3000, [hand('left', 0, 0)]);
+        near(h.head.at.x, got);
+        assert.equal(h.edge.visible, false);
+        assert.equal(h.riding, false);
+        assert.equal(sent.length, 0);
+    });
+
+    it('runs by the stick pressed in, till it is let go, and leaves the edges clear where one says so', () => {
+        const { h, pass, steered, hand, push } = worn({ x: 0, z: 0 }, undefined, 'smooth-open');
+        pass(3000);
+        push(50, [hand('left', 0, 1, true)]);
+        push(50, [hand('left', 0, 1)]);
+        assert.equal(steered.at(-1).run, true);
+        assert.equal(h.edge.visible, false);
+        push(50, [hand('left', 0, 0)]);
+        push(50, [hand('left', 0, 1)]);
+        assert.equal(steered.at(-1).run, false);
+    });
+
+    it('turns one evenly by the right stick, where one stands, and never by the left', () => {
+        const { h, pass, steered, hand, push } = worn({ x: 3, z: -2 }, undefined, 'smooth');
+        pass(3000);
+        const was = h.head.turn;
+        push(1000, [hand('right', 1, 0.9)]);
+        near(Math.atan2(Math.sin(was - h.head.turn), Math.cos(was - h.head.turn)), Math.PI / 2);
+        near(h.head.at.x, 3);
+        near(h.head.at.z, -2);
+        assert.equal(steered.length, 0);
+        //  (and by steps, either hand, for who moves by jumps)
+        const j = worn({ x: 3, z: -2 });
+        j.pass(3000);
+        const at = j.h.head.turn;
+        j.push(1000, [j.hand('left', 1, 0)]);
+        near(at - j.h.head.turn, Math.PI / 6);
+        assert.equal(j.steered.length, 0);
+    });
+
+    it('does not glide until one\'s figure has come to where one jumped, nor while the headset\'s menu is open', () => {
+        const { h, me, pass, at, steered, hand, push } = worn({ x: 0, z: 0 }, undefined, 'smooth');
+        pass(3000);
+        at(() => {
+            h.stand(5, 0, 0);
+            h.walk({ x: 5, z: 0 });
+        });
+        push(500, [hand('left', 0, 1)], { x: 0.2, z: 0 });
+        assert.equal(steered.length, 0);
+        near(h.head.at.x, 5);
+        push(1200, [hand('left', 0, 1)], { x: 0.2, z: 0 });
+        assert.equal(steered.at(-1).z, -1);
+        assert.ok(Math.abs(h.head.at.x - me.x) <= 0.3 + 1e-6);
+        h.letGo();
+        assert.equal(steered.at(-1), null);
     });
 
     it('keeps the floor under a seat, not at its height', () => {
