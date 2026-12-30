@@ -112,6 +112,7 @@ function freshPanel() {
 //  thing or place is gone, closed
 function freshStood() {
     freshSlate();
+    freshTrees();
     if (!stood.length) { return; }
     var zone = state && shownZone();
     stood.slice().forEach(function (p) {

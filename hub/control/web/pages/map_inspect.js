@@ -19,7 +19,9 @@ function openSlate(id) {
     showSlate(true);
 }
 //  |was|: where it stood as the panel opened, to put it back there
-function newSlate(t) { return { id: t.id, was: t.at && { x: t.at.x, y: t.at.y || 0, z: t.at.z }, next: null, dirty: null, key: '' }; }
+//  |n|: the part of its model it's about, or null, all of it; |tree|: the tree
+//  shown instead, what's in { id (null: the place), n }, and which |page| of it
+function newSlate(t) { return { id: t.id, n: null, tree: null, page: 0, was: t.at && { x: t.at.x, y: t.at.y || 0, z: t.at.z }, next: null, dirty: null, key: '' }; }
 function closeSlate() {
     if (!slate) { return; }
     sendSlate();
@@ -43,15 +45,20 @@ function freshSlate() {
     if (!headset || !t || !building.on || !zone || t.zone !== zone.id) { closeSlate(); return; }
     if (slateKey(t) !== slate.key) { showSlate(false); }
 }
-function slateKey(t) { return JSON.stringify([t, building.undoing, slate.next, slateStep]); }
+//  The part of |id| it's about, while it shows it
+function slatePart(id) { return slate && slate.id === id && !slate.tree ? slate.n : null; }
+function slateKey(t) { return JSON.stringify([t, building.undoing, slate.next, slateStep, slate.n, slate.tree, slate.page, slate.tree && !slate.tree.id ? thingsHere(shownZone()).map(function (x) { return [x.id, titleOf(x)]; }) : 0]); }
 function showSlate(anew) {
     var t = state.entities.get(slate.id);
     slate.key = slateKey(t);
-    var rows = slateRows(t);
+    //  (its part taken off, or its model another: all of it again)
+    if (null !== slate.n && !slatePartOf(t)) { slate.n = null; }
+    var part = null !== slate.n && slatePartOf(t), tree = slate.tree;
+    var rows = tree ? treeRows(t) : part ? slatePartRows(t, part) : slateRows(t);
     headset.slate({
         id: t.id,
-        title: t.title || t.kind,
-        said: [kindWord(t.kind) + (t.kit ? ', from the kit "' + t.kit + '"' : ''), t.description].filter(Boolean).join('. '),
+        title: tree ? treeTitle() : part ? part.p.name : titleOf(t),
+        said: tree ? '' : part ? 'A part of ' + titleOf(t) + (part.p.held ? '. It’s held by the model’s bones, so it can only be hidden or taken off.' : '') : [kindWord(t.kind) + (t.kit ? ', from the kit "' + t.kit + '"' : ''), t.description].filter(Boolean).join('. '),
         rows: rows,
     }, {
         press: function (r, c) { rows[r].cells[c].does(); },
@@ -64,6 +71,15 @@ function showSlate(anew) {
 //  heard back from the hub
 function slateNow(t) {
     var size = t.size || KindSizes[t.kind] || KindSizes.decoration, lean = t.tilt || {}, next = slate.next || {};
+    if (null !== slate.n) {
+        //  a part's: how far it's moved (metres) and turned, and times as large
+        var c = (t.parts || {})[slate.n] || {}, at = c.at || [0, 0, 0], turn = c.turn || [0, 0, 0], per = partings[partingKey(t)].per;
+        return {
+            at: next.at || { x: at[0] * per, y: at[1] * per, z: at[2] * per },
+            turn: next.turn || { forward: turn[0], facing: turn[1], side: turn[2] },
+            size: next.size || { x: c.size || 1 },
+        };
+    }
     return {
         at: next.at || { x: t.at.x, y: t.at.y || 0, z: t.at.z },
         turn: next.turn || { facing: t.facing || 0, forward: lean.forward || 0, side: lean.side || 0 },
@@ -85,7 +101,7 @@ function slateAdd(what, k, by) {
     var t = state.entities.get(slate.id), value = t && Object.assign({}, slateNow(t)[what]);
     if (!t) { return; }
     var to = value[k] + by;
-    value[k] = 'facing' === k ? (to + 360) % 360 : 'turn' === what ? Math.max(-90, Math.min(90, to)) : Math.round(('size' === what ? Math.max(0.02, to) : to) * 100) / 100;
+    value[k] = 'facing' === k ? (to + 360) % 360 : 'turn' === what ? (null === slate.n ? Math.max(-90, Math.min(90, to)) : (to + 540) % 360 - 180) : Math.round(('size' === what ? Math.max(null === slate.n ? 0.02 : 0.05, to) : to) * 100) / 100;
     slateSet(what, value);
 }
 function sendSlate() {
@@ -96,23 +112,143 @@ function sendSlate() {
     s.dirty = null;
     //  (what the hub made of it is on its way: shown till then)
     var heard = function () { setTimeout(function () { if (slate === s && s.next === sent) { s.next = null; freshSlate(); } }, 250); };
+    if (null !== s.n) {
+        var none = function (v) { return v.some(Boolean) ? v : null; }, part = {}, ask = { op: 'facts', thing: id, parts: {} };
+        if (d.at) { part.at = none([sent.at.x, sent.at.y, sent.at.z]); }
+        if (d.turn) { part.turn = none([sent.turn.forward, sent.turn.facing, sent.turn.side]); }
+        if (d.size) { part.size = sent.size.x; }
+        ask.parts[s.n] = part;
+        edit(ask, heard);
+        return;
+    }
     if (d.at) { move.at = sent.at; }
     if (d.turn) { move.facing = sent.turn.facing; move.tilt = { forward: sent.turn.forward, side: sent.turn.side }; }
     if (d.at || d.turn) { edit(move, heard); }
     if (d.size) { edit({ op: 'facts', thing: id, size: sent.size }, heard); }
 }
 
+//  ── The tree there ───────────────────────────────────────────────────
+//  A level of it at a time, as many lines as there's room for: a name goes to
+//  that one, its arrow to what's in it, Up to what this is in
+var TreeLines = 9;
+function slatePartOf(t) {
+    var has = partings[partingKey(t)];
+    return (has && partsTree(t, has).filter(function (x) { return x.p.n === slate.n && !x.off; })[0]) || null;
+}
+//  |of|: what's in { id, n }, shown, at the page |one| of them is on
+function showTree(of, one) {
+    sendSlate();
+    slate.next = null;
+    slate.tree = of;
+    slate.page = 0;
+    slate.find = one || null;
+    showSlate(false);
+}
+//  The thing |id|, or its part |n|, chosen: its panel
+function slateChoose(id, n) {
+    sendSlate();
+    slate.next = null;
+    slate.tree = null;
+    if (id !== slate.id) { select(id, true); }
+    if (!slate || slate.id !== id) { return; }
+    slate.n = n;
+    partOn = null === n ? null : { thing: id, n: n };
+    showSlate(false);
+}
+function treeTitle() {
+    var of = slate.tree, t = of.id && state.entities.get(of.id), has = t && partings[partingKey(t)];
+    return 'In ' + (!t ? nameOf(shownZone()) : null === of.n || !has ? titleOf(t) : has.parts.filter(function (p) { return p.n === of.n; })[0].name);
+}
+function treeRows(t) {
+    var of = slate.tree, s = slate, it = of.id && state.entities.get(of.id), all = [], waits = '';
+    //  (what it was in is gone)
+    if (of.id && !it) { of = s.tree = { id: null, n: null }; }
+    if (!of.id) {
+        all = thingsHere(shownZone()).map(function (x) {
+            var has = partings[partingKey(x)];
+            return { id: x.id, n: null, words: titleOf(x), more: hasParts(x) && !(has && !has.parts.length), on: x.id === s.id };
+        });
+    } else {
+        var has = partingOf(it, function () { if (slate === s && s.tree && state.entities.get(s.id)) { showSlate(false); } });
+        if (!has) { waits = partingWhy[partingKey(it)] || 'Reading its parts…'; }
+        else {
+            all = partsTree(it, has).filter(function (x) { return !x.off && (null === of.n ? undefined : of.n) === x.p.under; }).map(function (x) {
+                return { id: it.id, n: x.p.n, words: x.p.name + (x.change.hide ? ' (hidden)' : ''), more: x.on > 0, on: it.id === s.id && x.p.n === s.n };
+            });
+            if (!all.length) { waits = 'It’s all one piece.'; }
+        }
+    }
+    var pages = Math.max(1, Math.ceil(all.length / TreeLines));
+    if (s.find) {
+        all.forEach(function (x, i) { if (x.id === s.find.id && x.n === s.find.n) { s.page = Math.floor(i / TreeLines); } });
+        if (all.length) { s.find = null; }
+    }
+    s.page = Math.min(s.page, pages - 1);
+    var turnTo = function (by) { return function () { slate.page += by; showSlate(false); }; };
+    var rows = [{ cells: [
+        { words: '↑ Up', off: !of.id, does: function () { treeUp(of); } },
+        { words: '◀', off: !s.page, again: true, does: turnTo(-1) },
+        { words: 'page ' + (s.page + 1) + ' of ' + pages },
+        { words: '▶', off: s.page >= pages - 1, again: true, does: turnTo(1) },
+        { words: 'Back', does: function () { slate.tree = null; showSlate(false); } },
+    ] }];
+    if (waits) { rows.push({ cells: [{ words: waits }] }); }
+    all.slice(s.page * TreeLines, (s.page + 1) * TreeLines).forEach(function (x) {
+        rows.push({ cells: [
+            { words: x.words, wide: 7, on: x.on, does: function () { slateChoose(x.id, x.n); } },
+            x.more ? { words: '▸', does: function () { showTree({ id: x.id, n: x.n }); } } : { words: '' },
+        ] });
+    });
+    return rows.map(function (r) { return Object.assign({ name: '' }, r); });
+}
+//  From what's in |of| to what that's in itself
+function treeUp(of) {
+    var t = state.entities.get(of.id), has = t && partings[partingKey(t)], way = has && null !== of.n ? partWay(has, of.n) : [];
+    showTree(null === of.n ? { id: null, n: null } : { id: of.id, n: way.length > 1 ? way[way.length - 2].n : null }, of);
+}
+//  The panel's first row: up to what this is in, there among the rest; what's
+//  in it, by |more|
+function treeRow(t, n, more) {
+    return { name: 'Tree', cells: [
+        { words: '↑ Up', does: function () { treeUp({ id: t.id, n: n }); } },
+        { words: 'What’s in it', off: !more, does: function () { showTree({ id: t.id, n: n }); } },
+    ] };
+}
+
 //  ── Its rows ─────────────────────────────────────────────────────────
+//  a number of its |now|, with a button either side, into |rows|: |fields|:
+//  [name, key, how it's written]
+function slateNumbers(rows, now, name, what, fields, by) {
+    rows.push({ name: name, cells: [].concat.apply([], fields.map(function (f) {
+        var n = now[what][f[1]], add = function (sign) { return function () { slateAdd(what, f[1], sign * by); }; };
+        return [{ words: '−', again: true, does: add(-1) }, { words: 'turn' === what ? Math.round(n) + '°' : n.toFixed(2), small: f[0], wide: 1.7 }, { words: '+', again: true, does: add(1) }];
+    })) });
+}
+function slateStepRow() {
+    return { name: 'Steps of', cells: SlateSteps.map(function (s, i) { return { words: s[2], on: i === slateStep, does: function () { slateStep = i; showSlate(false); } }; }) };
+}
+function slateUndoRow() {
+    return { name: '', cells: undoItems().map(function (x) { return { words: x.words + (x.state ? ': ' + x.state : ''), off: !!x.off && !slate.dirty, does: function () { sendSlate(); x.does(); } }; }) };
+}
+//  A part's: what the page's Parts has of it, but its materials
+function slatePartRows(t, x) {
+    var now = slateNow(t), step = SlateSteps[slateStep], rows = [treeRow(t, x.p.n, x.on > 0)], n = x.p.n;
+    var change = function (c) { return function () { sendSlate(); slate.next = null; changePart(t.id, n, c); }; };
+    if (!x.p.held) {
+        rows.push(slateStepRow());
+        slateNumbers(rows, now, 'Moved', 'at', [['right', 'x'], ['up', 'y'], ['forward', 'z']], step[0]);
+        slateNumbers(rows, now, 'Turned', 'turn', [['round', 'facing'], ['forward', 'forward'], ['right', 'side']], step[1]);
+        slateNumbers(rows, now, 'Size', 'size', [['times', 'x']], 0.1);
+    }
+    rows.push({ name: 'Shown', cells: [{ words: 'Shown', on: !x.change.hide, does: change({ hide: false }) }, { words: 'Hidden', on: !!x.change.hide, does: change({ hide: true }) }] });
+    rows.push({ name: '', cells: [{ words: 'Take it off', fill: '#5a2430', does: change({ gone: true }) }, { words: 'As made', off: !Object.keys(x.change).length, does: change(null) }] });
+    rows.push(slateUndoRow());
+    return rows;
+}
 function slateRows(t) {
-    var id = t.id.replace(/^built:/, ''), now = slateNow(t), step = SlateSteps[slateStep], rows = [];
+    var id = t.id.replace(/^built:/, ''), now = slateNow(t), step = SlateSteps[slateStep], rows = [treeRow(t, null, hasParts(t))];
     var facts = function (more) { return function () { sendSlate(); edit(Object.assign({ op: 'facts', thing: id }, more)); }; };
-    //  |fields|: [name, key, what it says after the number]
-    var numbers = function (name, what, fields, by) {
-        rows.push({ name: name, cells: [].concat.apply([], fields.map(function (f) {
-            var n = now[what][f[1]], add = function (sign) { return function () { slateAdd(what, f[1], sign * by); }; };
-            return [{ words: '−', again: true, does: add(-1) }, { words: 'turn' === what ? Math.round(n) + '°' : n.toFixed(2), small: f[0], wide: 1.7 }, { words: '+', again: true, does: add(1) }];
-        })) });
-    };
+    var numbers = function (name, what, fields, by) { slateNumbers(rows, now, name, what, fields, by); };
     //  one of |options| ([value, words, more]), |current| filled in
     var choice = function (name, options, current, does) {
         rows.push({ name: name, cells: options.map(function (o) { return Object.assign({ words: o[1], on: o[0] === current, does: does(o[0]) }, o[2]); }) });
@@ -130,7 +266,7 @@ function slateRows(t) {
         } };
     };
     rows.push({ name: 'Words', cells: [words('Name', 'title', 60, 1), words('Description', 'description', 1000, 3)].concat('sign' === t.kind ? [words('What it reads', 'text', 280, 3)] : []) });
-    choice('Steps of', SlateSteps.map(function (s, i) { return [i, s[2]]; }), slateStep, function (i) { return function () { slateStep = i; showSlate(false); }; });
+    rows.push(slateStepRow());
     numbers('Position', 'at', [['east', 'x'], ['up', 'y'], ['south', 'z']], step[0]);
     if ('light' !== t.kind) { numbers('Angle', 'turn', [['faces', 'facing'], ['forward', 'forward'], ['sideways', 'side']], step[1]); }
     if (!t.figure) {
@@ -156,26 +292,16 @@ function slateRows(t) {
     if ('partition' !== t.kind) { choice('Solid', [[false, 'Walk through it'], [true, 'Stops people']], !!t.solid, function (on) { return facts({ solid: on }); }); }
     var carry = t.carry || { by: 'none', leaves: 'home' };
     choice('Picked up by', [['none', 'No one'], ['own', 'Builders here'], ['any', 'Anyone']], carry.by, function (by) { return facts({ carry: { by: by, leaves: carry.leaves } }); });
-    rows.push({ name: '', cells: undoItems().map(function (x) { return { words: x.words + (x.state ? ': ' + x.state : ''), off: !!x.off && !slate.dirty, does: function () { sendSlate(); x.does(); } }; }) });
+    rows.push(slateUndoRow());
     return rows;
 }
 //  A thing drawn as a model is coloured by its materials, all of them at once
 //  here, whatever else was changed of each kept: { now, set(c) }, |now| the
 //  colour they all have; { waits } till the hub has read it; null if it can't
 function modelColour(t) {
-    var key = partingKey(t), has = partings[key], id = t.id.replace(/^built:/, '');
-    if (!has) {
-        if (slate.asked !== key) {
-            slate.asked = key;
-            slate.unread = false;
-            var s = slate;
-            edit({ op: 'parting', thing: id }, function (r) {
-                if (r.ok && r.parting) { partings[key] = r.parting; } else { s.unread = true; }
-                if (slate === s && state.entities.get(s.id)) { showSlate(false); }
-            }, true);
-        }
-        return slate.unread ? null : { waits: true };
-    }
+    var s = slate, id = t.id.replace(/^built:/, '');
+    var has = partingOf(t, function () { if (slate === s && state.entities.get(s.id)) { showSlate(false); } });
+    if (!has) { return partingWhy[partingKey(t)] ? null : { waits: true }; }
     if (!has.materials.length) { return null; }
     var of = function (m) { return (t.materials || {})[m] || {}; }, first = of(has.materials[0].m).colour || '';
     return {

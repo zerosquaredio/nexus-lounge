@@ -83,8 +83,9 @@ export class PartHandles {
                 this.lines = { lines, model, node, n: on.n, group: m.group };
             }
         }
-        //  (one held by bones stays where they put it)
-        const shown = !!this.lines && !!on.per && !on.held;
+        //  (one held by bones stays where they put it;
+        //  nor in a headset, whose hands can't drag them yet)
+        const shown = !!this.lines && !!on.per && !on.held && !this.v.vr?.on;
         if (shown) {
             this.place(on);
         }

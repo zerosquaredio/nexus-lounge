@@ -726,7 +726,7 @@ function partShown() {
     var t = partOn && state && state.entities.get(partOn.thing), has = t && partings[partingKey(t)];
     var p = has && has.parts.find(function (x) { return x.n === partOn.n; });
     if (!p || ((t.parts || {})[p.n] || {}).gone) { return null; }
-    var open = stood.some(function (x) { return x.id === t.id && x.opens[PartsName]; }) || (selected === t.id && buildOpen[PartsName]);
+    var open = slatePart(t.id) === p.n || stood.some(function (x) { return x.id === t.id && x.opens[PartsName]; }) || (selected === t.id && buildOpen[PartsName]);
     return open ? { thing: t.id, n: p.n, per: has.per, held: !!p.held } : null;
 }
 //  The part of |id| clicked in the view: |nodes|, those of its file under the
@@ -734,13 +734,14 @@ function partShown() {
 //  shows its parts
 function pickPart(id, nodes) {
     var t = state && state.entities.get(id), has = t && partings[partingKey(t)];
-    var shown = stood.some(function (p) { return p.id === id && p.opens[PartsName]; }) || (selected === id && !buildPanel.hidden && buildOpen[PartsName]);
+    var shown = null !== slatePart(id) || stood.some(function (p) { return p.id === id && p.opens[PartsName]; }) || (selected === id && !buildPanel.hidden && buildOpen[PartsName]);
     if (!has || !shown) { return false; }
     var listed = nodes.filter(function (n) { return has.parts.some(function (p) { return p.n === n; }); });
     if (!listed.length) { return false; }
     //  again: what that's on, and round to the smallest
     var now = partOn && partOn.thing === id ? listed.indexOf(partOn.n) : -1;
     partOn = { thing: id, n: listed[(now + 1) % listed.length] };
+    if (null !== slatePart(id)) { slate.n = partOn.n; }
     delete partsDown[id];
     freshPanel();
     freshStood();
@@ -855,15 +856,14 @@ function materialRows(t, has, p, box) {
 //  The parts of |t|, put in |box|: each shown or hidden at once, and the one
 //  chosen moved, turned and sized
 function partRows(t, box) {
-    var key = partingKey(t), has = partings[key];
+    if (box.getAttribute('data-asked') && !partings[partingKey(t)]) { return; }
+    var has = partingOf(t, function () {
+        while (box.firstChild) { box.removeChild(box.firstChild); }
+        if (partings[partingKey(t)]) { partRows(t, box); } else { box.appendChild(html('p', partingWhy[partingKey(t)], 'dim')); }
+    }, true);
     if (!has) {
-        if (box.getAttribute('data-asked')) { return; }
         box.setAttribute('data-asked', 'yes');
         box.appendChild(html('p', 'Reading its parts…', 'dim'));
-        edit({ op: 'parting', thing: t.id.replace(/^built:/, '') }, function (r) {
-            while (box.firstChild) { box.removeChild(box.firstChild); }
-            if (r.ok && r.parting) { partings[key] = r.parting; partRows(t, box); } else { box.appendChild(html('p', r.said, 'dim')); }
-        }, true);
         return;
     }
     var changed = t.parts || {}, of = function (n) { return changed[n] || {}; };
@@ -875,20 +875,15 @@ function partRows(t, box) {
         into.appendChild(b);
         return b;
     };
-    var byN = {}, depth = {}, off = {};
-    has.parts.forEach(function (p) {
-        byN[p.n] = p;
-        depth[p.n] = undefined === p.under ? 0 : (depth[p.under] || 0) + 1;
-        //  taken off, or on one that is
-        off[p.n] = !!of(p.n).gone || (undefined !== p.under && !!off[p.under]);
-    });
+    var byN = {}, off = {}, tree = partsTree(t, has);
+    tree.forEach(function (x) { byN[x.p.n] = x.p; off[x.p.n] = x.off; });
     var list = html('ul', undefined, 'parts');
     list.setAttribute('aria-label', 'Its parts');
     var chosen = partOn && partOn.thing === t.id && byN[partOn.n] ? partOn.n : null, chosenRow = null;
-    has.parts.forEach(function (p) {
-        if (off[p.n]) { return; }
-        var li = html('li'), c = of(p.n);
-        li.style.paddingLeft = Math.min(depth[p.n], 8) * 0.9 + 'rem';
+    tree.forEach(function (x) {
+        if (x.off) { return; }
+        var li = html('li'), p = x.p, c = x.change;
+        li.style.paddingLeft = Math.min(x.depth, 8) * 0.9 + 'rem';
         var name = press(p.name, p.held ? p.name + ': held by its bones, so it can only be hidden or taken off' : p.name, function () { choosePart(t.id, p.n); }, li);
         name.className = 'small part' + (c.at || c.turn || c.size || c.materials ? ' changed' : '');
         name.setAttribute('aria-pressed', String(p.n === chosen));
@@ -1297,6 +1292,20 @@ function openAddWheel(from, at) {
     }).concat(undoItems(), headItems()), from, at);
     wheelAgain = openAddWheel;
 }
+//  Resonite's number keys, on the view, where one may build: 2 takes out the dev
+//  tool (build mode) or puts it away, 1 puts away what's in hand: what was
+//  picked to put here, else the tool. With Shift they're the faces they are
+//  elsewhere; a key one has given something else stays that
+function toolKey(e) {
+    var n = { Digit1: 1, Digit2: 2 }[e.code], may = building.on || (buildAvail && 'full' !== buildAvail.mode && window.hubMap.here());
+    if (!n || !may || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) { return false; }
+    if (Actions.some(function (a) { return bound(a, e.code) && !FaceList.some(function (f) { return f[0] === a; }); })) { return false; }
+    e.preventDefault();
+    if (e.repeat) { return true; }
+    if (1 === n && building.on && armed) { armed = null; showBuild(); setStatus(''); }
+    else if (building.on || 2 === n) { edit({ op: 'mode', on: !building.on }, function (r) { setStatus(String(r.said || '')); }); }
+    return true;
+}
 //  Copying and undoing by the keys everything else has, on the view
 function buildKeys(e) {
     if (!building.on || !(e.ctrlKey || e.metaKey) || e.altKey || (e.shiftKey && 'KeyZ' !== e.code)) { return; }
@@ -1660,6 +1669,7 @@ function thingPanel(panel, t, opens, close) {
     };
     panel.appendChild(html('h3', t.title || t.kind));
     panel.appendChild(html('p', kindWord(t.kind) + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+    panel.appendChild(pathRow(t, panel));
     //  to it, or it to one
     var goRow = html('div', undefined, 'row');
     panel.appendChild(goRow);
@@ -1948,6 +1958,7 @@ function thingPanel(panel, t, opens, close) {
     }
     if ('light' !== t.kind) { reset('Turn', 'Upright, facing north', !t.facing && !tilt0.forward && !tilt0.side ? 'It’s upright, facing north' : '', function () { edit({ op: 'move', thing: id, facing: 0, tilt: { forward: 0, side: 0 } }); }); }
     if (!t.figure) { reset('Size', 'Its own size: its model’s as made, its kit’s or its kind’s', '', function () { edit({ op: 'facts', thing: id, ownSize: true }); }); }
+    treeSection(section(TreeName, []), t);
     var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
     section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
     if (t.figure) {
@@ -1981,7 +1992,7 @@ function thingPanel(panel, t, opens, close) {
         section('Solid, and what it does', [labelOf(solidSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel)]);
     } else { section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), 'partition' === t.kind ? null : labelOf(solidSel), labelOf(wakesSel), labelOf(cableSel), labelOf(takesSel), labelOf(takenSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]); }
     //  its model's parts, asked for once they're looked at
-    if (!t.figure && t.model && !t.globe && 'partition' !== t.kind) {
+    if (hasParts(t)) {
         var partsBox = atOnce(html('div', undefined, 'partbox')), partsPart = section(PartsName, [partsBox]);
         var fillParts = function () { if (partsPart.open && !partsBox.firstChild) { partRows(t, partsBox); } };
         partsPart.addEventListener('toggle', function () {

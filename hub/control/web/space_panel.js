@@ -131,6 +131,10 @@ export class StandingPanels {
             return false;
         }
         const was = this.all.get(el);
+        if (was) {
+            //  (another thing's from now on, maybe: chosen in its tree)
+            was.id = id;
+        }
         if (was?.seen && !again) {
             return true;
         }

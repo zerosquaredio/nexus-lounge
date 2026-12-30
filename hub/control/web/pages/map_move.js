@@ -253,6 +253,7 @@ function keyDown(e) {
         if (!e.repeat) { express({ face: FaceList[Number(fkey[1]) - 1][0] }); }
         return;
     }
+    if (inWorld() && toolKey(e)) { return; }
     if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
     e.preventDefault();
     if (!e.repeat) {

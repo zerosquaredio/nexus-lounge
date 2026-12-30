@@ -320,6 +320,13 @@ ${WorldCss}
 .build-panel ul.parts .part[aria-pressed=true] { font-weight: 600; }
 .build-panel ul.parts .part.changed::after { content: ' (changed)'; font-weight: 400; opacity: .75; }
 .build-panel ul.parts .hidden-part .part { opacity: .5; }
+.build-panel ul.tree { max-height: 16rem; }
+.build-panel ul.tree button:not(:hover):not(:focus-visible):not([aria-pressed=true]) { border-color: transparent; background: none; }
+.build-panel ul.tree .more { flex: none; width: 1.6rem; padding: 0; text-align: center; }
+.build-panel ul.tree .more:disabled { visibility: hidden; }
+.build-panel .treebox input { width: 100%; box-sizing: border-box; }
+.build-panel .path { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; }
+.build-panel .path [aria-current] { font-weight: 600; }
 .build-panel .part-one { border-left: 3px solid var(--accent); padding-left: var(--s2); margin: var(--s2) 0; }
 .build-panel .part-one .trio { gap: .3rem .45rem; }
 .build-panel .part-one .trio input { width: 5em; }
@@ -611,7 +618,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_stood.js', 'map_inspect.js', 'map_typing.js', 'map_update.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_tree.js', 'map_stood.js', 'map_inspect.js', 'map_typing.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
 const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
     pageVersion,

@@ -1476,6 +1476,40 @@ day; the owner's: as SteamVR and others do it, and no code written twice):**
   touched by the hand; dictation by the hub's own Whisper (build_voice.md);
   other languages' keys from simple-keyboard-layouts (MIT, 46 files).
 
+**One tree of what's in a place (the owner's, 2026-12-30; steps 1 and 2 agreed to be built
+and designed that day):**
+in Resonite everything is a slot in one tree: a name, a parent, a place, turn
+and size measured from that parent, and components that make it do things. Its
+inspector shows the tree, goes up a level (Root Up) or to the whole object
+(Object Root), and puts one thing under another by dragging.
+
+- **Ours now:** a flat list of things in each place (`world_instance`), and under
+  each only its model's own parts, as the file has them, kept as a list of changes.
+  Several things can be moved as one, but nothing remembers they belong together.
+- **Step 1, the tree shown:** place, things, parts, in Inspect on the page and in
+  a headset; up and down it; what's picked there selected in the world. Nothing
+  new is stored. **Built, on the test hub 2026-12-30**
+  ([map_tree.js](../../hub/control/web/pages/map_tree.js)): a **Tree** section and a
+  line saying where one is in the page's panel, which stays where it stands as
+  another thing is chosen; in a headset, a level at a time on Inspect's panel, and a
+  part's own panel there (moved, turned, sized, hidden, taken off). Later: doors,
+  gates and spots in it; a part's material in a headset; several chosen in it.
+- **Step 2, things under things** (designed for the owner to look over:
+  [build_tree.md](build_tree.md)): a thing may have a parent in the same place, its
+  place and turn measured from that; moved, copied, removed or put away together;
+  put under another or taken out, staying where it stands; an empty one to hold
+  several. A grab takes the whole, the tree a piece. To settle: no loops, how
+  deep, what's picked up or has fallen, who may change it, undo, versions, kits, export.
+- **Step 3, parts as things:** a model's part taken out to be a thing of its own,
+  with its own behaviour, or put into another.
+- **Number keys** as Resonite's (1 puts the tool away, 2 the dev tool, 3 ProtoFlux,
+  4 material, 5 shape, 6 light, 7 grabbable, 8 character collider, 9 microphone,
+  0 glue). **1 and 2 built, on the test hub 2026-12-30**, for those who may build
+  there: 2 takes out the dev tool (build mode) or puts it away; 1 puts away what's
+  picked to add, else the tool. With Shift they're still the faces (happy, sad), as
+  Shift and F1 to F6 are. 0 and 3 to 5 stay faces till they have a tool. Later: these
+  two on the Controls page.
+
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
 - **Places as orbs:** each place one may go to as a small globe with its picture,
