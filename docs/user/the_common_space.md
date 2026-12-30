@@ -252,8 +252,20 @@ see. Press its buttons by pointing with either hand and pulling the trigger:
 
 Grip the panel with either hand to put it somewhere else; with that hand's trigger
 held too, its stick takes the panel farther or nearer. Select another thing and the
-panel shows that one. **✕** closes it. Names and descriptions are still changed on
-the page, and so is everything else in the page's own panel.
+panel shows that one. **✕** closes it. Everything else in the page's own panel is
+still changed on the page.
+
+**Name**, **Description** and, for a sign, **What it reads** open a keyboard in
+front of you, a little below your eyes. Point at a key and pull the trigger, with
+both hands if you like:
+
+- **Shift:** hold it with one hand while the other types, or tap it for one letter.
+- **Enter** starts a new line in a description or a sign; for a name it's the same
+  as **Done**, which saves.
+- **Esc** or **✕** leaves the words as they were. So does closing Inspect's panel.
+- Hold **Back**, **Del**, **space** or an arrow to keep going.
+- Grip the keyboard to move it. A real keyboard within reach types into it too;
+  there, **Ctrl** and **Enter** saves a description.
 
 Greyed choices, such as **Play** and **Watch**, still need the page.
 

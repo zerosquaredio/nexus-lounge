@@ -1442,7 +1442,7 @@ rows of large buttons, the choice in force filled in.
   look, seats and the rest of the page's panel; for several things selected; for
   doors and gates.
 
-**Typing in a headset (researched 2026-12-30; step 1 built and on the test hub that
+**Typing in a headset (researched 2026-12-30; step 1 built and live that
 day; the owner's: as SteamVR and others do it, and no code written twice):**
 
 - **What others do.** Resonite's opens in front of one as a text field is chosen, a
