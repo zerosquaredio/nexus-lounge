@@ -1,16 +1,17 @@
-//  Inspect in a headset (H56, the dev tool's step 3): the page's panel for a
-//  thing (web/pages/map_inspect.js says what's on it), standing in the place
-//  beside it: rows of large buttons, the choice in force filled in, as
-//  Resonite's own small panels are. Either hand points at it and pulls the
+//  The page's panels in a headset (H56), standing in the place: rows of large
+//  buttons, the choice in force filled in, as Resonite's own small panels are.
+//  One is Inspect's (web/pages/map_inspect.js says what's on it), beside its
+//  thing; the other the keyboard (web/pages/map_typing.js), before one, what's
+//  typed above its keys. Either hand points at it and pulls the
 //  trigger; the grip takes hold of it to put it elsewhere. Seen by the viewer
 //  alone, and over what's in front of it, as the page's standing panels are.
 
 import { BufferGeometry, CanvasTexture, Float32BufferAttribute, Line, LineBasicMaterial, Matrix4, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, Ray, SRGBColorSpace, Vector3 } from '../vendor/three/build/three.module.js';
 import { Font, wrap } from './space_wheel.js';
 
-//  In the panel's own measure (ems): how wide it is, its edge, its rows and
-//  their names' column; how many dots an em is drawn with, and how large one
-//  is in the place (metres)
+//  In the panel's own measure (ems): how wide it is, unless it says, its edge,
+//  its rows and their names' column; how many dots an em is drawn with, and how
+//  large one is in the place (metres)
 const Wide = 32;
 const Edge = 0.7;
 const Top = 2.6;
@@ -20,12 +21,18 @@ const Names = 5.2;
 const Dots = 36;
 const Em = 0.019;
 const Lines = 1.2;
+//  what's typed: its letters, and its lines
+const Typed = 1.05;
+const TypedHigh = 1.4;
 //  where it's put: this far from one's eyes, a little lower than they are, and
 //  so far round from its thing, at least and at most (metres, radians)
 const Away = 0.9;
 const Lower = 0.15;
 const RoundLeast = 0.42;
 const RoundMost = 0.52;
+//  the keyboard: this far off, and this far below one's eyes
+const KeysAway = 0.55;
+const KeysLower = 0.42;
 //  carried, no nearer and no farther than this
 const Nearest = 0.3;
 const Farthest = 4;
@@ -39,15 +46,15 @@ const AgainS = 0.15;
 const Up = new Vector3(0, 1, 0);
 
 //  Where all of |rows| ({ cells: [{ wide }] }) goes, |said| lines being under
-//  the title: { high, cells: [{ r, c, x, y, w, h }] }, from its top left (ems,
-//  down); the cross that closes it is row -1
-export function slateLayout(rows, said) {
-    const cells = [{ r: -1, c: 0, x: Wide - Edge - 2.2, y: Edge, w: 2.2, h: 2.2 }];
-    let y = Edge + Top + said * Lines + (said ? 0.5 : 0);
+//  the title, or |typed| ones: { high, cells: [{ r, c, x, y, w, h }] }, from its
+//  top left (ems, down); the cross that closes it is row -1
+export function slateLayout(rows, said, { wide = Wide, names = Names, typed = 0 } = {}) {
+    const cells = [{ r: -1, c: 0, x: wide - Edge - 2.2, y: Edge, w: 2.2, h: 2.2 }];
+    let y = Edge + Top + said * Lines + (said ? 0.5 : 0) + (typed ? typed * TypedHigh + 0.8 : 0);
     rows.forEach((row, r) => {
         const all = row.cells.reduce((n, x) => n + (x.wide || 1), 0);
-        const room = Wide - 2 * Edge - Names - Gap * (row.cells.length - 1);
-        let x = Edge + Names;
+        const room = wide - 2 * Edge - names - Gap * (row.cells.length - 1);
+        let x = Edge + names;
         row.cells.forEach((cell, c) => {
             const w = (room * (cell.wide || 1)) / all;
             cells.push({ r, c, x, y, w, h: RowHigh });
@@ -64,18 +71,48 @@ export function slateCell(cells, x, y) {
     return cells.find(b => x >= b.x - g && x < b.x + b.w + g && y >= b.y - g && y < b.y + b.h + g) || null;
 }
 
+//  |text| in lines no wider than |wide|, as |measure| says: [from, to] of each,
+//  broken after a space where there's one, at a new line always
+export function typedLines(measure, text, wide) {
+    const lines = [];
+    let from = 0;
+    let space = 0;
+    for (let i = 0; i < text.length; i++) {
+        if ('\n' === text[i]) {
+            lines.push([from, i]);
+            from = space = i + 1;
+            continue;
+        }
+        if (' ' !== text[i] && i > from && measure(text.slice(from, i + 1)) > wide) {
+            const at = space > from ? space : i;
+            lines.push([from, at]);
+            from = at;
+        }
+        if (' ' === text[i]) {
+            space = i + 1;
+        }
+    }
+    lines.push([from, text.length]);
+    return lines;
+}
+
 export class HandSlate {
-    constructor(v) {
+    //  |keys|: the keyboard, not Inspect's; |over|, the panels in front of it
+    constructor(v, { keys = false, over = [] } = {}) {
         this.v = v;
+        this.keys = keys;
+        this.over = over;
         this.open = false;
         this.spots = new Map();
         this.held = null;
-        this.down = null;
-        this.on = null;
+        //  by hand: the button it holds down, and the one it's on
+        this.down = new Map();
+        this.on = new Map();
     }
 
     //  |what|: { id, title, said, rows: [{ name, cells: [{ words, small, icon,
-    //  fill, wide, on, off, does, again }] }] }; |told|: { press(r, c, again), closed() }.
+    //  fill, wide, on, off, does, again }] }] }, and for the keyboard
+    //  { wide, names, em, typed: { value, at, lines } }; |told|: { press(r, c, again), closed() }.
     //  Put beside its thing if it's not open yet, or |anew|
     show(what, told, anew) {
         this.what = what;
@@ -101,11 +138,12 @@ export class HandSlate {
             return o;
         };
         this.canvas = document.createElement('canvas');
-        this.face = plain(new Mesh(new PlaneGeometry(1, 1), flat({})), 940);
-        //  what's pointed at, lit: so its picture is only drawn as it changes
-        this.lit = plain(new Mesh(new PlaneGeometry(1, 1), flat({ color: '#ffffff', opacity: 0.16 })), 941);
-        this.lit.visible = false;
-        this.face.add(this.lit);
+        const order = this.keys ? 943 : 940;
+        this.face = plain(new Mesh(new PlaneGeometry(1, 1), flat({})), order);
+        //  what each hand points at, lit: so its picture is only drawn as it
+        //  changes
+        this.lit = [0, 1].map(() => plain(new Mesh(new PlaneGeometry(1, 1), flat({ color: '#ffffff', opacity: 0.16 })), order + 1));
+        this.face.add(...this.lit);
         const line = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(6, 3));
         this.line = plain(new Line(line, new LineBasicMaterial({ color: this.v.colours.build, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false })), 939);
         this.v.scene.add(this.face, this.line);
@@ -113,7 +151,7 @@ export class HandSlate {
 
     //  The middle of its thing, or null
     thingAt() {
-        const m = this.v.movers.get(this.what.id);
+        const m = this.what.id && this.v.movers.get(this.what.id);
         return m ? this.v.boxOf(m.group).getCenter(new Vector3()) : null;
     }
 
@@ -122,6 +160,10 @@ export class HandSlate {
     place() {
         const { vr } = this.v;
         const eyes = vr.head.at;
+        if (this.keys) {
+            this.before(eyes, vr.head.turn);
+            return;
+        }
         const thing = this.thingAt();
         const way = thing ? thing.clone().sub(eyes).setY(0) : new Vector3();
         if (way.length() < 0.3) {
@@ -139,6 +181,14 @@ export class HandSlate {
         this.face.updateWorldMatrix(true, true);
     }
 
+    //  Before one, where one looks, low enough to see past
+    before(eyes, turn) {
+        const at = new Vector3(-Math.sin(turn) * KeysAway, -KeysLower, -Math.cos(turn) * KeysAway).add(eyes);
+        this.face.position.copy(at);
+        this.face.lookAt(eyes);
+        this.face.updateWorldMatrix(true, true);
+    }
+
     //  Where |ray| meets it: how far along it, and where on it (metres from its
     //  middle, up); null where it doesn't, or from behind
     meets(ray) {
@@ -147,7 +197,7 @@ export class HandSlate {
         const far = -r.origin.z / r.direction.z;
         const x = r.origin.x + r.direction.x * far;
         const y = r.origin.y + r.direction.y * far;
-        return r.origin.z > 0 && far > 0 && Math.abs(x) <= (Wide * Em) / 2 && Math.abs(y) <= (this.high * Em) / 2 ? { far, x, y } : null;
+        return r.origin.z > 0 && far > 0 && Math.abs(x) <= (this.wide * this.em) / 2 && Math.abs(y) <= (this.high * this.em) / 2 ? { far, x, y } : null;
     }
 
     //  Each frame: carried, turned to one, and what the |hands| point at on it
@@ -159,17 +209,26 @@ export class HandSlate {
         this.turns(dt);
         this.spots.clear();
         for (const h of hands) {
-            if (!h.source || this.v.grab.heldBy(h) || null !== this.v.vr.wheel.far(h)) {
-                continue;
-            }
-            const met = this.meets(h.ray);
-            if (met) {
-                this.spots.set(h, { far: met.far, cell: slateCell(this.cells, met.x / Em + Wide / 2, this.high / 2 - met.y / Em) });
-            }
+            this.spot(h);
         }
         this.lights(hands);
         this.goesOn(dt);
         this.leads();
+    }
+
+    //  What |h| points at on it, kept in |spots|
+    spot(h) {
+        this.spots.delete(h);
+        if (!h.source || this.v.grab.heldBy(h) || null !== this.v.vr.wheel.far(h) || this.over.some(p => null !== p.far(h))) {
+            return null;
+        }
+        const met = this.meets(h.ray);
+        if (!met) {
+            return null;
+        }
+        const spot = { far: met.far, cell: slateCell(this.cells, met.x / this.em + this.wide / 2, this.high / 2 - met.y / this.em) };
+        this.spots.set(h, spot);
+        return spot;
     }
 
     carried() {
@@ -216,36 +275,38 @@ export class HandSlate {
     }
 
     lights(hands) {
-        const found = hands.map(h => ({ h, on: this.held ? null : this.button(this.spots.get(h)) })).find(f => f.on);
-        const key = found ? found.on.b.r + ',' + found.on.b.c : null;
-        if (key !== this.on && key) {
-            found.h.tick();
-        }
-        this.on = key;
-        this.lit.visible = !!found;
-        if (found) {
-            const { x, y, w, h } = found.on.b;
-            //  (its face is one across, whatever its size)
-            this.lit.position.set((x + w / 2) / Wide - 0.5, 0.5 - (y + h / 2) / this.high, 0);
-            this.lit.scale.set(w / Wide, h / this.high, 1);
-        }
+        this.lit.forEach((lit, i) => {
+            const hand = hands[i];
+            const on = hand && !this.held ? this.button(this.spots.get(hand)) : null;
+            lit.visible = !!on;
+            const key = on && on.b.r + ',' + on.b.c;
+            //  (on the keyboard only what's pressed is felt: one passes many)
+            if (key && key !== this.on.get(hand) && !this.keys) {
+                hand.tick();
+            }
+            this.on.set(hand, key);
+            if (on) {
+                const { x, y, w, h } = on.b;
+                //  (its face is one across, whatever its size)
+                lit.position.set((x + w / 2) / this.wide - 0.5, 0.5 - (y + h / 2) / this.high, 0);
+                lit.scale.set(w / this.wide, h / this.high, 1);
+            }
+        });
     }
 
     //  A button held down: pressed again and again, where it may be
     goesOn(dt) {
-        const d = this.down;
-        if (!d) {
-            return;
-        }
-        const now = this.button(this.spots.get(d.h));
-        if (!d.h.trigger() || !now || !now.x.again || now.b.r !== d.r || now.b.c !== d.c) {
-            this.down = null;
-            return;
-        }
-        d.left -= dt;
-        if (d.left <= 0) {
-            d.left = AgainS;
-            this.told.press(d.r, d.c);
+        for (const [h, d] of this.down) {
+            const now = this.button(this.spots.get(h));
+            if (!h.trigger() || !now || !now.x.again || now.b.r !== d.r || now.b.c !== d.c) {
+                this.down.delete(h);
+                continue;
+            }
+            d.left -= dt;
+            if (d.left <= 0) {
+                d.left = AgainS;
+                this.told.press(d.r, d.c);
+            }
         }
     }
 
@@ -281,7 +342,8 @@ export class HandSlate {
         if (this.heldBy(h)) {
             return true;
         }
-        const spot = this.open && this.spots.get(h);
+        //  (where it points as it's pulled, not a frame ago)
+        const spot = this.spot(h);
         if (!spot) {
             return false;
         }
@@ -289,7 +351,10 @@ export class HandSlate {
         if (on && on.b.r < 0) {
             this.close();
         } else if (on) {
-            this.down = { h, r: on.b.r, c: on.b.c, left: HoldS };
+            this.down.set(h, { r: on.b.r, c: on.b.c, left: HoldS });
+            if (this.keys) {
+                h.tick();
+            }
             this.told.press(on.b.r, on.b.c);
         }
         return true;
@@ -302,7 +367,7 @@ export class HandSlate {
             return false;
         }
         this.held = { h, ...met };
-        this.down = null;
+        this.down.clear();
         h.tick();
         return true;
     }
@@ -323,10 +388,12 @@ export class HandSlate {
     //  Put away by the page; or here, the page told
     hide() {
         this.open = false;
-        this.held = this.down = this.on = null;
+        this.held = null;
+        this.down.clear();
+        this.on.clear();
         this.spots.clear();
         if (this.face) {
-            this.face.visible = this.line.visible = this.lit.visible = false;
+            this.face.visible = this.line.visible = false;
         }
     }
 
@@ -340,7 +407,7 @@ export class HandSlate {
     stop() {
         this.hide();
         if (this.face) {
-            for (const o of [this.lit, this.face, this.line]) {
+            for (const o of [...this.lit, this.face, this.line]) {
                 o.removeFromParent();
                 o.geometry.dispose();
                 o.material.map?.dispose();
@@ -355,10 +422,13 @@ export class HandSlate {
     draw() {
         const { what, canvas } = this;
         const g = canvas.getContext('2d');
-        const said = what.said ? wrap(g, `${0.85 * Dots}px ${Font}`, what.said, (Wide - 2 * Edge) * Dots, 3) : [];
-        const { high, cells } = slateLayout(what.rows, said.length);
+        const { wide: Broad = Wide, names = Names, typed } = what;
+        const said = what.said ? wrap(g, `${0.85 * Dots}px ${Font}`, what.said, (Broad - 2 * Edge) * Dots, 3) : [];
+        const { high, cells } = slateLayout(what.rows, said.length, { wide: Broad, names, typed: typed?.lines });
         this.cells = cells;
-        const [w, h] = [Wide * Dots, Math.ceil(high * Dots)];
+        this.wide = Broad;
+        this.em = what.em || Em;
+        const [w, h] = [Broad * Dots, Math.ceil(high * Dots)];
         if (canvas.width !== w || canvas.height !== h) {
             //  (another size is another picture to the graphics card); its top
             //  stays where it was
@@ -368,9 +438,9 @@ export class HandSlate {
             this.face.material.map = new CanvasTexture(canvas);
             this.face.material.map.colorSpace = SRGBColorSpace;
             this.face.material.needsUpdate = true;
-            const more = this.open ? ((this.high - high) * Em) / 2 : 0;
+            const more = this.open ? ((this.high - high) * this.em) / 2 : 0;
             this.face.position.add(new Vector3(0, more, 0).applyQuaternion(this.face.quaternion));
-            this.face.scale.set(Wide * Em, high * Em, 1);
+            this.face.scale.set(Broad * this.em, high * this.em, 1);
         }
         this.high = high;
         g.setTransform(1, 0, 0, 1, 0, 0);
@@ -395,9 +465,12 @@ export class HandSlate {
             g.textBaseline = 'middle';
             g.fillText(t, x * Dots, y * Dots);
         };
-        box(0.05, 0.05, Wide - 0.1, high - 0.1, 0.8, 'rgba(11, 14, 20, .95)', '#3a4354', 0.1);
-        write(what.title, Edge + 0.2, Edge + 1.1, 1.35, Wide - 2 * Edge - 3, { side: 'left', bold: true });
-        said.forEach((t, i) => write(t, Edge + 0.2, Edge + Top + Lines * (i + 0.5), 0.85, Wide, { side: 'left', colour: '#aab3c2' }));
+        box(0.05, 0.05, Broad - 0.1, high - 0.1, 0.8, 'rgba(11, 14, 20, .95)', '#3a4354', 0.1);
+        write(what.title, Edge + 0.2, Edge + 1.1, 1.35, Broad - 2 * Edge - 3, { side: 'left', bold: true });
+        said.forEach((t, i) => write(t, Edge + 0.2, Edge + Top + Lines * (i + 0.5), 0.85, Broad, { side: 'left', colour: '#aab3c2' }));
+        if (typed) {
+            this.drawTyped(g, typed, box);
+        }
         for (const b of cells) {
             if (b.r < 0) {
                 box(b.x, b.y, b.w, b.h, 0.4, '#5a2430', '#ff6b6b');
@@ -408,7 +481,7 @@ export class HandSlate {
             const x = row.cells[b.c];
             const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
             if (!b.c && row.name) {
-                write(row.name, Edge + 0.2, cy, 0.85, Names - 0.4, { side: 'left', colour: '#aab3c2' });
+                write(row.name, Edge + 0.2, cy, 0.85, names - 0.4, { side: 'left', colour: '#aab3c2' });
             }
             g.globalAlpha = x.off ? 0.4 : 1;
             if (x.does) {
@@ -423,5 +496,28 @@ export class HandSlate {
             g.globalAlpha = 1;
         }
         this.face.material.map.needsUpdate = true;
+    }
+
+    //  What's typed, and where the next letter goes: the lines about there,
+    //  where it's longer than there's room for
+    drawTyped(g, typed, box) {
+        const [x, y, w] = [Edge, Edge + Top, this.wide - 2 * Edge];
+        box(x, y, w, typed.lines * TypedHigh + 0.4, 0.3, '#05070b', '#8a93a5');
+        g.font = `${Typed * Dots}px ${Font}`;
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        const measure = t => g.measureText(t).width / Dots;
+        const lines = typedLines(measure, typed.value, w - 1);
+        const on = lines.findLastIndex(([from]) => from <= typed.at);
+        const first = Math.max(0, Math.min(on - typed.lines + 1 + (on < lines.length - 1 && typed.lines > 1 ? 1 : 0), lines.length - typed.lines));
+        lines.slice(first, first + typed.lines).forEach(([from, to], i) => {
+            const mid = y + 0.2 + TypedHigh * (i + 0.5);
+            g.fillStyle = '#e8edf5';
+            g.fillText(typed.value.slice(from, to), (x + 0.4) * Dots, mid * Dots);
+            if (first + i === on) {
+                g.fillStyle = '#00ff9f';
+                g.fillRect((x + 0.4 + measure(typed.value.slice(from, typed.at))) * Dots - 1, (mid - 0.6) * Dots, 3, 1.2 * Dots);
+            }
+        });
     }
 }

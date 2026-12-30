@@ -1,8 +1,8 @@
 //  Inspect in a headset (H56): what's on the panel the view stands by a thing
 //  there (web/space_slate.js), and what its buttons do. The page's own panel
 //  (thingPanel) has everything; this has what's changed most, by pressing
-//  alone, there being no keyboard. One panel: another thing selected, it's that
-//  one's, where it stands.
+//  alone; its words are typed on the keyboard there (map_typing.js). One panel:
+//  another thing selected, it's that one's, where it stands.
 //  Part of the map's script (map.js says how they go together).
 var slate = null, slateStep = 1;
 var SlateSteps = [[0.01, 1, '1 cm, 1°'], [0.1, 5, '10 cm, 5°'], [0.5, 15, '50 cm, 15°']];
@@ -24,6 +24,7 @@ function closeSlate() {
     if (!slate) { return; }
     sendSlate();
     slate = null;
+    closeTyping();
     if (headset) { headset.slate(null); }
 }
 //  Another thing selected: its panel instead
@@ -54,7 +55,7 @@ function showSlate(anew) {
         rows: rows,
     }, {
         press: function (r, c) { rows[r].cells[c].does(); },
-        closed: function () { sendSlate(); slate = null; },
+        closed: function () { sendSlate(); slate = null; closeTyping(); },
     }, anew);
 }
 
@@ -116,6 +117,19 @@ function slateRows(t) {
     var choice = function (name, options, current, does) {
         rows.push({ name: name, cells: options.map(function (o) { return Object.assign({ words: o[1], on: o[0] === current, does: does(o[0]) }, o[2]); }) });
     };
+    //  its words, typed on the keyboard there (map_typing.js)
+    var words = function (label, field, max, lines) {
+        return { words: label + '…', does: function () {
+            typeIn({ title: label + ' of ' + (t.title || t.kind), value: t[field] || '', max: max, lines: lines, done: function (v) {
+                if ('title' === field && !v.trim()) { return 'It needs a name.'; }
+                var f = { op: 'set', thing: id };
+                f[field] = 'title' === field ? v.trim() : v;
+                if (v !== (t[field] || '')) { edit(f); }
+                return '';
+            } });
+        } };
+    };
+    rows.push({ name: 'Words', cells: [words('Name', 'title', 60, 1), words('Description', 'description', 1000, 3)].concat('sign' === t.kind ? [words('What it reads', 'text', 280, 3)] : []) });
     choice('Steps of', SlateSteps.map(function (s, i) { return [i, s[2]]; }), slateStep, function (i) { return function () { slateStep = i; showSlate(false); }; });
     numbers('Position', 'at', [['east', 'x'], ['up', 'y'], ['south', 'z']], step[0]);
     if ('light' !== t.kind) { numbers('Angle', 'turn', [['faces', 'facing'], ['forward', 'forward'], ['sideways', 'side']], step[1]); }

@@ -145,19 +145,19 @@ class Hand {
             },
             disconnected: () => {
                 //  (what it held falls from there)
-                vr.slate.letGo(this);
+                vr.panels.forEach(p => p.letGo(this));
                 vr.v.grab.release(this, 'pointercancel');
                 this.source = null;
             },
             selectstart: () => vr.use(this),
             squeezestart: () => {
                 this.look();
-                //  (Inspect's panel, or what's past it)
-                if (!vr.slate.take(this)) {
+                //  (a panel, or what's past it)
+                if (!vr.panels.some(p => p.take(this))) {
                     vr.v.grab.hand(this);
                 }
             },
-            squeezeend: () => vr.slate.letGo(this) || vr.v.grab.release(this, 'pointerup'),
+            squeezeend: () => vr.panels.some(p => p.letGo(this)) || vr.v.grab.release(this, 'pointerup'),
         };
         for (const [type, fn] of Object.entries(this.heard)) {
             this.aim.addEventListener(type, fn);
@@ -232,7 +232,10 @@ export class Headset {
         this.floor = { at: new Vector3(), turn: 0 };
         this.head = { at: new Vector3(), turn: 0, own: new Vector3(), ownTurn: 0 };
         this.wheel = new HandWheel(v);
-        this.slate = new HandSlate(v);
+        //  the page's panels, the one in front first: the keyboard, and Inspect's
+        this.keys = new HandSlate(v, { keys: true });
+        this.slate = new HandSlate(v, { over: [this.keys] });
+        this.panels = [this.keys, this.slate];
         //  how high one's eyes are at home, once known; how far one is lifted
         this.tall = 0;
         this.level = { y: 0, for: 0 };
@@ -381,6 +384,7 @@ export class Headset {
             say: text => this.say(text),
             own: () => this.own(),
             slate: (what, told, anew) => (what ? this.slate.show(what, told, anew) : this.slate.hide()),
+            keys: (what, told, anew) => (what ? this.keys.show(what, told, anew) : this.keys.hide()),
             tools: () => this.tools(this.wheel.by),
             takeTool: () => {
                 this.toolHand = this.wheel.by;
@@ -434,7 +438,7 @@ export class Headset {
         this.riding = false;
         this.v.map.inHeadset(null);
         this.wheel.stop();
-        this.slate.stop();
+        this.panels.forEach(p => p.stop());
         this.hands.forEach(h => {
             v.grab.release(h, 'pointercancel');
             h.stop();
@@ -659,10 +663,11 @@ export class Headset {
             h.turned = true;
             return;
         }
-        //  Inspect's panel, held: nearer and farther the same way
-        if (this.slate.heldBy(h) && h.trigger()) {
+        //  a panel, held: nearer and farther the same way
+        const panel = this.panels.find(p => p.heldBy(h));
+        if (panel && h.trigger()) {
             if (Math.abs(s.y) >= StickLeast) {
-                this.slate.farther(HeldFar ** (s.y * dt));
+                panel.farther(HeldFar ** (s.y * dt));
             }
             h.turned = true;
             return;
@@ -792,7 +797,7 @@ export class Headset {
         }
         this.setSpace();
         this.wheel.along(this.floor, this.hands);
-        this.slate.along(this.hands, dt);
+        this.panels.forEach(p => p.along(this.hands, dt));
         for (const h of this.hands) {
             this.point(h, now, zone);
         }
@@ -866,8 +871,8 @@ export class Headset {
     //  |h|'s beam as far as what it's on, and what may be done there
     point(h, now, zone) {
         const held = this.v.grab.heldBy(h);
-        //  on a wheel, or Inspect's panel: as far as that, and nothing past it
-        const wheel = this.wheel.far(h) ?? this.slate.far(h);
+        //  on a wheel, or a panel: as far as that, and nothing past it
+        const wheel = this.wheel.far(h) ?? this.keys.far(h) ?? this.slate.far(h);
         if (null !== wheel) {
             h.on = h.stand = null;
             h.lookedAt = 0;
@@ -911,7 +916,7 @@ export class Headset {
         if (v.grab.heldBy(h) || v.grab.built()) {
             return;
         }
-        if (this.slate.press(h)) {
+        if (this.panels.some(p => p.press(h))) {
             return;
         }
         //  aimed (Put down, Throw, a tool, something new to stand there): there
@@ -961,6 +966,9 @@ export class Headset {
         const { v } = this;
         if (this.wheel.open) {
             this.wheel.close();
+            return;
+        }
+        if (null !== this.keys.far(h)) {
             return;
         }
         this.wheel.by = h;

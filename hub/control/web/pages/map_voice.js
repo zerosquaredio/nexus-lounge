@@ -301,12 +301,13 @@ function choose(x) {
 //  ── In a headset (H56) the page can't be seen: the view draws the wheel by
 //  one's hand instead, and says what the page would. |how|: show(name, rings,
 //  { choose, closed }), hide(), say(text), own(), its own choices for one's
-//  own wheel, slate(what, told, anew), Inspect's panel (null: closed), tools(), whether the wheel's hand holds the dev tool, and
+//  own wheel, slate(what, told, anew), Inspect's panel (null: closed), keys(…) the same, the keyboard, tools(), whether the wheel's hand holds the dev tool, and
 //  takeTool(), that hand to have it; null once the headset is off
 var headset = null, handWheel = false, PageOnly = 'On the page, not in the headset yet';
 function inHeadset(how) {
     closeWheel();
     closeSlate();
+    closeTyping();
     headset = how || null;
 }
 function wheelInHand(name, rings) {

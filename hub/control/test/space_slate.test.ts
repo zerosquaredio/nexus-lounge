@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 // @ts-expect-error (plain JS, no types)
 import { Mesh, Object3D, Ray, Vector3 } from '../vendor/three/build/three.module.js';
 // @ts-expect-error (plain JS, no types)
-import { HandSlate, slateCell, slateLayout } from '../web/space_slate.js';
+import { HandSlate, slateCell, slateLayout, typedLines } from '../web/space_slate.js';
 
 const Em = 0.019;
 const does = () => {};
@@ -23,10 +23,10 @@ function opened() {
     const s = new HandSlate(v);
     s.make = () => {
         s.face = new Object3D();
-        s.lit = new Object3D();
+        s.lit = [new Object3D(), new Object3D()];
         s.line = new Mesh();
     };
-    s.draw = () => Object.assign(s, slateLayout(s.what.rows, 0));
+    s.draw = () => Object.assign(s, { wide: 32, em: Em }, slateLayout(s.what.rows, 0));
     const hand = () => ({ source: {}, held: false, felt: 0, ray: new Ray(new Vector3(0.2, 1.2, -0.2), new Vector3(0, 0, -1)), trigger() { return this.held; }, tick() { this.felt++; } });
     const [right, left] = [hand(), hand()];
     left.ray.direction.set(0, 0, 1);
@@ -118,5 +118,42 @@ describe("Inspect's panel in a headset", () => {
         pass();
         assert.ok(s.face.position.distanceTo(at) < 1e-9);
         assert.ok(new Vector3(0, 0, 1).applyQuaternion(s.face.quaternion).dot(v.vr.head.at.clone().sub(at).normalize()) > 0.9);
+    });
+
+    it('takes each hand\'s press by itself, whichever trigger is still held', () => {
+        const { s, right, left, said, aim, pass } = opened();
+        left.ray.origin.x = -0.4;
+        aim(right, 0, 2);
+        aim(left, 1, 0);
+        pass();
+        right.held = true;
+        s.press(right);
+        left.held = true;
+        s.press(left);
+        right.held = false;
+        pass();
+        right.held = true;
+        s.press(right);
+        assert.deepEqual(said, [[0, 2], [1, 0], [0, 2]]);
+        //  and both are lit
+        assert.deepEqual(s.lit.map((x: any) => x.visible), [true, true]);
+    });
+
+    it('leaves alone what a panel in front of it is pointed at for', () => {
+        const { s, right, said, aim } = opened();
+        s.over = [{ far: () => 0.4 }];
+        aim(right, 0, 2);
+        assert.equal(s.press(right), false);
+        assert.deepEqual(said, []);
+    });
+});
+
+describe('what is typed, in lines', () => {
+    const lines = (text: string, wide: number) => typedLines((t: string) => t.length, text, wide).map(([a, b]: number[]) => text.slice(a, b));
+    it('breaks at spaces, at new lines, and in a word too long', () => {
+        assert.deepEqual(lines('', 5), ['']);
+        assert.deepEqual(lines('one two three', 8), ['one two ', 'three']);
+        assert.deepEqual(lines('one\n\ntwo\n', 8), ['one', '', 'two', '']);
+        assert.deepEqual(lines('abcdefghij', 4), ['abcd', 'efgh', 'ij']);
     });
 });

@@ -1442,6 +1442,35 @@ rows of large buttons, the choice in force filled in.
   look, seats and the rest of the page's panel; for several things selected; for
   doors and gates.
 
+**Typing in a headset (researched 2026-12-30; step 1 built and on the test hub that
+day; the owner's: as SteamVR and others do it, and no code written twice):**
+
+- **What others do.** Resonite's opens in front of one as a text field is chosen, a
+  whole keyboard with the text above it, Enter or its cross closing it; its
+  owner may put another in its place. Meta's has the text above the keys,
+  suggestions and dictation, keys pointed at or touched. SteamVR's users
+  long complained of keys lost or doubled when both hands type.
+- **Borrowed keyboards.** SteamVR's is for programs that talk to OpenVR, so not for
+  a web page. The Quest's own comes to a web page as a text field gets the focus,
+  where the session says `isSystemKeyboardSupported`: in the headset's browser;
+  by Link in Chrome not known, to be tried on the owner's.
+- **Ready-made ones for three.js:** XRKeys (MIT) is small, English only, its keys in
+  a model file. Not worth taking in: our Inspect panel draws, points at and
+  carries rows of buttons already.
+- **Step 1, as built** (view API 1.20; [map_typing.js](../../hub/control/web/pages/map_typing.js),
+  on Inspect's kind of panel, [space_slate.js](../../hub/control/web/space_slate.js)):
+  **Name**, **Description** and, for a sign, **What it reads** on Inspect's panel
+  open a keyboard below one's eyes, the text above its keys. Either hand's
+  trigger types, each press counted as it goes down, whatever the other hand
+  does. ⇧ once for a capital, twice to lock; symbols; ◀ ▶ to move in the text; a
+  key held repeats (⌫, space, ◀ ▶). **Done** saves, the cross leaves it as it
+  was; the grip carries it; a real keyboard types into it too. It closes with
+  Inspect's panel. Checked in an emulated Quest 2, not yet on the owner's.
+- **Next:** step 2, chat, and
+  the wheel's choices that ask for words. Step 3, the Quest's own where there is one; keys
+  touched by the hand; dictation by the hub's own Whisper (build_voice.md);
+  other languages' keys from simple-keyboard-layouts (MIT, 46 files).
+
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
 - **Places as orbs:** each place one may go to as a small globe with its picture,
