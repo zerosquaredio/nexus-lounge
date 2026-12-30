@@ -187,6 +187,8 @@ is there only when the browser finds a headset; iPhones don't have it.
   to drop it; swing your arm as you let go to throw it.
 - **Stick:** turns you 30 degrees at a time. While you hold something, sideways
   turns it, and forward or back takes it farther or nearer.
+- **B or Y:** opens a wheel of what you can do, just ahead of that hand (see
+  below).
 - **A step in your own room** is a step in the place.
 
 If you'd rather glide than jump, press **VR moves**, beside **Enter VR**,
@@ -202,10 +204,25 @@ that device:
 The trigger still jumps to where you point. While a hand holds something, its
 stick moves and turns that instead of you.
 
-To leave, press your headset's own button, or **Leave VR** on the page.
+### The wheel in a headset
 
-It's a first trial. The wheels, panels, chat, boards and building aren't in the
-headset yet, a see-through gate shows a haze, and others don't see your hands
+Point at a thing or a person and press **B** or **Y** for what you can do with
+it, such as **Pick up**, **Look** or **Go to**. Point at nothing for your own
+wheel: faces and emoji, **Build** where you may build, **Locomotion** (jumps or
+smooth) and **Leave VR**.
+
+Point at a choice with either hand, or push the stick of the hand that opened
+the wheel, then pull the trigger. To close it, press the button again, pull the
+trigger on its middle, or move your hand away.
+
+With **Build** on, the trigger selects a thing, and the wheel has what you can
+do with it: copy, turn, remove, undo, redo, or add something new. Greyed
+choices, such as **Inspect** and **Play**, still need the page.
+
+To leave, press your headset's own button, choose **Leave VR** on your wheel,
+or press it on the page.
+
+It's a first trial. Panels, chat and boards aren't in the headset yet, a see-through gate shows a haze, and others don't see your hands
 move. Busy places such as the Long Street may be slow on a headset by itself;
 it starts at **Low** detail there. With the headset connected to a computer
 it's drawn at **High** if you chose High or Ultra before entering, else at

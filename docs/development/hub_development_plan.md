@@ -1332,7 +1332,7 @@ came of it, both live 2026-12-29:
 - Later: turning by steps while gliding, for who'd like that; the speed one's
   own to choose; going up and down by the stick where there's no weight.
 
-**The wheels in the headset (2026-12-30, on the test hub, not live yet).** The
+**The wheels in the headset (live 2026-12-30).** The
 owner would like menus and building controls to be Resonite's where possible,
 so that both are worked much the same.
 
@@ -1358,6 +1358,12 @@ so that both are worked much the same.
 - Later: Inspect's panel as a thing in the world, to be held and moved; built
   things moved by the grip and by handles in build mode; words typed; compared
   with Resonite's own wheel in VR (a picture of it, and how a choice is made).
+- Idea, not agreed yet: **a dev tool**, as Resonite's (the owner's question,
+  2026-12-30). Build mode as a tool one holds: taking it out turns building on
+  for that hand, whose trigger selects and whose wheel is the building one,
+  while the other hand keeps the wheel for being in the world; others see it, so
+  they know who's building. Permissions as Build mode has them: it gives none.
+  On the page, Build mode as now, with the tool shown in the figure's hand.
 
 ### H57. More realistic physics (agreed in outline)
 
