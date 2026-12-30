@@ -2,7 +2,7 @@
 //  its own size, looks round with one's head, and points with either hand.
 //  The trigger goes to where one points, or uses what's there; the grip takes
 //  hold of a thing and lets it go (space_grab.js), thrown by the hand's own
-//  swing; the stick turns one, or what one holds. The menu button (B or Y, as
+//  swing; the stick turns one, or what one holds while the trigger's held too. The menu button (B or Y, as
 //  Resonite's) opens the wheel of what one points at, or one's own, by that
 //  hand (space_wheel.js).
 //
@@ -42,6 +42,18 @@ const StickLeast = 0.6;
 const TurnDeg = 30;
 const HeldTurnDeg = 120;
 const HeldFar = 2.5;
+//  how high one's eyes are at the least, standing, and in a seat there: one
+//  sitting at home is lifted to that (metres). How high they are is taken as it
+//  has been the same, within |Level|, for |LevelS| seconds; and again once
+//  they're |Rises| higher, as one stood up or put the headset on. By how much a
+//  press of Higher or Lower changes it, and how far that goes
+const EyesStand = 1.6;
+const EyesSit = 1.2;
+const Level = 0.05;
+const LevelS = 0.8;
+const Rises = 0.12;
+const HeightStep = 0.05;
+const HeightMost = 1;
 //  how one moves, as the page keeps it, and says it on its button
 const Moves = { jumps: 'VR moves: jumps', smooth: 'VR moves: smooth' };
 //  moving smoothly: a stick counts from here; how fast it turns one at most
@@ -163,6 +175,11 @@ class Hand {
         return !!(b.length > 5 ? b[5] : b[2])?.pressed;
     }
 
+    //  whether its trigger is held
+    trigger() {
+        return !!this.source?.gamepad?.buttons?.[0]?.pressed;
+    }
+
     //  felt a moment, where it can be
     tick() {
         try {
@@ -199,6 +216,10 @@ export class Headset {
         this.floor = { at: new Vector3(), turn: 0 };
         this.head = { at: new Vector3(), turn: 0, own: new Vector3(), ownTurn: 0 };
         this.wheel = new HandWheel(v);
+        //  how high one's eyes are at home, once known; how far one is lifted
+        this.tall = 0;
+        this.level = { y: 0, for: 0 };
+        this.lift = 0;
     }
 
     //  How one moves: 'jumps' or 'smooth' (Moves)
@@ -419,7 +440,8 @@ export class Headset {
         const pose = this.v.renderer.xr.getFrame()?.getViewerPose(this.space);
         if (pose) {
             const { position: p, orientation: o } = pose.transform;
-            this.head.own.set(p.x, p.y, p.z);
+            this.measure(p.y, dt);
+            this.head.own.set(p.x, p.y + this.lift, p.z);
             this.head.ownTurn = turnAbout(o);
         }
         this.headAt();
@@ -520,8 +542,55 @@ export class Headset {
         this.head.turn = this.floor.turn + this.head.ownTurn;
     }
 
-    //  A hand's stick: what it holds nearer, farther or turned; else oneself
-    //  turned, a step at a time; or, moving smoothly, the left one moves one
+    //  How high one is lifted: one's eyes being |y| up at home
+    measure(y, dt) {
+        const { level } = this;
+        if (Math.abs(y - level.y) > Level) {
+            level.y = y;
+            level.for = 0;
+        }
+        level.for += dt;
+        if (level.for >= LevelS && y > this.tall + (this.tall ? Rises : 0)) {
+            this.tall = y;
+        }
+        if (!this.tall) {
+            return;
+        }
+        const to = Math.max(0, (this.seat ? EyesSit : EyesStand) - this.tall) + this.higher();
+        this.lift += (to - this.lift) * (1 - Math.exp(-dt * 6));
+    }
+
+    //  How much higher one chose to be than one is by oneself
+    higher() {
+        return this.v.map.vrHeight ? this.v.map.vrHeight() : 0;
+    }
+
+    raise(by) {
+        const to = Math.round((this.higher() + by) / HeightStep) * HeightStep;
+        this.v.map.setVrHeight(Math.max(-HeightMost, Math.min(HeightMost, to)));
+    }
+
+    //  The wheel of how high one is
+    heights() {
+        const eyes = Math.max(this.tall, this.seat ? EyesSit : EyesStand) + this.higher();
+        const one = more => ({ stays: true, again: true, kind: 'moves', ...more });
+        return [
+            one({ icon: '⬆', label: 'Your eyes 5 cm higher', words: 'Higher', state: `${eyes.toFixed(2)} m`, does: () => this.raise(HeightStep) }),
+            one({
+                icon: '↺',
+                label: 'Measured again, as you are now: eyes at 1.6 metres at least when standing',
+                words: 'Measure again',
+                does: () => {
+                    this.tall = this.level.y;
+                    this.v.map.setVrHeight(0);
+                },
+            }),
+            one({ icon: '⬇', label: 'Your eyes 5 cm lower', words: 'Lower', does: () => this.raise(-HeightStep) }),
+        ];
+    }
+
+    //  A hand's stick: with the trigger of the hand that holds something, that
+    //  nearer, farther or turned; else oneself turned, a step at a time; or, moving smoothly, the left one moves one
     //  and the right one turns one as long as it's pushed
     steer(h, dt) {
         const s = h.stick();
@@ -531,7 +600,7 @@ export class Headset {
             return;
         }
         const held = this.v.grab.heldBy(h);
-        if (held) {
+        if (held && h.trigger()) {
             if (Math.abs(s.y) >= StickLeast) {
                 held.far = Math.max(0.05, Math.min(FarMost, Math.max(held.far, s.y > 0 ? 0.3 : 0) * HeldFar ** (s.y * dt)));
             }
@@ -664,7 +733,9 @@ export class Headset {
     //  The headset's poses in the place's own measure, so that what's drawn,
     //  the hands and the labels need no frame of their own
     setSpace() {
-        const { at, turn } = this.floor;
+        const { turn } = this.floor;
+        const at = this.floor.at.clone();
+        at.y += this.lift;
         const key = [at.x, at.y, at.z, turn].map(n => n.toFixed(4)).join();
         if (key === this.spaceKey && this.spaceOf === this.space) {
             return;
@@ -748,6 +819,10 @@ export class Headset {
         if (this.wheel.press(h)) {
             return;
         }
+        //  (holding something, its trigger gives the stick to that: steer)
+        if (v.grab.heldBy(h)) {
+            return;
+        }
         //  aimed (Put down, Throw, a tool, something new to stand there): there
         if (v.map.throwAim() || v.map.useAim()) {
             v.click(h, 'use');
@@ -812,6 +887,7 @@ export class Headset {
         const smooth = 'jumps' !== this.moves();
         return [
             { icon: '🏃', label: 'How you move: by jumps, or smoothly by the sticks', words: 'Locomotion', state: smooth ? 'smooth' : 'jumps', kind: 'moves', stays: true, again: true, does: () => this.nextMoves() },
+            { icon: '📏', label: 'How high your eyes are', words: 'Height…', kind: 'moves', more: () => this.heights() },
             { icon: '🚪', label: 'Take off the headset’s view', words: 'Leave VR', does: () => this.toggle() },
         ];
     }

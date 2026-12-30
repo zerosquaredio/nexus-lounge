@@ -1358,6 +1358,23 @@ so that both are worked much the same.
 - Later: Inspect's panel as a thing in the world, to be held and moved; built
   things moved by the grip and by handles in build mode; words typed; compared
   with Resonite's own wheel in VR (a picture of it, and how a choice is made).
+
+**Fourth run (2026-12-30):** good, the wheels too. Changed after it, on the test
+hub and not live yet (view API 1.17):
+
+- **How high one is.** The view was the headset's own height, so low for one
+  sitting at a desk. One's eyes are now lifted to 1.6 m at least (1.2 m in a
+  seat there); one who stands taller stays so, and bending down still works.
+  **Height** on one's own wheel goes up and down by 5 cm, kept on the device,
+  or measures again.
+- **The sticks with something held** are one's own still, to turn and move by.
+  With the holding hand's trigger held too, that hand's stick turns the thing or
+  takes it nearer or farther (the owner's idea).
+- **The drinks carts** on the Long Street made two thirds of their size: the
+  counter was 1.55 m up, now 1.03 m (`art-drafts/city/small-cart.json`).
+- Later: what's held turned up and down too, by the left hand (the owner's
+  idea). The hub keeps only which way a carried thing faces, and it lands
+  upright, so this goes with the dev tool, where a built thing's lean is kept.
 - Idea, not agreed yet: **a dev tool**, as Resonite's (the owner's question,
   2026-12-30). Build mode as a tool one holds: taking it out turns building on
   for that hand, whose trigger selects and whose wheel is the building one,

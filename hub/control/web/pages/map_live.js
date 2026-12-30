@@ -135,10 +135,10 @@ window.hubPanes.map = { start: start, stop: stop };
 //  radians clockwise from north, before it is sent
 //  |viewStick|: the 3D view's own stick (a hand's, in a headset), as a
 //  controller's
-var viewStick = null, vrMoves = 'jumps';
+var viewStick = null, vrMoves = 'jumps', vrHeight = 0;
 var viewYaw = null, threeD = false, view3d = null, drawn = [], viewUse = null, viewAim = null, moveHints = true;
 try { moveHints = 'off' !== localStorage.getItem('hub-move-hints'); } catch (err) { /* on */ }
-try { vrMoves = localStorage.getItem('hub-vr-moves') || 'jumps'; } catch (err) { /* as it starts */ }
+try { vrMoves = localStorage.getItem('hub-vr-moves') || 'jumps'; vrHeight = Number(localStorage.getItem('hub-vr-height')) || 0; } catch (err) { /* as it starts */ }
 function turned(v) {
     if (null === viewYaw) { return v; }
     var c = Math.cos(viewYaw), s = Math.sin(viewYaw);
@@ -189,6 +189,10 @@ window.hubMap = {
     //  'smooth' (kept on this device)
     vrMoves: function () { return vrMoves; },
     setVrMoves: function (how) { vrMoves = how; try { localStorage.setItem('hub-vr-moves', how); } catch (err) { /* this page only */ } },
+    //  how much higher one's eyes are there than by themselves (metres; kept
+    //  on this device)
+    vrHeight: function () { return vrHeight; },
+    setVrHeight: function (by) { vrHeight = by; try { localStorage.setItem('hub-vr-height', String(by)); } catch (err) { /* this page only */ } },
     keysOn: keysOn,
     //  whether |code| is one of |action|'s keys, as the person chose
     bound: bound,

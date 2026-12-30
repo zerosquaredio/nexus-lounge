@@ -324,7 +324,12 @@ function headItems() {
     var may = buildAvail && 'full' !== buildAvail.mode && window.hubMap.here();
     return (building.on || may ? [{ icon: '🔧', label: building.on ? 'Leave build mode' : 'Build mode: point at things to change them', words: 'Build', state: building.on ? 'on' : 'off', does: function () {
         edit({ op: 'mode', on: !building.on }, function (r) { setStatus(String(r.said || '')); });
-    } }] : []).concat(headset.own());
+    } }] : []).concat(headset.own().map(function (x) { return x.more ? Object.assign({}, x, { stays: true, does: function () { moreOf(x); } }) : x; }));
+}
+//  A choice of the view's own that has more to choose from
+function moreOf(x) {
+    showItems(x.label, x.more(), null, null);
+    wheelAgain = function () { moreOf(x); };
 }
 //  the button pressed while something's being aimed: never mind it
 function calledOff() {

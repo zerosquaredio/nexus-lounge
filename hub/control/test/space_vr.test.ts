@@ -56,7 +56,7 @@ function worn(me: { x: number; y?: number; z: number }, standing: any = { facing
         }
     };
     //  a hand with its stick pushed |x| right and |y| forward
-    const hand = (handedness: string, x: number, y: number, button = false) => ({ source: { handedness }, look: () => {}, stick: () => ({ x, y }), pressed: () => button, menu: () => false });
+    const hand = (handedness: string, x: number, y: number, button = false) => ({ source: { handedness }, look: () => {}, stick: () => ({ x, y }), pressed: () => button, menu: () => false, trigger: () => false });
     //  |ms| with the |hands|' sticks so, one's figure going |by| a frame
     const push = (ms: number, hands: any[], by = { x: 0, z: 0 }) => {
         for (const x of hands) {
@@ -245,4 +245,53 @@ it('a door one stands right up to is pointed at, but not from pointing back into
     const outward = (x: number, z: number) => Headset.prototype.outward.call({ v }, { direction: { x, y: 0, z } }, {});
     assert.equal(outward(0.1, 0.9), true);
     assert.equal(outward(0.1, -0.9), false);
+});
+
+describe('how high one is in a headset, and its sticks with something held', () => {
+    it('lifts one sitting at home to standing height, and not one who stands', () => {
+        const sat = worn({ x: 5, z: 5 });
+        for (let k = 0; k < 60; k++) {
+            sat.h.measure(1.15, 0.05);
+        }
+        near(Math.round((1.15 + sat.h.lift) * 100) / 100, 1.6);
+        //  a look under a table is one's own still
+        for (let k = 0; k < 60; k++) {
+            sat.h.measure(0.7, 0.05);
+        }
+        near(Math.round(sat.h.lift * 100) / 100, 0.45);
+        //  got up: as high as one is
+        for (let k = 0; k < 60; k++) {
+            sat.h.measure(1.72, 0.05);
+        }
+        near(Math.round(sat.h.lift * 100) / 100, 0);
+        //  as much higher as one chose
+        sat.v.map.vrHeight = () => 0.2;
+        for (let k = 0; k < 60; k++) {
+            sat.h.measure(1.72, 0.05);
+        }
+        near(Math.round(sat.h.lift * 100) / 100, 0.2);
+    });
+
+    it('turns oneself with the hand that holds something, and the thing with its trigger held too', () => {
+        const w = worn({ x: 5, z: 5 });
+        const held = { far: 2, by: 0 };
+        w.v.grab.heldBy = () => held;
+        w.pass(50);
+        const before = w.h.floor.turn;
+        const right: any = w.hand('right', 1, 0);
+        w.push(100, [right]);
+        near(held.by, 0);
+        near(Math.round(((w.h.floor.turn - before) * 180) / Math.PI), -30);
+        right.trigger = () => true;
+        const turn = w.h.floor.turn;
+        for (let k = 0; k < 2; k++) {
+            w.h.steer(right, 0.05);
+        }
+        near(held.by, 12);
+        near(w.h.floor.turn, turn);
+        //  let go of, the stick still pushed: not a turn of oneself
+        right.trigger = () => false;
+        w.h.steer(right, 0.05);
+        near(w.h.floor.turn, turn);
+    });
 });

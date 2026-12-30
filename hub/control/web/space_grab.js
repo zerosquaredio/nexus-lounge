@@ -24,7 +24,7 @@ const SpreadThen = 1.4;
 const Hints = {
     mouse: 'The mouse wheel takes it nearer or farther; with Shift, it turns it.',
     touch: 'A second finger turns it (twist), or takes it nearer or farther (pinch).',
-    hand: 'Turn your hand or push the stick sideways to turn it; the stick forward or back moves it. Swing as you let go to throw it.',
+    hand: 'Turn your hand to turn it. Hold the trigger too, and the stick turns it, or moves it nearer or farther. Swing as you let go to throw it.',
 };
 //  how often what's behind a thing held is looked for (ms)
 const LookMs = 100;
