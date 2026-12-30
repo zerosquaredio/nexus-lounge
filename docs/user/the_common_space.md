@@ -238,12 +238,29 @@ To move what's built, with the hand that has the tool:
 
 One **Undo** puts it all back. Doors and gates are still moved on the page.
 
-Greyed choices, such as **Inspect** and **Play**, still need the page.
+**Inspect**, on the tool's wheel, stands a panel beside the thing, which only you
+see. Press its buttons by pointing with either hand and pulling the trigger:
+
+- **Position**, **Angle** and **Size** go down and up by **−** and **+**; hold the
+  trigger to keep going. **Steps of** sets how much each press does.
+- **All of it** makes the whole thing smaller or larger. **Reset** puts back its
+  place, its angle or its own size.
+- **Colour** colours all of it, a model too; **none** gives back its own colours.
+- **Solid** says whether people can walk through it, and **Picked up by** who may
+  carry it.
+- **Undo** and **Redo**. Presses close together count as one change.
+
+Grip the panel with either hand to put it somewhere else; with that hand's trigger
+held too, its stick takes the panel farther or nearer. Select another thing and the
+panel shows that one. **✕** closes it. Names and descriptions are still changed on
+the page, and so is everything else in the page's own panel.
+
+Greyed choices, such as **Play** and **Watch**, still need the page.
 
 To leave, press your headset's own button, choose **Leave VR** on your wheel,
 or press it on the page.
 
-It's a first trial. Panels, chat and boards aren't in the headset yet, a see-through gate shows a haze, and others don't see your hands
+It's a first trial. Chat, boards and most panels aren't in the headset yet, a see-through gate shows a haze, and others don't see your hands
 move. Busy places such as the Long Street may be slow on a headset by itself;
 it starts at **Low** detail there. With the headset connected to a computer
 it's drawn at **High** if you chose High or Ultra before entering, else at

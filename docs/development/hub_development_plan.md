@@ -1413,7 +1413,7 @@ so that both are worked much the same.
 - Later: handles to pull in VR; doors, gates and named spots moved by hand;
   others shown a built thing on its way.
 
-**The dev tool, step 3 (on the test hub 2026-12-30; view API 1.19):** Inspect as a
+**The dev tool, step 3 (live 2026-12-30; view API 1.19):** Inspect as a
 panel in the world, after Resonite's mirror settings (the owner's screenshots):
 rows of large buttons, the choice in force filled in.
 
