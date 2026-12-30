@@ -2,7 +2,9 @@
 //  its own size, looks round with one's head, and points with either hand.
 //  The trigger goes to where one points, or uses what's there; the grip takes
 //  hold of a thing and lets it go (space_grab.js), thrown by the hand's own
-//  swing; the stick turns one, or what one holds.
+//  swing; the stick turns one, or what one holds. The menu button (B or Y, as
+//  Resonite's) opens the wheel of what one points at, or one's own, by that
+//  hand (space_wheel.js).
 //
 //  Or one moves smoothly, for those who'd rather: the left stick glides one
 //  along with one's figure, and the right one turns one (Moves).
@@ -19,6 +21,7 @@ import {
 import { DetailNames } from './space_common.js';
 import { InHeadset } from './space_labels.js';
 import { outlineOf } from './room_shape.js';
+import { HandWheel } from './space_wheel.js';
 
 //  how far one may point to be there at once, and to use a thing (metres)
 const FarMost = 12;
@@ -29,6 +32,8 @@ const Step = 0.4;
 //  its rest, and how long the hub may take to set it walking (ms)
 const RestMs = 400;
 const AnswerMs = 1500;
+//  what has a wheel of its own
+const Wheeled = ['built', 'object', 'chess', 'person'];
 //  what's pointed at looked for this often, a hand (ms)
 const LookMs = 120;
 //  a touch of the stick, at least; and how far it turns one, or a held thing a
@@ -151,6 +156,22 @@ class Hand {
         return !!this.source?.gamepad?.buttons?.[3]?.pressed;
     }
 
+    //  whether its menu button is down: B or Y; on a controller without, its
+    //  touchpad
+    menu() {
+        const b = this.source?.gamepad?.buttons || [];
+        return !!(b.length > 5 ? b[5] : b[2])?.pressed;
+    }
+
+    //  felt a moment, where it can be
+    tick() {
+        try {
+            void this.source?.gamepad?.hapticActuators?.[0]?.pulse?.(0.25, 12)?.catch?.(() => {});
+        } catch {
+            //  not on this one
+        }
+    }
+
     stop() {
         for (const [type, fn] of Object.entries(this.heard)) {
             this.aim.removeEventListener(type, fn);
@@ -177,6 +198,7 @@ export class Headset {
         //  how far about the upright
         this.floor = { at: new Vector3(), turn: 0 };
         this.head = { at: new Vector3(), turn: 0, own: new Vector3(), ownTurn: 0 };
+        this.wheel = new HandWheel(v);
     }
 
     //  How one moves: 'jumps' or 'smooth' (Moves)
@@ -200,7 +222,7 @@ export class Headset {
     //  What the hands do, said before one's eyes
     help() {
         const stick = 'jumps' === this.moves() ? 'Stick: turn.' : 'Left stick: move (press it in to run). Right stick: turn.';
-        this.say('Trigger: go there, or use it. Grip: take hold of it. ' + stick);
+        this.say('Trigger: go there, or use it. Grip: take hold of it. B or Y: what you can do. ' + stick);
     }
 
     //  |buttons| shown where the browser has a headset to draw to
@@ -314,6 +336,14 @@ export class Headset {
         v.scene.add(this.dark, this.ring, this.words);
         cancelAnimationFrame(v.frame);
         v.vrButton.textContent = 'Leave VR';
+        //  the page's wheel and words are shown here from now on
+        this.v.map.inHeadset({
+            show: (name, rings, told) => this.wheel.show(name, rings, told, this.head.at),
+            hide: () => this.wheel.hide(),
+            say: text => this.say(text),
+            own: () => this.own(),
+        });
+        v.builder.showBuild();
         this.help();
     }
 
@@ -325,6 +355,8 @@ export class Headset {
         v.renderer.xr.enabled = false;
         this.letGo();
         this.riding = false;
+        this.v.map.inHeadset(null);
+        this.wheel.stop();
         this.hands.forEach(h => {
             v.grab.release(h, 'pointercancel');
             h.stop();
@@ -352,6 +384,7 @@ export class Headset {
         this.detail(this.was.detail);
         v.effects(v.draws().effects);
         v.people.syncMovers();
+        v.builder.showBuild();
         v.last = performance.now();
         v.frame = requestAnimationFrame(t => v.tick(t));
     }
@@ -394,6 +427,11 @@ export class Headset {
         this.spinTo = 0;
         for (const h of this.hands) {
             h.look();
+            const menu = h.menu();
+            if (menu && !h.menuWas) {
+                this.openWheel(h);
+            }
+            h.menuWas = menu;
             this.steer(h, dt);
         }
         //  turning smoothly, up to its speed and down again
@@ -487,6 +525,11 @@ export class Headset {
     //  and the right one turns one as long as it's pushed
     steer(h, dt) {
         const s = h.stick();
+        //  (choosing from its wheel; what it does otherwise, once let go)
+        if (this.wheel.of(h)) {
+            h.turned = true;
+            return;
+        }
         const held = this.v.grab.heldBy(h);
         if (held) {
             if (Math.abs(s.y) >= StickLeast) {
@@ -592,6 +635,7 @@ export class Headset {
             }
         }
         this.setSpace();
+        this.wheel.along(this.floor, this.hands);
         for (const h of this.hands) {
             this.point(h, now, zone);
         }
@@ -663,6 +707,16 @@ export class Headset {
     //  |h|'s beam as far as what it's on, and what may be done there
     point(h, now, zone) {
         const held = this.v.grab.heldBy(h);
+        //  on a wheel: as far as that, and nothing past it
+        const wheel = this.wheel.far(h);
+        if (null !== wheel) {
+            h.on = h.stand = null;
+            h.lookedAt = 0;
+            h.beam.visible = !!h.source;
+            h.beam.scale.z = wheel;
+            h.dot.visible = false;
+            return;
+        }
         if (now - h.lookedAt >= LookMs) {
             h.lookedAt = now;
             h.on = h.source && !held ? this.under(h) : null;
@@ -691,6 +745,21 @@ export class Headset {
     use(h) {
         const { v } = this;
         h.look();
+        if (this.wheel.press(h)) {
+            return;
+        }
+        //  aimed (Put down, Throw, a tool, something new to stand there): there
+        if (v.map.throwAim() || v.map.useAim()) {
+            v.click(h, 'use');
+            return;
+        }
+        if (v.build.on) {
+            const hit = v.builder.pick(h);
+            if (v.map.armed() ? 'floor' === hit.kind : 'built' === hit.kind) {
+                v.builder.tap(h, hit, false);
+                return;
+            }
+        }
         const on = this.under(h);
         const spot = this.standAt(on, v.map.zone());
         //  (not while one goes by the stick: its last word would end the walk)
@@ -719,6 +788,32 @@ export class Headset {
         this.wanted = null;
         this.askedAt = performance.now();
         v.click(h, uses ? 'use' : 'go');
+    }
+
+    //  The wheel, by |h|: of what it points at, or one's own; or closed again
+    openWheel(h) {
+        const { v } = this;
+        if (this.wheel.open) {
+            this.wheel.close();
+            return;
+        }
+        const on = v.grab.heldBy(h) ? null : this.under(h);
+        this.wheel.by = h;
+        //  (what one stands on is only floor, unless it's to be changed)
+        if (on && on.far <= FarMost && Wheeled.includes(on.d.kind) && (v.build.on || !this.standAt(on, v.map.zone()))) {
+            v.map.wheelOn(on.d.id);
+        } else {
+            v.map.ownWheel();
+        }
+    }
+
+    //  What's on one's own wheel here besides: how one moves, and the way out
+    own() {
+        const smooth = 'jumps' !== this.moves();
+        return [
+            { icon: '🏃', label: 'How you move: by jumps, or smoothly by the sticks', words: 'Locomotion', state: smooth ? 'smooth' : 'jumps', kind: 'moves', stays: true, again: true, does: () => this.nextMoves() },
+            { icon: '🚪', label: 'Take off the headset’s view', words: 'Leave VR', does: () => this.toggle() },
+        ];
     }
 
     //  What |h| touches that may be picked up, as if it pointed at it

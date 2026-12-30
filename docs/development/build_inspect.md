@@ -335,6 +335,9 @@ the same spot, or as tall as the thing is now.
   one chosen under "or from your node". **Bring it back** has the node's list read again first,
   and says so if the file is still as it was exported.
 
+In a headset the build wheel opens at the hand (hub_development_plan.md H56; on the test hub,
+2026-12-30); Inspect itself is still on the page alone.
+
 Later, for this step: a standing avatar, a partition or a globe exported; the seats and hand holds
 of a thing moved when what comes back stands differently; uploads withdrawn by hand cleared away too, as they count against no one's room; exact
 colours where a painted material has both a picture and coloured corners.

@@ -28,7 +28,11 @@ function textScale() {
 }
 if (window.ResizeObserver) { new ResizeObserver(textScale).observe(svg); }
 
-function setStatus(text) { status.textContent = text; }
+function setStatus(text) {
+    status.textContent = text;
+    //  (the page can't be seen in a headset: said there)
+    if (headset && text) { headset.say(text); }
+}
 function el(name, attrs, text) {
     var e = document.createElementNS(NS, name);
     for (var k in attrs) { e.setAttribute(k, String(attrs[k])); }

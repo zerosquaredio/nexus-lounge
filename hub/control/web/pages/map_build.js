@@ -1250,7 +1250,7 @@ function groupPanel(ids) {
 }
 function openBuildWheel(from, at) {
     var ids = picked(), t = selected && state && state.entities.get(selected);
-    var more = { icon: '⊕', label: picking ? 'Stop adding things' : 'Then click each thing to add it (or Shift-click)', words: 'Select more', state: picking ? 'on' : 'off', does: function () { pickMore(!picking); } };
+    var more = { icon: '⊕', label: picking ? 'Stop adding things' : 'Then ' + pointing('click each thing to add it (or Shift-click)', 'point at each thing and press the trigger'), words: 'Select more', state: picking ? 'on' : 'off', does: function () { pickMore(!picking); } };
     var add = { icon: '＋', label: 'Something new here', words: 'Add…', kind: 'makes', stays: true, does: function () { openAddWheel(from, at); } };
     var name, items;
     if (ids.length > 1) {
@@ -1268,7 +1268,7 @@ function openBuildWheel(from, at) {
         items = (t.figure && !own && !t.figure.copies ? [] : [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }])
             .concat(own ? [{ icon: '🤸', label: 'How it’s posed, or floppy', words: 'Pose…', stays: true, does: function () { openPoseWheel(from, at); } }, { icon: '👕', label: 'Put it on, or swap it for the one you wear', words: 'Wear…', stays: true, does: function () { openWearWheel(from, at); } }] : [])
             .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
-                { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
+                { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', page: true, does: function () { inspect(t.id); } },
                 add, more,
                 { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
             ], undoItems(), [{ icon: '⤓', label: 'Stand it on the floor', words: 'To floor', kind: 'moves', off: floor ? '' : 'It’s on the floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } }],
@@ -1277,7 +1277,7 @@ function openBuildWheel(from, at) {
         openAddWheel(from, at);
         return;
     }
-    showItems(name, items, from, at);
+    showItems(name, items.concat(headItems()), from, at);
     wheelAgain = openBuildWheel;
 }
 //  What there is to add here
@@ -1288,10 +1288,10 @@ function openAddWheel(from, at) {
         return { icon: Icons[k] || '＋', label: ('figure' === k ? 'A copy of the avatar you wear' : 'A ' + k) + ': then click where it goes', words: 'figure' === k ? 'My avatar' : k.charAt(0).toUpperCase() + k.slice(1), kind: 'makes', does: function () {
             armed = k;
             showBuild();
-            setStatus('Click the floor where the ' + armedName() + ' goes.');
+            setStatus(pointing('Click', 'Point at') + ' the floor where the ' + armedName() + ' goes' + pointing('.', ', and press the trigger.'));
             focusView();
         } };
-    }).concat(undoItems()), from, at);
+    }).concat(undoItems(), headItems()), from, at);
     wheelAgain = openAddWheel;
 }
 //  Copying and undoing by the keys everything else has, on the view

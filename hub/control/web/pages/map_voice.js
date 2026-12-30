@@ -288,15 +288,57 @@ function wheelButton(ring, x, i, middle) {
     };
     b.addEventListener('pointerenter', tell);
     b.addEventListener('focus', function () { if (b.matches(':focus-visible')) { tell(); } });
-    b.addEventListener('click', function () {
-        if (x.off) { return; }
-        if (!x.stays) { closeWheel(); }
-        x.does();
-    });
+    b.addEventListener('click', function () { choose(x); });
     return b;
 }
+//  |x| chosen; one that changes what the wheel says (|again|) shown so at once
+function choose(x) {
+    if (x.off) { return; }
+    if (!x.stays) { closeWheel(); }
+    x.does();
+    if (x.again) { refreshWheel(); }
+}
+//  ── In a headset (H56) the page can't be seen: the view draws the wheel by
+//  one's hand instead, and says what the page would. |how|: show(name, rings,
+//  { choose, closed }), hide(), say(text) and own(), its own choices for one's
+//  own wheel; null once the headset is off
+var headset = null, handWheel = false, PageOnly = 'On the page, not in the headset yet';
+function inHeadset(how) {
+    closeWheel();
+    headset = how || null;
+}
+function wheelInHand(name, rings) {
+    var shown = rings.map(function (ring) {
+        return { from: ring.from, to: ring.to, items: ring.items.map(function (x) { return x.page ? Object.assign({}, x, { off: x.off || PageOnly }) : x; }) };
+    });
+    handWheel = true;
+    headset.show(name, shown, {
+        choose: function (r, i) { choose(shown[r].items[i]); },
+        closed: function () { handWheel = false; wheelAgain = null; },
+    });
+}
+//  What's always on one's own wheel there, there being no page to press:
+//  build mode, and the view's own
+function headItems() {
+    if (!headset) { return []; }
+    var may = buildAvail && 'full' !== buildAvail.mode && window.hubMap.here();
+    return (building.on || may ? [{ icon: '🔧', label: building.on ? 'Leave build mode' : 'Build mode: point at things to change them', words: 'Build', state: building.on ? 'on' : 'off', does: function () {
+        edit({ op: 'mode', on: !building.on }, function (r) { setStatus(String(r.said || '')); });
+    } }] : []).concat(headset.own());
+}
+//  the button pressed while something's being aimed: never mind it
+function calledOff() {
+    if (!headset) { return false; }
+    var was = stopAiming() || !!armed;
+    if (armed) { armed = null; showBuild(); }
+    if (was) { setStatus('Never mind, then.'); }
+    return was;
+}
+//  how one points at something: |page| with a mouse, |hand| in a headset
+function pointing(page, hand) { return headset ? hand : page; }
 function showWheel(name, rings, from, at) {
     if (!inWorld()) { return; }
+    if (headset) { wheelAgain = null; wheelInHand(name, rings); return; }
     var wide = 2 * rings[0].from - 0.4, last = rings[rings.length - 1], worded = last.items.some(function (x) { return x.words; });
     wheel.textContent = '';
     wheel.setAttribute('aria-label', name);
@@ -323,6 +365,7 @@ function showWheel(name, rings, from, at) {
 }
 //  What it shows having changed while it's open (an Undo, say): shown again
 function refreshWheel() {
+    if (handWheel) { if (wheelAgain) { wheelAgain(null, null); } return; }
     if (wheel.hidden || !wheelAgain) { return; }
     var n = [].slice.call(wheel.querySelectorAll('button')).indexOf(document.activeElement), again = wheelAgain;
     again(wheelFrom, wheelAt);
@@ -347,15 +390,20 @@ function openWheel(from) {
 //  The middle button's (the owner's, 2026-12-28, after Resonite's two): one's
 //  own; and with the right button held, that of what's under the pointer
 function ownWheel(from, at) {
-    if (building.on) { openAddWheel(from, at); return; }
+    if (calledOff()) { return; }
+    if (building.on) { if (headset) { openBuildWheel(from, at); } else { openAddWheel(from, at); } return; }
     //  with something in one's hand: what it does, and the faces a step on
     var held = null;
     if (state) { state.entities.forEach(function (e) { if (e.heldBy === you && 'built' === e.type) { held = e; } }); }
     if (held) {
-        showItems(held.title, withThing(held).filter(function (x) { return 'Go to' !== x.words; }).concat([{ icon: '😊', label: 'Faces and emoji', words: 'Faces', stays: true, does: function () { facesWheel(from, at); } }]), from, at);
+        showItems(held.title, withThing(held).filter(function (x) { return 'Go to' !== x.words; }).concat([{ icon: '😊', label: 'Faces and emoji', words: 'Faces', stays: true, does: function () { facesWheel(from, at); } }], headItems()), from, at);
+        if (headset) { wheelAgain = ownWheel; }
         return;
     }
-    facesWheel(from, at);
+    if (!headset) { facesWheel(from, at); return; }
+    showItems('You', [{ icon: '😊', label: 'Faces and emoji', words: 'Faces…', stays: true, does: function () { facesWheel(from, at); } }]
+        .concat(mySeat() ? [{ icon: '🧍', label: 'Stand up', words: 'Stand up', kind: 'moves', does: standUp }] : [], headItems()), from, at);
+    wheelAgain = ownWheel;
 }
 //  As many choices as fit round it; the rest on another, a step on
 var WheelFits = 12;
@@ -367,14 +415,17 @@ function showItems(name, items, from, at) {
     showWheel(name, [{ from: Ring.from, to: Ring.to, items: now }], from, at);
 }
 function facesWheel(from, at) {
-    showWheel('Faces and emoji (R)', [
+    showWheel('Faces and emoji' + (headset ? '' : ' (R)'), [
         { from: 2.4, to: 4.9, items: FaceList.map(function (f) { return { icon: f[1], label: f[2], does: function () { express({ face: f[0] }); } }; }) },
         { from: 5.2, to: 7.8, items: EmojiList.map(function (em) { return { icon: em, label: 'Emoji ' + em, does: function () { express({ emoji: em }); } }; }) },
     ], from, at);
 }
 function wheelOn(id, from, at) {
+    if (calledOff()) { return; }
     if (building.on && 0 === id.indexOf('built:')) { if (!isPicked(id)) { select(id, true); } openBuildWheel(from, at); return; }
     var o = state && state.entities.get(id), items = !o ? [] : 'person' === o.type ? withPerson(o) : withThing(o);
+    //  (whatever one points at, one's own is a step away)
+    if (headset && items.length) { items = items.concat([{ icon: '🙂', label: 'Your own wheel', words: 'You…', stays: true, does: function () { ownWheel(from, at); } }]); }
     if (items.length) { showItems(o.title || nameOf(o) || o.label || o.kind, items, from, at); } else { ownWheel(from, at); }
 }
 //  What anyone may do with a person, and with a thing: what its panel has
@@ -392,9 +443,9 @@ function withPerson(p) {
 //  What the tool in one's hand does: then a click on the thing it's for
 function toolChoices(o) {
     var aim = function (icon, words, label, how) {
-        return { icon: icon, words: words, label: label, does: function () { useAim = how; setStatus('Click the thing.'); if (state) { draw(); } } };
+        return { icon: icon, words: words, label: label, does: function () { useAim = how; setStatus(pointing('Click the thing.', 'Point at the thing and press the trigger.')); if (state) { draw(); } } };
     };
-    return 'paint' === o.tool ? [['🟥', 'red'], ['🟨', 'yellow'], ['🟩', 'green'], ['🟦', 'blue'], ['🟪', 'purple']].map(function (c) { return aim(c[0], c[1].charAt(0).toUpperCase() + c[1].slice(1), 'Paint something ' + c[1], { colour: c[1] }); }).concat([{ icon: '🎨', label: 'Every colour, in its panel', words: 'Colours', does: function () { openObject(o.id, true); } }])
+    return 'paint' === o.tool ? [['🟥', 'red'], ['🟨', 'yellow'], ['🟩', 'green'], ['🟦', 'blue'], ['🟪', 'purple']].map(function (c) { return aim(c[0], c[1].charAt(0).toUpperCase() + c[1].slice(1), 'Paint something ' + c[1], { colour: c[1] }); }).concat([{ icon: '🎨', label: 'Every colour, in its panel', words: 'Colours', page: true, does: function () { openObject(o.id, true); } }])
         : 'inflate' === o.tool ? [aim('⊕', 'Grow', 'Make something bigger', { grow: true }), aim('⊖', 'Shrink', 'Make something smaller', { grow: false })]
         : 'grab' === o.tool ? [aim('🧲', 'Grab', 'Hold something out in front of you; Throw launches it', {})]
         : 'trace' === o.tool ? [aim('〰', 'Trace', 'Show what something is connected to, or hide it again', { trace: true })] : [];
@@ -405,14 +456,15 @@ function wiresItem(id) {
 function withThing(o) {
     var built = 'built' === o.type, tid = o.id.replace(/^built:/, ''), items = [], seat = mySeat();
     var add = function (icon, words, label, does, kind) { items.push({ icon: icon, words: words, label: label, does: does, kind: kind }); };
+    var onPage = function () { items[items.length - 1].page = true; };
     var tell = function (op) { return function () { edit({ op: op, thing: tid }, sitSaid); }; };
     if (canAct()) { items = ownChoices(o); }
     if (built && canAct()) {
         if (o.heldBy === you && o.tool) { toolChoices(o).forEach(function (x) { items.push(x); }); }
         var casting = 'cast' === o.screen && !o.arcade && castingTo(o), by = handUse(o);
-        if (o.arcade) { add('🎮', 'Play', 'Play ' + o.arcade.title, function () { openArcade(o.id); }); }
-        if (casting) { add('📺', 'Watch', 'Watch what’s on it', function () { openArcade(casting.id); }); }
-        if (o.terminal) { add('🗄', 'Open', 'Open what it serves', function () { openTerminal(o.id, 'files'); }); }
+        if (o.arcade) { add('🎮', 'Play', 'Play ' + o.arcade.title, function () { openArcade(o.id); }); onPage(); }
+        if (casting) { add('📺', 'Watch', 'Watch what’s on it', function () { openArcade(casting.id); }); onPage(); }
+        if (o.terminal) { add('🗄', 'Open', 'Open what it serves', function () { openTerminal(o.id, 'files'); }); onPage(); }
         if (o.figure && o.figure.of === you) { wearItems(o, sitSaid).slice(0, buildAvail && 'live' === buildAvail.mode ? 2 : 1).forEach(function (x) { items.push(x); }); }
         if (o.takes) { add('🌀', 'Go in', 'To ' + o.takes.title, function () { send('go', { exit: o.id }); }, 'moves'); }
         if (seat && seat.thing === tid) { add('🧍', 'Stand up', 'Stand up', standUp); }
@@ -424,7 +476,7 @@ function withThing(o) {
         } else if (o.carry && !o.heldBy) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
         if (o.carry && o.away && (!o.heldBy || o.heldBy === you)) { add('🏠', 'Send home', 'Back where it was built', tell('home')); }
     }
-    add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { openObject(o.id, true); });
+    add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { if (headset) { setStatus(describe(o)); } else { openObject(o.id, true); } });
     if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }, 'moves'); }
     if (threeD && view3d && view3d.trace) { items.push(wiresItem(o.id)); }
     if (built && buildAvail && 'full' !== buildAvail.mode && window.hubMap.here()) {
@@ -444,6 +496,7 @@ svg.addEventListener('mousedown', function (e) {
     if (on) { wheelOn(on.getAttribute('data-built') || on.getAttribute('data-person'), svg, at); } else { ownWheel(svg, at); }
 });
 function closeWheel() {
+    if (handWheel) { handWheel = false; wheelAgain = null; headset.hide(); return; }
     if (wheel.hidden) { return; }
     wheel.hidden = true;
     if (wheelFrom && wheelFrom.focus) { wheelFrom.focus(); }

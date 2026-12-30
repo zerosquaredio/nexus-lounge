@@ -991,7 +991,7 @@ var throwAim = null, aimPut = false, throwCharge = 0;
 function aimThrow(tid, put) {
     throwAim = tid;
     aimPut = !!put;
-    var words = put ? 'Now click (or tap) where to put it: the floor, a table… Put down again leaves it at your feet; Escape keeps it.' : 'Now click (or tap) where to throw it.';
+    var words = headset ? 'Point where to ' + (put ? 'put' : 'throw') + ' it, and press the trigger.' : put ? 'Now click (or tap) where to put it: the floor, a table… Put down again leaves it at your feet; Escape keeps it.' : 'Now click (or tap) where to throw it.';
     if (shown) { shown.said.textContent = words; }
     setStatus(words);
 }
@@ -1264,7 +1264,7 @@ function ownChoices(o) {
     if ('built' !== o.type) {
         return (o.actions || []).map(function (a) {
             var asks = Object.keys(a.args || {}).length, said = iconed(a.label || a.name);
-            return { icon: said.icon, words: said.words, label: said.words + (WhoSaid[a.who] ? ', ' + WhoSaid[a.who] : ''), does: function () { if (asks) { openObject(o.id, true); } else { useAction(o, a, {}); } } };
+            return { icon: said.icon, words: said.words, label: said.words + (WhoSaid[a.who] ? ', ' + WhoSaid[a.who] : ''), page: asks > 0, does: function () { if (asks) { openObject(o.id, true); } else { useAction(o, a, {}); } } };
         });
     }
     var names = [];

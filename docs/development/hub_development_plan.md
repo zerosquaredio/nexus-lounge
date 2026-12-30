@@ -1332,6 +1332,33 @@ came of it, both live 2026-12-29:
 - Later: turning by steps while gliding, for who'd like that; the speed one's
   own to choose; going up and down by the stick where there's no weight.
 
+**The wheels in the headset (2026-12-30, on the test hub, not live yet).** The
+owner would like menus and building controls to be Resonite's where possible,
+so that both are worked much the same.
+
+- **Two wheels, as on the page:** one for being in the world, one for building;
+  Build mode, a choice on one's own wheel, says which. What's on each depends on
+  what one points at or holds, and on what one may do there.
+- **Opened** by B or Y (Y opens Resonite's on a Quest), just ahead of that hand:
+  the wheel of what it points at, or one's own.
+- **Chosen from** by pointing with either hand, or with the opening hand's
+  stick, then the trigger. It closes at the button again, at its middle, or when
+  the hand is taken away. Resonite's wiki doesn't say how a choice is made there
+  in VR, so this part is ours until compared.
+- **One's own** has faces, Build, how one moves (Locomotion) and Leave VR.
+- **Building:** the trigger selects a thing, or places what's being added. Copy,
+  turn, remove, undo, redo and add work from the wheel.
+- **Greyed for now**, being on the page: Inspect, Play, Watch, Open, Colours, and
+  a board object's choices that ask for words.
+- **How:** the page makes the wheels as before and hands them to the view
+  (`inHeadset`, view API 1.16); [space_wheel.js](../../hub/control/web/space_wheel.js)
+  draws them and says what was chosen.
+- **Tried** with the emulated Quest 2 only, at Medium in the arcade.
+
+- Later: Inspect's panel as a thing in the world, to be held and moved; built
+  things moved by the grip and by handles in build mode; words typed; compared
+  with Resonite's own wheel in VR (a picture of it, and how a choice is made).
+
 ### H57. More realistic physics (agreed in outline)
 
 | | |

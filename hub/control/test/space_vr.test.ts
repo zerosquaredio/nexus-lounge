@@ -56,7 +56,7 @@ function worn(me: { x: number; y?: number; z: number }, standing: any = { facing
         }
     };
     //  a hand with its stick pushed |x| right and |y| forward
-    const hand = (handedness: string, x: number, y: number, button = false) => ({ source: { handedness }, look: () => {}, stick: () => ({ x, y }), pressed: () => button });
+    const hand = (handedness: string, x: number, y: number, button = false) => ({ source: { handedness }, look: () => {}, stick: () => ({ x, y }), pressed: () => button, menu: () => false });
     //  |ms| with the |hands|' sticks so, one's figure going |by| a frame
     const push = (ms: number, hands: any[], by = { x: 0, z: 0 }) => {
         for (const x of hands) {

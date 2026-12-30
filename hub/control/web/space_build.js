@@ -156,7 +156,7 @@ export class Builder {
         //  (the ring outside them all, so it's not in the way of taking one)
         const reach = all ? this.reachOf(all) : 0;
         this.v.shapeButton.hidden = !(t && 'built' === t.type) || !!all;
-        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big, shape, shape ? [t.size, t.front, t.tilt] : 0, all, reach]) : '';
+        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big, shape, shape ? [t.size, t.front, t.tilt] : 0, all, reach, this.v.vr.on]) : '';
         if (handlesKey !== this.v.handlesKey) {
             this.v.handlesKey = handlesKey;
             if (this.v.handles) {
@@ -179,7 +179,8 @@ export class Builder {
                 }
                 if (shape) {
                     this.makeShape(t, h, big);
-                } else if (all || 'light' !== t.kind) {
+                } else if ((all || 'light' !== t.kind) && !this.v.vr.on) {
+                    //  (not in a headset: a hand can't drag them yet)
                     const turner = new Group();
                     const ring = new Mesh(new RingGeometry(0.75 + reach, 0.75 + reach + 0.35 * big, all ? 72 : 40, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.45, depthWrite: false }));
                     ring.rotation.x = -Math.PI / 2;
@@ -195,7 +196,7 @@ export class Builder {
                     this.v.turner = turner;
                 }
                 const lift = new Group();
-                lift.visible = !shape;
+                lift.visible = !shape && !this.v.vr.on;
                 lift.position.set(1.3 + reach + 0.35 * big, 0, 0);
                 const shaft = new Mesh(new CylinderGeometry(0.07 * big, 0.07 * big, 1, 8), new MeshBasicMaterial({ color: c.build }));
                 shaft.position.y = 0.5;
@@ -779,8 +780,12 @@ export class Builder {
             //  went round the room
             return;
         }
-        //  not dragged: a tap
-        const hit = p.hit || { kind: null };
+        this.tap(e, p.hit || { kind: null }, held);
+    }
+
+    //  What was pressed at |e|, not dragged: |hit| (pick), |held| a while
+    tap(e, hit, held) {
+        const zone = this.v.map.zone();
         if ('gate' === hit.kind && !held) {
             this.v.map.select('gate:' + hit.o.userData.name);
             return;

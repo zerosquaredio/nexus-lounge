@@ -1,4 +1,4 @@
-//  The view API, version 1.15 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.16 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -24,8 +24,10 @@
 //  1.12: throwAt's point with its height, y, for putting a thing down on
 //  another: throwAim is on for that too; 1.13: heldOut, where someone carries what they
 //  hold out; 1.14: and its facing, where they turned it; 1.15: steerBy, walking
-//  by the view's own stick, vrMoves and setVrMoves, how one moves in a headset)
-export const ViewApiVersion = '1.15';
+//  by the view's own stick, vrMoves and setVrMoves, how one moves in a headset;
+//  1.16: inHeadset, the wheel and what the page says, drawn by the view while a
+//  headset is worn)
+export const ViewApiVersion = '1.16';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -116,7 +118,9 @@ export const ViewCalls = {
         'pickPart', //  another one, clicked
     ],
     //  the page's drawing: told when the map draws, so the view follows
-    page: ['onDraw', 'onUse', 'onAim'],
+    //  inHeadset: { show, hide, say, own } while the view is drawn in one, and
+    //  null after: the page's wheel and words are the view's to show
+    page: ['onDraw', 'onUse', 'onAim', 'inHeadset'],
 };
 
 //  The calls that are values on the page, not functions
