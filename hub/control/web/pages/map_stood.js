@@ -111,6 +111,7 @@ function freshPanel() {
 //  Those that are old filled again, unless one is typing there; those whose
 //  thing or place is gone, closed
 function freshStood() {
+    freshSlate();
     if (!stood.length) { return; }
     var zone = state && shownZone();
     stood.slice().forEach(function (p) {

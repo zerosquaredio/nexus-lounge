@@ -1158,10 +1158,13 @@ function showUndoing() {
         b.title = x[1] ? x[2] + ' ' + x[1] : 'Nothing to ' + x[2].toLowerCase();
     });
     refreshWheel();
+    freshSlate();
 }
 function removeThing(id) { edit({ op: 'remove', thing: id.replace(/^built:/, '') }); select(null); }
 //  its panel, open at everything there is to say of it: in 3D, stood beside it
 function inspect(id) {
+    //  (in a headset, in the place: map_inspect.js)
+    if (headset) { openSlate(id); return; }
     if (standPanel(id)) {
         select(id, true);
         return;
@@ -1268,7 +1271,7 @@ function openBuildWheel(from, at) {
         items = (t.figure && !own && !t.figure.copies ? [] : [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }])
             .concat(own ? [{ icon: '🤸', label: 'How it’s posed, or floppy', words: 'Pose…', stays: true, does: function () { openPoseWheel(from, at); } }, { icon: '👕', label: 'Put it on, or swap it for the one you wear', words: 'Wear…', stays: true, does: function () { openWearWheel(from, at); } }] : [])
             .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
-                { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', page: true, does: function () { inspect(t.id); } },
+                { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
                 add, more,
                 { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
             ], undoItems(), [{ icon: '⤓', label: 'Stand it on the floor', words: 'To floor', kind: 'moves', off: floor ? '' : 'It’s on the floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } }],
@@ -1509,6 +1512,7 @@ function select(id, still) {
     also = [];
     picking = false;
     if (id) { dropLoose(id); }
+    slateFor(id);
     forgetPlaces();
     fillPanel();
     if (state) { draw(); }

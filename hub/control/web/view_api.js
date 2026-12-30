@@ -1,4 +1,4 @@
-//  The view API, version 1.18 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.19 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -27,8 +27,8 @@
 //  by the view's own stick, vrMoves and setVrMoves, how one moves in a headset;
 //  1.16: inHeadset, the wheel and what the page says, drawn by the view while a
 //  headset is worn; 1.17: vrHeight and setVrHeight, how high one is there; 1.18: inHeadset's
-//  tools and takeTool, which hand has the dev tool)
-export const ViewApiVersion = '1.18';
+//  tools and takeTool, which hand has the dev tool; 1.19: its slate, Inspect's panel)
+export const ViewApiVersion = '1.19';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -121,7 +121,7 @@ export const ViewCalls = {
         'pickPart', //  another one, clicked
     ],
     //  the page's drawing: told when the map draws, so the view follows
-    //  inHeadset: { show, hide, say, own, tools, takeTool } while the view is drawn in one, and
+    //  inHeadset: { show, hide, say, own, slate, tools, takeTool } while the view is drawn in one, and
     //  null after: the page's wheel and words are the view's to show
     page: ['onDraw', 'onUse', 'onAim', 'inHeadset'],
 };

@@ -26,7 +26,7 @@ const MadeFor = 0.5;
 const Past = 4;
 const Stick = 0.5;
 const Edges = { makes: '#5fd38a', moves: '#f0b840', danger: '#ff6b6b' };
-const Font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const Font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
 const Up = new Vector3(0, 1, 0);
 
@@ -316,7 +316,7 @@ export class HandWheel {
 
 //  |text| in at most |most| rows, no wider than |wide| dots, the last cut
 //  short where there's more
-function wrap(g, font, text, wide, most) {
+export function wrap(g, font, text, wide, most) {
     g.font = font;
     const rows = [''];
     for (const word of text.split(/\s+/)) {

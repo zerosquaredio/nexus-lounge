@@ -1391,8 +1391,8 @@ so that both are worked much the same.
 - **How:** [space_tool.js](../../hub/control/web/space_tool.js) makes and draws
   it; space_vr.js says which hand has it.
 - **Tried** with the emulated Quest 2, another person watching.
-- Later: step 3, Inspect's panel as a thing in the world. Someone who builds
-  while something's in the same hand holds both, drawn over each other.
+- Later: someone who builds while something's in the same hand holds both, drawn
+  over each other.
 
 **The dev tool, step 2 (live 2026-12-30):** built things moved by hand.
 
@@ -1412,6 +1412,43 @@ so that both are worked much the same.
   each frame (it looked for the turning knob, not drawn there).
 - Later: handles to pull in VR; doors, gates and named spots moved by hand;
   others shown a built thing on its way.
+
+**The dev tool, step 3 (on the test hub 2026-12-30; view API 1.19):** Inspect as a
+panel in the world, after Resonite's mirror settings (the owner's screenshots):
+rows of large buttons, the choice in force filled in.
+
+- **Inspect** on the building wheel stands it beside the thing, about 0.9 m from
+  one's eyes, on the side away from the tool's hand, with a line to its thing.
+  Either hand presses it by its trigger.
+- **On it:** the thing's name and description, to read; its position, angle and
+  size by minus and plus, a trigger held going on, in steps of 1, 10 or 50 cm
+  (1, 5 or 15 degrees); the whole of it smaller or larger; each put back;
+  its colour (a model's by all its materials at once); solid or not; who may pick
+  it up; Undo and Redo.
+- **The grip** of either hand carries it, and that hand's trigger and stick take it
+  nearer or farther. It turns to face one who goes round it.
+- **One at a time:** another thing selected, it's that one's, where it stands. It
+  closes at its cross, with its thing gone, in another place, or with the tool
+  put away.
+- Presses close together are sent as one change, so one Undo puts them back, and
+  the hub's limit of 60 a minute isn't met.
+- What the hub refuses while one builds is now said in the headset; before, only
+  the page's bar said it.
+- **How:** [map_inspect.js](../../hub/control/web/pages/map_inspect.js) says what's
+  on it, [space_slate.js](../../hub/control/web/space_slate.js) draws it and is
+  pointed at. Seen by oneself alone, over whatever is in front of it.
+- **Tried** with the emulated Quest 2 only, at Medium in the arcade.
+- Later: words typed there; pinned, several at once; parts, materials one by one,
+  look, seats and the rest of the page's panel; for several things selected; for
+  doors and gates.
+
+**Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
+
+- **Places as orbs:** each place one may go to as a small globe with its picture,
+  name and maker, on a table or a shelf; taken or used, one goes there, its
+  loading shown as it comes. The crystal ball is a first one.
+- **A mirror's own settings,** on a small panel at its foot: how sharp it is, its
+  shape, a mirror or a camera's view, and closed.
 
 ### H57. More realistic physics (agreed in outline)
 

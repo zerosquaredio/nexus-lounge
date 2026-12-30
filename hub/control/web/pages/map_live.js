@@ -15,6 +15,8 @@ function heard(message) {
             //  and in the bar, where a builder is looking (on a phone the
             //  status line is off the screen): a refusal never silent
             if (building.on) { lastSaid = { text: clip(String(message.said || ''), 300), ok: !!message.ok, at: Date.now() }; showBuild(); }
+            //  (nor can the bar be seen in a headset: a refusal is said there)
+            if (building.on && headset && !message.ok) { headset.say(clip(String(message.said || ''), 200)); }
         }
         //  what may be taken back now, after a change
         if (message.undoing) { building.undoing = message.undoing; showUndoing(); }

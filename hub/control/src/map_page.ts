@@ -611,7 +611,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_stood.js', 'map_update.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_stood.js', 'map_inspect.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
 const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
     pageVersion,
