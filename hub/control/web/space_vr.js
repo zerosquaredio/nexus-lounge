@@ -385,6 +385,7 @@ export class Headset {
             own: () => this.own(),
             slate: (what, told, anew) => (what ? this.slate.show(what, told, anew) : this.slate.hide()),
             keys: (what, told, anew) => (what ? this.keys.show(what, told, anew) : this.keys.hide()),
+            lineAt: way => this.keys.lineAt(way),
             tools: () => this.tools(this.wheel.by),
             takeTool: () => {
                 this.toolHand = this.wheel.by;

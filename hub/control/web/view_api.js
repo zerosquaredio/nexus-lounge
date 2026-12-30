@@ -122,7 +122,7 @@ export const ViewCalls = {
         'pickPart', //  another one, clicked
     ],
     //  the page's drawing: told when the map draws, so the view follows
-    //  inHeadset: { show, hide, say, own, slate, keys, tools, takeTool } while the view is drawn in one, and
+    //  inHeadset: { show, hide, say, own, slate, keys, lineAt, tools, takeTool } while the view is drawn in one, and
     //  null after: the page's wheel and words are the view's to show
     page: ['onDraw', 'onUse', 'onAim', 'inHeadset'],
 };

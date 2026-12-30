@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 // @ts-expect-error (plain JS, no types)
 import { Mesh, Object3D, Ray, Vector3 } from '../vendor/three/build/three.module.js';
 // @ts-expect-error (plain JS, no types)
-import { HandSlate, slateCell, slateLayout, typedLines } from '../web/space_slate.js';
+import { HandSlate, slateCell, slateLayout, typedLines, lineMove } from '../web/space_slate.js';
 
 const Em = 0.019;
 const does = () => {};
@@ -30,7 +30,7 @@ function opened() {
     const hand = () => ({ source: {}, held: false, felt: 0, ray: new Ray(new Vector3(0.2, 1.2, -0.2), new Vector3(0, 0, -1)), trigger() { return this.held; }, tick() { this.felt++; } });
     const [right, left] = [hand(), hand()];
     left.ray.direction.set(0, 0, 1);
-    s.show({ id: 'built:i1', title: 'A cup', rows }, { press: (r: number, c: number) => said.push([r, c]), closed: () => said.push('closed') }, true);
+    s.show({ id: 'built:i1', title: 'A cup', rows }, { press: (r: number, c: number) => said.push([r, c]), release: (r: number, c: number) => said.push(['up', r, c]), closed: () => said.push('closed') }, true);
     //  |h| pointed at the middle of the button |r|, |c|
     const aim = (h: any, r: number, c: number) => {
         const b = s.cells.find((x: any) => x.r === r && x.c === c);
@@ -148,7 +148,52 @@ describe("Inspect's panel in a headset", () => {
     });
 });
 
+describe('a key held for the other hand', () => {
+    const held = () => {
+        const o = opened();
+        o.s.what = { ...o.s.what, rows: [rows[0], { name: '', cells: [{ words: 'Shift', does, up: true }, { words: 'a', does }] }] };
+        o.aim(o.right, 1, 0);
+        o.right.held = true;
+        o.s.press(o.right);
+        return o;
+    };
+    it('is let go once, with its trigger, wherever its hand points by then', () => {
+        const { right, said, aim, pass } = held();
+        pass();
+        aim(right, 0, 2);
+        pass();
+        assert.deepEqual(said, [[1, 0]]);
+        right.held = false;
+        pass();
+        pass();
+        assert.deepEqual(said, [[1, 0], ['up', 1, 0]]);
+    });
+    it('is let go as the other hand takes the keyboard', () => {
+        const { s, left, said, aim } = held();
+        left.ray.origin.x = -0.4;
+        aim(left, 1, 1);
+        assert.equal(s.take(left), true);
+        assert.deepEqual(said, [[1, 0], ['up', 1, 0]]);
+    });
+});
+
 describe('what is typed, in lines', () => {
+    it('is gone through by line, up and down keeping how far along', () => {
+        const text = 'one two three\nab\nfour five';
+        const size = (t: string) => t.length;
+        const all = typedLines(size, text, 8);
+        const go = (at: number, way: string, x: any = null) => lineMove(size, text, all, at, way, x);
+        assert.deepEqual(all, [[0, 8], [8, 13], [14, 16], [17, 22], [22, 26]]);
+        assert.equal(go(2, 'end').at, 7);
+        assert.equal(go(9, 'end').at, 13);
+        assert.equal(go(11, 'home').at, 8);
+        assert.deepEqual(go(12, 'down'), { at: 16, x: 4 });
+        assert.deepEqual(go(16, 'down', 4), { at: 21, x: 4 });
+        assert.equal(go(10, 'up').at, 2);
+        assert.equal(go(2, 'up').at, 0);
+        assert.equal(go(23, 'down').at, 26);
+    });
+
     const lines = (text: string, wide: number) => typedLines((t: string) => t.length, text, wide).map(([a, b]: number[]) => text.slice(a, b));
     it('breaks at spaces, at new lines, and in a word too long', () => {
         assert.deepEqual(lines('', 5), ['']);

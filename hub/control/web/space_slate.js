@@ -53,10 +53,11 @@ export function slateLayout(rows, said, { wide = Wide, names = Names, typed = 0 
     let y = Edge + Top + said * Lines + (said ? 0.5 : 0) + (typed ? typed * TypedHigh + 0.8 : 0);
     rows.forEach((row, r) => {
         const all = row.cells.reduce((n, x) => n + (x.wide || 1), 0);
-        const room = wide - 2 * Edge - names - Gap * (row.cells.length - 1);
+        //  (each with its gap: so what's as wide in all lines up, however many)
+        const one = (wide - 2 * Edge - names + Gap) / all;
         let x = Edge + names;
         row.cells.forEach((cell, c) => {
-            const w = (room * (cell.wide || 1)) / all;
+            const w = one * (cell.wide || 1) - Gap;
             cells.push({ r, c, x, y, w, h: RowHigh });
             x += w + Gap;
         });
@@ -96,6 +97,31 @@ export function typedLines(measure, text, wide) {
     return lines;
 }
 
+//  Where |way| (up, down, home, end) leads from |at| in |text|, broken into
+//  |lines|: { at, x }, |x| being how far along its line one was going up or down
+export function lineMove(measure, text, lines, at, way, x = null) {
+    const on = lines.findLastIndex(([from]) => from <= at);
+    //  (a line broken at a space ends before it: after it is the next one)
+    const end = i => (i < lines.length - 1 && lines[i + 1][0] === lines[i][1] ? lines[i][1] - (' ' === text[lines[i][1] - 1] ? 1 : 0) : lines[i][1]);
+    if ('home' === way || 'end' === way) {
+        return { at: 'home' === way ? lines[on][0] : Math.max(at, end(on)), x: null };
+    }
+    const to = on + ('up' === way ? -1 : 1);
+    const along = x ?? measure(text.slice(lines[on][0], at));
+    if (to < 0 || to >= lines.length) {
+        return { at: to < 0 ? 0 : text.length, x: along };
+    }
+    let best = lines[to][0];
+    let next = best;
+    for (const letter of text.slice(lines[to][0], end(to))) {
+        next += letter.length;
+        if (Math.abs(measure(text.slice(lines[to][0], next)) - along) < Math.abs(measure(text.slice(lines[to][0], best)) - along)) {
+            best = next;
+        }
+    }
+    return { at: best, x: along };
+}
+
 export class HandSlate {
     //  |keys|: the keyboard, not Inspect's; |over|, the panels in front of it
     constructor(v, { keys = false, over = [] } = {}) {
@@ -111,8 +137,9 @@ export class HandSlate {
     }
 
     //  |what|: { id, title, said, rows: [{ name, cells: [{ words, small, icon,
-    //  fill, wide, on, off, does, again }] }] }, and for the keyboard
-    //  { wide, names, em, typed: { value, at, lines } }; |told|: { press(r, c, again), closed() }.
+    //  fill, wide, on, off, does, again, up }] }] }, and for the keyboard
+    //  { wide, names, em, typed: { value, at, lines } }; |told|: { press(r, c), release(r, c)
+    //  (one with |up| let go, wherever the hand points by then), closed() }.
     //  Put beside its thing if it's not open yet, or |anew|
     show(what, told, anew) {
         this.what = what;
@@ -297,6 +324,12 @@ export class HandSlate {
     //  A button held down: pressed again and again, where it may be
     goesOn(dt) {
         for (const [h, d] of this.down) {
+            if (d.up) {
+                if (!h.trigger()) {
+                    this.lift(h);
+                }
+                continue;
+            }
             const now = this.button(this.spots.get(h));
             if (!h.trigger() || !now || !now.x.again || now.b.r !== d.r || now.b.c !== d.c) {
                 this.down.delete(h);
@@ -308,6 +341,25 @@ export class HandSlate {
                 this.told.press(d.r, d.c);
             }
         }
+    }
+
+    //  What |h| holds down, let go
+    lift(h) {
+        const d = this.down.get(h);
+        this.down.delete(h);
+        if (d?.up) {
+            this.told.release(d.r, d.c);
+        }
+    }
+
+    //  Where |way| leads in what's typed
+    lineAt(way) {
+        const { value, at } = this.what.typed;
+        const { lines, measure } = this.broken;
+        const was = this.went;
+        const x = was && was.at === at && was.value === value ? was.x : null;
+        this.went = { value, ...lineMove(measure, value, lines, at, way, x) };
+        return this.went.at;
     }
 
     //  The line to its thing, so it's plain whose it is
@@ -347,11 +399,12 @@ export class HandSlate {
         if (!spot) {
             return false;
         }
+        this.lift(h);
         const on = this.button(spot);
         if (on && on.b.r < 0) {
             this.close();
         } else if (on) {
-            this.down.set(h, { r: on.b.r, c: on.b.c, left: HoldS });
+            this.down.set(h, { r: on.b.r, c: on.b.c, left: HoldS, up: !!on.x.up });
             if (this.keys) {
                 h.tick();
             }
@@ -367,7 +420,7 @@ export class HandSlate {
             return false;
         }
         this.held = { h, ...met };
-        this.down.clear();
+        [...this.down.keys()].forEach(by => this.lift(by));
         h.tick();
         return true;
     }
@@ -487,11 +540,15 @@ export class HandSlate {
             if (x.does) {
                 box(b.x, b.y, b.w, b.h, 0.35, x.fill || (x.on ? '#5b3a8c' : '#232a37'), x.on ? '#e8edf5' : '#3a4354', x.on ? 0.16 : 0.06);
             }
-            if (x.small) {
+            if (1 === x.small?.length) {
+                //  a key with two: Shift's above
+                write(x.small, cx, cy - 0.62, 0.95, b.w, { colour: '#c6cedb' });
+                write(x.words, cx, cy + 0.42, 1.3, b.w);
+            } else if (x.small) {
                 write(x.small, cx, cy - 0.62, 0.68, b.w - 0.1, { colour: '#aab3c2' });
                 write(x.words, cx, cy + 0.38, 0.98, b.w - 0.1);
             } else if (x.words) {
-                write(x.words, cx, cy, x.does && x.words.length < 2 ? 1.5 : 0.9, b.w - 0.2);
+                write(x.words, cx, cy, x.does && x.words.length < 2 ? 1.5 : this.keys ? 0.8 : 0.9, b.w - 0.1);
             }
             g.globalAlpha = 1;
         }
@@ -503,11 +560,14 @@ export class HandSlate {
     drawTyped(g, typed, box) {
         const [x, y, w] = [Edge, Edge + Top, this.wide - 2 * Edge];
         box(x, y, w, typed.lines * TypedHigh + 0.4, 0.3, '#05070b', '#8a93a5');
-        g.font = `${Typed * Dots}px ${Font}`;
+        const measure = t => {
+            g.font = `${Typed * Dots}px ${Font}`;
+            return g.measureText(t).width / Dots;
+        };
+        const lines = typedLines(measure, typed.value, w - 1);
+        this.broken = { lines, measure };
         g.textAlign = 'left';
         g.textBaseline = 'middle';
-        const measure = t => g.measureText(t).width / Dots;
-        const lines = typedLines(measure, typed.value, w - 1);
         const on = lines.findLastIndex(([from]) => from <= typed.at);
         const first = Math.max(0, Math.min(on - typed.lines + 1 + (on < lines.length - 1 && typed.lines > 1 ? 1 : 0), lines.length - typed.lines));
         lines.slice(first, first + typed.lines).forEach(([from, to], i) => {

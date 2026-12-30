@@ -1462,10 +1462,15 @@ day; the owner's: as SteamVR and others do it, and no code written twice):**
   **Name**, **Description** and, for a sign, **What it reads** on Inspect's panel
   open a keyboard below one's eyes, the text above its keys. Either hand's
   trigger types, each press counted as it goes down, whatever the other hand
-  does. ⇧ once for a capital, twice to lock; symbols; ◀ ▶ to move in the text; a
-  key held repeats (⌫, space, ◀ ▶). **Done** saves, the cross leaves it as it
-  was; the grip carries it; a real keyboard types into it too. It closes with
-  Inspect's panel. Checked in an emulated Quest 2, not yet on the owner's.
+  does. Laid out as a real one, US (the owner's, 2026-12-30): Shift both sides,
+  held by one hand while the other types, or tapped for one letter; Caps Lock;
+  both signs on a key; Enter, Back, Del, Home, End and the arrows, up and down by
+  the lines as shown; Esc. Back, Del, space and the arrows repeat, held. **Done**
+  saves, the cross leaves it as it was; the grip carries it; a real keyboard
+  types into it too. It closes with Inspect's panel. Checked in an emulated
+  Quest 2, not yet on the owner's.
+- **Later on it:** Tab, Ctrl, Alt and the function keys where they do something
+  (boards' terminals, games); copy, paste and undo; signs a US one hasn't (€, £, é).
 - **Next:** step 2, chat, and
   the wheel's choices that ask for words. Step 3, the Quest's own where there is one; keys
   touched by the hand; dictation by the hub's own Whisper (build_voice.md);
