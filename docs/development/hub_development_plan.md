@@ -1300,15 +1300,13 @@ measure of slow frames.
   panels of text in VR are wanted (quad layers need them).
 
 **Second run (2026-12-29):** smooth, and the view follows the head. Two things
-came of it, both live 2026-12-29, not tried on the real headset yet:
+came of it, both live 2026-12-29:
 
 - **Moving smoothly.** With Link's cable one turns mostly by the stick, and
   jumps and turns of 30 degrees are felt as jerks. **VR moves**, a button by
-  Enter VR, changes between jumps (as it starts), smooth, and smooth with the
-  edges clear; kept on the device. The left stick glides one along with one's
-  figure, forward being where one looks, up to 4 m/s, and pressed in one runs;
-  the right one turns one, up to 90 degrees a second. The edges of one's sight
-  are darkened meanwhile. One's eyes never slip back with a small mending of
+  Enter VR, changes between jumps (as it starts) and smooth; kept on the device. The left stick glides one along with one's
+  figure, forward being where one looks, and pressed in one runs;
+  the right one turns one, up to 90 degrees a second. One's eyes never slip back with a small mending of
   where one's figure stopped. View API 1.15: `steerBy`, `vrMoves`, `setVrMoves`.
 - **The fish tank.** Slow only when pointed at: three.js works out every corner
   of a model moved by bones each time it's asked what a ray is on, 160 ms for
@@ -1317,8 +1315,8 @@ came of it, both live 2026-12-29, not tried on the real headset yet:
   moves ([bone_pick.js](../../hub/control/web/bone_pick.js)): about 2 ms for
   the whole room. The mouse gains too, and for detailed avatars.
 
-**Third run (2026-12-29):** smooth, the tank too. Mended after it, on the test
-hub:
+**Third run (2026-12-29):** smooth, the tank too. Mended after it, live
+2026-12-29:
 
 - **Gentler.** Gliding seemed a little fast, and to start suddenly: 3 m/s at
   most now (three quarters of walking), up to it over 0.4 s, one's eyes easing
