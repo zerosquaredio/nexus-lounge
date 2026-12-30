@@ -1375,12 +1375,26 @@ so that both are worked much the same.
 - Later: what's held turned up and down too, by the left hand (the owner's
   idea). The hub keeps only which way a carried thing faces, and it lands
   upright, so this goes with the dev tool, where a built thing's lean is kept.
-- Idea, not agreed yet: **a dev tool**, as Resonite's (the owner's question,
-  2026-12-30). Build mode as a tool one holds: taking it out turns building on
-  for that hand, whose trigger selects and whose wheel is the building one,
-  while the other hand keeps the wheel for being in the world; others see it, so
-  they know who's building. Permissions as Build mode has them: it gives none.
-  On the page, Build mode as now, with the tool shown in the figure's hand.
+
+**The dev tool, step 1 (2026-12-30, on the test hub, not live yet; space 1.67,
+view API 1.18).** Build mode as something one holds, as Resonite's:
+
+- **Dev tool** on one's own wheel takes it out in the hand that opened it. That
+  hand's trigger selects and places, and its wheel is the building one; the
+  other hand's trigger, grip and wheel go on as before. **Put away** ends build
+  mode. Chosen by the other hand, the tool changes hands. **Change** on a
+  thing's wheel takes it out with that selected.
+- Gone into VR while building, it's in the right hand; in the other when that
+  controller sleeps.
+- **Others see it** in the figure's right hand, and "(building)" by the name on
+  the 2D map and in the chat's list: a person's `building`. It says only that
+  they're in build mode, and gives no permission.
+- **How:** [space_tool.js](../../hub/control/web/space_tool.js) makes and draws
+  it; space_vr.js says which hand has it.
+- **Tried** with the emulated Quest 2, another person watching.
+- Later: 2, built things moved, turned and leaned by the tool hand's grip and by
+  handles; 3, Inspect's panel as a thing in the world. Someone who builds while
+  something's in the same hand holds both, drawn over each other.
 
 ### H57. More realistic physics (agreed in outline)
 

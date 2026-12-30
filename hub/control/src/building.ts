@@ -356,13 +356,20 @@ export class Building {
         }
         this.modes.set(did, '');
         this.refresh(did);
+        this.deps.changed?.();
         return said('build.mode', this.buildingOf(did, lang).said ?? '');
     }
 
     private setOff(did: string): void {
         if (this.modes.delete(did)) {
             this.deps.building?.(did, () => ({ on: false }));
+            this.deps.changed?.();
         }
+    }
+
+    //  Whether they're in build mode: others see the tool they hold
+    building(did: string): boolean {
+        return this.modes.has(did);
     }
 
     //  Every builder's views told again, where it changed for them (the

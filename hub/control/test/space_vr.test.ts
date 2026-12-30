@@ -26,6 +26,7 @@ function worn(me: { x: number; y?: number; z: number }, standing: any = { facing
             send: (kind: string, fields: any) => sent.push([kind, fields]),
         },
         grab: { heldBy: () => null },
+        build: { on: false },
         grounds: { heightAt: () => 0 },
         setYaw: (yaw: number, quiet: boolean) => turned.push([yaw, quiet]),
         renderer: { xr: { getFrame: () => null } },
@@ -293,5 +294,34 @@ describe('how high one is in a headset, and its sticks with something held', () 
         right.trigger = () => false;
         w.h.steer(right, 0.05);
         near(w.h.floor.turn, turn);
+    });
+
+    it('has the dev tool in one hand while one builds: the one that took it, else the right', () => {
+        const w = worn({ x: 5, z: 5 });
+        const hand = (handedness: string): any => ({ source: { handedness }, grip: { add: () => {} }, body: { visible: true }, beam: { material: { color: { set: () => {} } } } });
+        const [left, right] = [hand('left'), hand('right')];
+        w.h.hands = [left, right];
+        w.v.colours = {};
+        w.v.devTools = { make: () => ({ removeFromParent: () => {} }) };
+        const which = () => {
+            w.h.toolIn();
+            return [left, right].map(h => w.h.tools(h) && !!h.tool && !h.body.visible);
+        };
+        assert.deepEqual(which(), [false, false]);
+        w.v.build.on = true;
+        assert.deepEqual(which(), [false, true]);
+        w.h.toolHand = left;
+        assert.deepEqual(which(), [true, false]);
+        //  that controller asleep
+        left.source = null;
+        assert.deepEqual(which(), [false, true]);
+        w.v.build.on = false;
+        assert.deepEqual([which(), !!right.tool, right.body.visible], [[false, false], false, true]);
+        //  taken out by the left one, before the hub has said so
+        left.source = { handedness: 'left' };
+        w.h.toolHand = left;
+        assert.deepEqual(which(), [false, false]);
+        w.v.build.on = true;
+        assert.deepEqual(which(), [true, false]);
     });
 });

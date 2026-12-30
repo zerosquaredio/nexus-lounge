@@ -1383,6 +1383,7 @@ export function createSite(deps: SiteDeps): Site {
                       streamsGone: building ? did => building!.streamsGone(did) : undefined,
                       overlay: building ? (actor, state) => building!.overlay(actor, state) : undefined,
                       drafting: building ? did => building!.drafting(did) : undefined,
+                      inBuildMode: building ? did => building!.building(did) : undefined,
                       maySee: building ? (did, place) => building!.maySee(did, place) : undefined,
                       world,
                       mobs,

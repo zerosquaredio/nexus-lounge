@@ -657,7 +657,7 @@
         var others = inZone(z.id).filter(function (p) { return p.person !== liveYou; });
         system(others.length ? 'Here: ' + others.map(function (p) {
             var pe = live.entities.get(p.person);
-            return personLabel(p.person) + (pe && pe.drafting ? ' (building)' : '') + (p.seat ? ' (sitting on ' + thingName('built:' + p.seat.thing) + ')' : p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
+            return personLabel(p.person) + (pe && (pe.drafting || pe.building) ? ' (building)' : '') + (p.seat ? ' (sitting on ' + thingName('built:' + p.seat.thing) + ')' : p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
         }).join(', ') + '.' : 'Nobody else is here.');
         //  mobs here, by their own line (build_mobs.md §4)
         mobsIn(z.id).forEach(function (e) { system(e.mob.short); });

@@ -300,8 +300,9 @@ function choose(x) {
 }
 //  ── In a headset (H56) the page can't be seen: the view draws the wheel by
 //  one's hand instead, and says what the page would. |how|: show(name, rings,
-//  { choose, closed }), hide(), say(text) and own(), its own choices for one's
-//  own wheel; null once the headset is off
+//  { choose, closed }), hide(), say(text), own(), its own choices for one's
+//  own wheel, tools(), whether the wheel's hand holds the dev tool, and
+//  takeTool(), that hand to have it; null once the headset is off
 var headset = null, handWheel = false, PageOnly = 'On the page, not in the headset yet';
 function inHeadset(how) {
     closeWheel();
@@ -322,9 +323,10 @@ function wheelInHand(name, rings) {
 function headItems() {
     if (!headset) { return []; }
     var may = buildAvail && 'full' !== buildAvail.mode && window.hubMap.here();
-    return (building.on || may ? [{ icon: '🔧', label: building.on ? 'Leave build mode' : 'Build mode: point at things to change them', words: 'Build', state: building.on ? 'on' : 'off', does: function () {
-        edit({ op: 'mode', on: !building.on }, function (r) { setStatus(String(r.said || '')); });
-    } }] : []).concat(headset.own().map(function (x) { return x.more ? Object.assign({}, x, { stays: true, does: function () { moreOf(x); } }) : x; }));
+    var mode = function (on) { edit({ op: 'mode', on: on }, function (r) { setStatus(String(r.said || '')); }); };
+    return (building.on || may ? [builds()
+        ? { icon: '🧰', label: 'Put the dev tool away', words: 'Put away', does: function () { mode(false); } }
+        : { icon: '🔧', label: building.on ? 'The dev tool, in this hand instead' : 'Take out the dev tool: this hand builds, your other goes on as before', words: 'Dev tool', does: function () { headset.takeTool(); if (!building.on) { mode(true); } } }] : []).concat(headset.own().map(function (x) { return x.more ? Object.assign({}, x, { stays: true, does: function () { moreOf(x); } }) : x; }));
 }
 //  A choice of the view's own that has more to choose from
 function moreOf(x) {
@@ -339,6 +341,9 @@ function calledOff() {
     if (was) { setStatus('Never mind, then.'); }
     return was;
 }
+//  whether the wheel being opened is for building: in a headset, only by the
+//  hand that holds the dev tool
+function builds() { return !!building.on && (!headset || headset.tools()); }
 //  how one points at something: |page| with a mouse, |hand| in a headset
 function pointing(page, hand) { return headset ? hand : page; }
 function showWheel(name, rings, from, at) {
@@ -389,14 +394,14 @@ wheel.addEventListener('mousedown', function (e) { if (1 === e.button) { e.preve
 //  R: in build mode, what's to do with the thing selected; else the faces
 //  round the middle and the emoji round them
 function openWheel(from) {
-    if (building.on) { openBuildWheel(from); return; }
+    if (builds()) { openBuildWheel(from); return; }
     ownWheel(from);
 }
 //  The middle button's (the owner's, 2026-12-28, after Resonite's two): one's
 //  own; and with the right button held, that of what's under the pointer
 function ownWheel(from, at) {
     if (calledOff()) { return; }
-    if (building.on) { if (headset) { openBuildWheel(from, at); } else { openAddWheel(from, at); } return; }
+    if (builds()) { if (headset) { openBuildWheel(from, at); } else { openAddWheel(from, at); } return; }
     //  with something in one's hand: what it does, and the faces a step on
     var held = null;
     if (state) { state.entities.forEach(function (e) { if (e.heldBy === you && 'built' === e.type) { held = e; } }); }
@@ -427,7 +432,7 @@ function facesWheel(from, at) {
 }
 function wheelOn(id, from, at) {
     if (calledOff()) { return; }
-    if (building.on && 0 === id.indexOf('built:')) { if (!isPicked(id)) { select(id, true); } openBuildWheel(from, at); return; }
+    if (builds() && 0 === id.indexOf('built:')) { if (!isPicked(id)) { select(id, true); } openBuildWheel(from, at); return; }
     var o = state && state.entities.get(id), items = !o ? [] : 'person' === o.type ? withPerson(o) : withThing(o);
     //  (whatever one points at, one's own is a step away)
     if (headset && items.length) { items = items.concat([{ icon: '🙂', label: 'Your own wheel', words: 'You…', stays: true, does: function () { ownWheel(from, at); } }]); }
@@ -485,7 +490,7 @@ function withThing(o) {
     if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }, 'moves'); }
     if (threeD && view3d && view3d.trace) { items.push(wiresItem(o.id)); }
     if (built && buildAvail && 'full' !== buildAvail.mode && window.hubMap.here()) {
-        add('🔧', 'Change', 'Build mode, with this selected', function () { edit({ op: 'mode', on: true }, function (r) { if (r.ok) { select(o.id); } else { setStatus(String(r.said || '')); } }); });
+        add('🔧', 'Change', 'Build mode, with this selected', function () { if (headset) { headset.takeTool(); } edit({ op: 'mode', on: true }, function (r) { if (r.ok) { select(o.id); } else { setStatus(String(r.said || '')); } }); });
     }
     return items;
 }

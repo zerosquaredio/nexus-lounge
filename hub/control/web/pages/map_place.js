@@ -385,7 +385,7 @@ function drawPlaced(zone) {
             pressPerson(hit, person.id);
             g.appendChild(hit);
         }
-        g.appendChild(el('text', { class: 'lbl-person' + (you_ ? ' you' : ''), x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting ? ' (building)' : '') + heightText(q.y3) + bubbleOf(person.id)));
+        g.appendChild(el('text', { class: 'lbl-person' + (you_ ? ' you' : ''), x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting || person.building ? ' (building)' : '') + heightText(q.y3) + bubbleOf(person.id)));
     });
     //  things builders made (building.ts): a small square, the way it
     //  faces, its title; walked up to or faced as anything else

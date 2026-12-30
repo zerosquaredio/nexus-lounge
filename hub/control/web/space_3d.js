@@ -42,6 +42,7 @@ import {
 import { Cables } from './space_cables.js';
 import { Taken } from './space_taken.js';
 import { HipDecks } from './space_decks.js';
+import { DevTools } from './space_tool.js';
 import { Grounds } from './space_ground.js';
 import { Effects } from './space_fx.js';
 import { Lines } from './space_lines.js';
@@ -219,6 +220,7 @@ class View3D {
         this.roomMaker = new RoomMaker(this);
         this.people = new People(this);
         this.hipDecks = new HipDecks(this);
+        this.devTools = new DevTools(this);
         this.chessPlay = new ChessPlay(this);
         this.builder = new Builder(this);
         this.grab = new Grab(this);
@@ -1976,6 +1978,7 @@ class View3D {
         this.chessPlay.chessTick();
         this.chessPlay.chessMoves(now);
         this.hipDecks.bobDecks(now / 1000);
+        this.devTools.tick(now / 1000);
         this.taken.tick(performance.now() / 1000);
         this.cables.tick('debug' === this.detail ? null : zone, now / 1000);
         this.people.showSpeakers(now / 1000);
@@ -2599,6 +2602,7 @@ class View3D {
     stop() {
         this.stopped = true;
         this.vr.stop();
+        this.devTools.stop();
         this.panels.stop();
         this.casts?.stop();
         cancelAnimationFrame(this.frame);

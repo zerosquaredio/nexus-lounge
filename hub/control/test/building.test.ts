@@ -555,7 +555,9 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         const { building, world, drafts, store, modes } = made();
         world.enter(Ben);
         world.go(Ben, 'north');
+        assert.equal(building.building(Ben), false);
         const on = await building.edit(Ben, { op: 'mode', on: true });
+        assert.equal(building.building(Ben), true, 'others see the tool he holds');
         assert.deepEqual(pick(on), [true, 'build.mode']);
         assert.match(on.said, /first change here starts a draft of The Garden/);
         assert.deepEqual(modes.at(-1), [Ben, { on: true, mode: 'draft', place: 'zone:garden', drafting: false, said: on.said }]);
@@ -2226,7 +2228,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.66', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.67', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool', 'partition', 'figure']);
     });

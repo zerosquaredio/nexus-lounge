@@ -4,7 +4,8 @@
 //  hold of a thing and lets it go (space_grab.js), thrown by the hand's own
 //  swing; the stick turns one, or what one holds while the trigger's held too. The menu button (B or Y, as
 //  Resonite's) opens the wheel of what one points at, or one's own, by that
-//  hand (space_wheel.js).
+//  hand (space_wheel.js). In build mode one hand holds the dev tool
+//  (space_tool.js): its trigger and wheel build, the other's go on as before.
 //
 //  Or one moves smoothly, for those who'd rather: the left stick glides one
 //  along with one's figure, and the right one turns one (Moves).
@@ -193,6 +194,7 @@ class Hand {
         for (const [type, fn] of Object.entries(this.heard)) {
             this.aim.removeEventListener(type, fn);
         }
+        this.tool?.removeFromParent();
         this.aim.remove(this.beam);
         this.grip.remove(this.body);
         for (const o of [this.beam, this.dot, ...this.body.children]) {
@@ -363,9 +365,47 @@ export class Headset {
             hide: () => this.wheel.hide(),
             say: text => this.say(text),
             own: () => this.own(),
+            tools: () => this.tools(this.wheel.by),
+            takeTool: () => {
+                this.toolHand = this.wheel.by;
+            },
         });
         v.builder.showBuild();
         this.help();
+    }
+
+    //  Whether |h| holds the dev tool
+    tools(h) {
+        return !!h && this.v.build.on && this.toolHand === h;
+    }
+
+    //  The dev tool in a hand while one builds: the one it was taken out by,
+    //  else the right one; and in the other when that one's gone
+    toolIn() {
+        const { v } = this;
+        const on = v.build.on;
+        if (on && !this.toolHand?.source) {
+            const here = this.hands.filter(h => h.source);
+            this.toolHand = here.find(h => 'right' === h.source.handedness) || here[0] || null;
+        } else if (!on && this.built) {
+            this.toolHand = null;
+        }
+        this.built = on;
+        for (const h of this.hands) {
+            const has = this.tools(h);
+            if (has === !!h.tool) {
+                continue;
+            }
+            if (has) {
+                h.tool = v.devTools.make();
+                h.grip.add(h.tool);
+            } else {
+                h.tool.removeFromParent();
+                h.tool = null;
+            }
+            h.body.visible = !has;
+            h.beam.material.color.set(has ? v.colours.build : v.colours.accent);
+        }
     }
 
     //  Out of the headset: the page's view as it was
@@ -384,6 +424,8 @@ export class Headset {
         });
         this.on = false;
         InHeadset.value = 0;
+        this.toolHand = null;
+        this.built = false;
         this.hands = [];
         for (const o of [this.dark, this.ring, this.words].filter(Boolean)) {
             o.removeFromParent();
@@ -447,6 +489,7 @@ export class Headset {
         this.headAt();
         this.push = null;
         this.spinTo = 0;
+        this.toolIn();
         for (const h of this.hands) {
             h.look();
             const menu = h.menu();
@@ -828,7 +871,7 @@ export class Headset {
             v.click(h, 'use');
             return;
         }
-        if (v.build.on) {
+        if (this.tools(h)) {
             const hit = v.builder.pick(h);
             if (v.map.armed() ? 'floor' === hit.kind : 'built' === hit.kind) {
                 v.builder.tap(h, hit, false);
@@ -875,7 +918,7 @@ export class Headset {
         const on = v.grab.heldBy(h) ? null : this.under(h);
         this.wheel.by = h;
         //  (what one stands on is only floor, unless it's to be changed)
-        if (on && on.far <= FarMost && Wheeled.includes(on.d.kind) && (v.build.on || !this.standAt(on, v.map.zone()))) {
+        if (on && on.far <= FarMost && Wheeled.includes(on.d.kind) && (this.tools(h) || !this.standAt(on, v.map.zone()))) {
             v.map.wheelOn(on.d.id);
         } else {
             v.map.ownWheel();

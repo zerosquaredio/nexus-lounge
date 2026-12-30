@@ -138,6 +138,8 @@ export interface PersonEntity {
     //  building a draft where they stand (H36 step 3b), so what they do
     //  there, unseen by others, is explained
     drafting?: boolean;
+    //  in build mode, the dev tool in their hand (1.67)
+    building?: boolean;
     //  the built thing in their place they're using now (its terminal, or
     //  its panel, is open), where a cable shows for it: only that they use
     //  it, never what for
@@ -593,6 +595,8 @@ export interface LiveSources {
     //  drafting where they stand, a mark others see
     overlay?: (actor: string, state: LiveState) => LiveState;
     drafting?: (did: string) => boolean;
+    //  and whether they're in build mode, seen as the dev tool they hold
+    inBuildMode?: (did: string) => boolean;
     //  whether someone may see a place dug in a draft (its builder and
     //  those they share it with; building.ts maySee): such places are
     //  hidden as boards' shut rooms are, but from everyone else
@@ -977,7 +981,7 @@ export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [
             ...leaves.sort(byId),
             ...zones,
             ...rooms,
-            ...[...people.values()].sort(byId).map(p => (p.did && s.drafting?.(p.did) ? { ...p, drafting: true } : p)),
+            ...[...people.values()].sort(byId).map(p => (p.did && s.drafting?.(p.did) ? { ...p, drafting: true } : p)).map(p => (p.did && s.inBuildMode?.(p.did) ? { ...p, building: true } : p)),
             ...objects.sort(byId),
             ...things,
             //  built things, each wearing the hub's look for its kind
