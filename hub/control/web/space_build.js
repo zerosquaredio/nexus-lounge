@@ -18,6 +18,12 @@ const Grid = 0.25;
 const HandReach = 12;
 
 const TurnStep = 15;
+//  held by a hand in a headset: leaned by so many degrees, and so far at most;
+//  this near a level, on it; moved less than this, not moved (metres)
+const LeanStep = 5;
+const LeanMost = 90;
+const NearLevel = 0.08;
+const HardlyMoved = 0.02;
 
 const snapTo = (v, fine) => (fine ? Math.round(v * 100) / 100 : Math.round(v / Grid) * Grid);
 
@@ -291,7 +297,10 @@ export class Builder {
                     mark.position.set(was.p.x - middle.x, was.p.y - middle.y + 0.025, was.p.z - middle.z);
                 }
             }
-            this.v.turner.rotation.y = Math.PI - rad((d && 'turn' === d.kind && d.deg) || 0);
+            //  (none in a headset)
+            if (this.v.turner) {
+                this.v.turner.rotation.y = Math.PI - rad((d && 'turn' === d.kind && d.deg) || 0);
+            }
             return;
         }
         h.position.copy(m.group.position);
@@ -511,10 +520,11 @@ export class Builder {
     //  if it's one of them; as far off as it was taken, wherever it's pointed
     carry(e) {
         const hit = this.pick(e);
-        if ('built' !== hit.kind || this.v.map.armed()) {
-            return null;
-        }
-        const id = hit.o.userData.id;
+        return 'built' === hit.kind && !this.v.map.armed() ? this.take(hit.o.userData.id, hit.point) : null;
+    }
+
+    //  |id| taken hold of at |point|, or all those selected with it
+    take(id, point) {
         const all = this.several();
         const group = all && all.includes(id) ? this.middleOf(all) : null;
         const m = this.v.movers.get(id);
@@ -522,7 +532,7 @@ export class Builder {
         if (!from) {
             return null;
         }
-        return { ...this.hold(id, hit.point, from), ...(group ? { group } : {}) };
+        return { ...this.hold(id, point, from), ...(group ? { group } : {}) };
     }
 
     //  |id| held by the |point| of it pointed at (in play too: space_grab.js)
@@ -551,12 +561,71 @@ export class Builder {
             at.z = me.z + (at.z - me.z) * k;
         }
         const p = outlineOf(zone.layout.size).inside({ x: snap(at.x), z: snap(at.z) });
-        const y = snap(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)));
+        let y = snap(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)));
+        if (d.built) {
+            //  (by a hand: on the floor, or as high as it was, when near that)
+            y = [d.from.y, 0].find(n => Math.abs(y - n) < NearLevel) ?? y;
+        }
         if (d.group) {
-            this.groupTo(d, { x: p.x - d.from.x, y: y - d.from.y, z: p.z - d.from.z }, 0);
+            this.groupTo(d, { x: p.x - d.from.x, y: y - d.from.y, z: p.z - d.from.z }, d.turned || 0);
             return;
         }
         d.preview = { x: p.x, y, z: p.z, ...(undefined !== d.shown ? { facing: d.shown } : {}) };
+    }
+
+    //  A hand's hold: what it holds turned |deg| further
+    turnHeld(d, deg) {
+        const t = this.v.map.state().entities.get(d.id);
+        if (d.group) {
+            d.turned = (((d.turned || 0) + deg) % 360 + 360) % 360;
+        } else if (t && 'light' !== t.kind) {
+            d.shown = ((Math.round((d.shown ?? t.facing ?? 0) / deg) * deg + deg) % 360 + 360) % 360;
+        }
+    }
+
+    //  And its top leaned |x| to the right or |y| away, as one looks (|turn|):
+    //  the way it can lean that's nearest that (not several at once)
+    leanHeld(d, x, y, turn) {
+        const m = this.v.movers.get(d.id);
+        const t = this.v.map.state().entities.get(d.id);
+        const lean = this.v.people.leanOf(d.id);
+        if (d.group || !m || !t || !lean) {
+            return;
+        }
+        const way = new Vector3(x, 0, -y).applyAxisAngle(new Vector3(0, 1, 0), turn - m.group.rotation.y);
+        const was = d.tilt || { forward: 0, side: 0, ...t.tilt };
+        const next = (n, by) => Math.max(-LeanMost, Math.min(LeanMost, Math.round(n / LeanStep) * LeanStep + Math.sign(by) * LeanStep));
+        d.tilt = Math.abs(way.z) >= Math.abs(way.x) ? { ...was, forward: next(was.forward, way.z) } : { ...was, side: next(was.side, -way.x) };
+        this.drawLean(d.id, d.tilt);
+    }
+
+    drawLean(id, tilt) {
+        const lean = this.v.people.leanOf(id);
+        if (lean) {
+            lean.rotation.x = rad(tilt?.forward || 0);
+            lean.rotation.z = rad(tilt?.side || 0);
+        }
+    }
+
+    //  Let go by the hand: put there, all in one edit; or back, if |over|
+    letGo(d, over) {
+        const by = d.group ? d.by : d.preview && new Vector3().copy(d.preview).sub(d.from);
+        const went = by && Math.hypot(by.x, by.y, by.z) >= HardlyMoved;
+        if (over || !(went || undefined !== d.shown || d.turned || d.tilt)) {
+            if (d.tilt) {
+                this.drawLean(d.id, this.v.map.state().entities.get(d.id)?.tilt);
+            }
+            if (!over && !d.group) {
+                this.v.map.select(d.id);
+            }
+            return;
+        }
+        for (const p of [d.by, d.preview].filter(Boolean)) {
+            for (const k of ['x', 'y', 'z']) {
+                p[k] = snapTo(p[k], true);
+            }
+        }
+        this.finishDrag(d);
     }
 
     //  The mouse wheel while one's carried: farther, or nearer. Whether it was
@@ -867,7 +936,13 @@ export class Builder {
             const at = d.preview.y > 0.001 ? { x: d.preview.x, y: d.preview.y, z: d.preview.z } : { x: d.preview.x, z: d.preview.z };
             this.v.settle = { id: d.id, preview: d.preview, until };
             this.v.map.select(d.id);
-            this.v.map.edit({ op: 'move', thing: id, at }, r => this.answered(r));
+            const more = { ...(undefined !== d.shown ? { facing: d.shown } : {}), ...(d.tilt ? { tilt: d.tilt } : {}) };
+            this.v.map.edit({ op: 'move', thing: id, at, ...more }, r => {
+                this.answered(r);
+                if (d.tilt && !(r && r.ok)) {
+                    this.drawLean(d.id, this.v.map.state().entities.get(d.id)?.tilt);
+                }
+            });
         } else if ('turn' === d.kind && d.preview) {
             this.v.settle = { id: d.id, preview: d.preview, until };
             this.v.map.edit({ op: 'move', thing: id, facing: d.facing }, r => this.answered(r));

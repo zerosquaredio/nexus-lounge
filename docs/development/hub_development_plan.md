@@ -1391,9 +1391,28 @@ so that both are worked much the same.
 - **How:** [space_tool.js](../../hub/control/web/space_tool.js) makes and draws
   it; space_vr.js says which hand has it.
 - **Tried** with the emulated Quest 2, another person watching.
-- Later: 2, built things moved, turned and leaned by the tool hand's grip and by
-  handles; 3, Inspect's panel as a thing in the world. Someone who builds while
-  something's in the same hand holds both, drawn over each other.
+- Later: step 3, Inspect's panel as a thing in the world. Someone who builds
+  while something's in the same hand holds both, drawn over each other.
+
+**The dev tool, step 2 (2026-12-30, on the test hub, not live yet):** built
+things moved by hand.
+
+- **The tool hand's grip** takes hold of any thing built, or all those selected
+  if it's one of them: what it points at, or what it touches (small things
+  only, as one may stand inside a house). It stays where it's let go, in the air
+  too; within 8 cm of the floor, or of the height it was at, it goes to that.
+- **With its trigger held too,** the stick turns it by 15 degrees a step, or
+  takes it nearer or farther. It doesn't turn with the hand, so it stays square
+  to the room.
+- **The other hand's trigger and stick** lean it by 5 degrees a step, away from
+  one, toward one or to the side (the owner's idea). One thing at a time only.
+  Without that trigger, that stick still moves one.
+- **One edit** as it's let go, so one Undo puts it all back. Others see it move
+  then, not on the way, as when it's moved on the page.
+- **Mended with it:** with several things selected in a headset the view failed
+  each frame (it looked for the turning knob, not drawn there).
+- Later: handles to pull in VR; doors, gates and named spots moved by hand;
+  others shown a built thing on its way.
 
 ### H57. More realistic physics (agreed in outline)
 

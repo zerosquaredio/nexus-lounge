@@ -324,4 +324,32 @@ describe('how high one is in a headset, and its sticks with something held', () 
         w.v.build.on = true;
         assert.deepEqual(which(), [true, false]);
     });
+
+    it('with something built held: turned by steps with its own trigger, leaned by the other hand with its trigger', () => {
+        const w = worn({ x: 5, z: 5 });
+        const done: any[] = [];
+        const built = { built: true, far: 2 };
+        const stick = (h: any, x: number, y: number, trigger: boolean) => Object.assign(h, { stick: () => ({ x, y }), trigger: () => trigger, tick: () => {} });
+        const [left, right] = [w.hand('left', 0, 0) as any, w.hand('right', 0, 0) as any];
+        w.v.grab = { heldBy: (h: any) => (h === right ? built : null), built: () => built };
+        w.v.builder = { turnHeld: (_: any, deg: number) => done.push(['turn', deg]), leanHeld: (_: any, x: number, y: number) => done.push(['lean', x, y]) };
+        stick(right, 1, 0, true);
+        w.h.steer(right, 0.05);
+        w.h.steer(right, 0.05);
+        assert.deepEqual(done.splice(0), [['turn', 15]], 'a step at once, the next only after a while');
+        for (let k = 0; k < 5; k++) {
+            w.h.steer(right, 0.05);
+        }
+        assert.deepEqual(done.splice(0), [['turn', 15]]);
+        stick(left, 0, 1, true);
+        w.h.steer(left, 0.05);
+        assert.deepEqual(done.splice(0), [['lean', 0, 1]]);
+        //  without its trigger that stick is one's own
+        stick(left, 1, 0, false);
+        left.turned = false;
+        const turn = w.h.floor.turn;
+        w.h.steer(left, 0.05);
+        assert.deepEqual(done, []);
+        assert.notEqual(w.h.floor.turn, turn);
+    });
 });

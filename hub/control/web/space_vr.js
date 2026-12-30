@@ -43,6 +43,10 @@ const StickLeast = 0.6;
 const TurnDeg = 30;
 const HeldTurnDeg = 120;
 const HeldFar = 2.5;
+//  building, by steps: so many degrees each, the next this long after while the
+//  stick's still pushed (seconds)
+const BuiltTurnDeg = 15;
+const StepS = 0.25;
 //  how high one's eyes are at the least, standing, and in a seat there: one
 //  sitting at home is lifted to that (metres). How high they are is taken as it
 //  has been the same, within |Level|, for |LevelS| seconds; and again once
@@ -77,6 +81,8 @@ const PutElsewhere = 0.6;
 
 //  a hand this near a thing takes hold of it whichever way it points
 const Touching = 0.1;
+//  with the dev tool, no larger than this (metres, corner to corner)
+const TouchMost = 1.8;
 //  a blink, dark at once and light again (ms); words before one, and how long
 const BlinkMs = 260;
 const SaidMs = 7000;
@@ -647,9 +653,18 @@ export class Headset {
             if (Math.abs(s.y) >= StickLeast) {
                 held.far = Math.max(0.05, Math.min(FarMost, Math.max(held.far, s.y > 0 ? 0.3 : 0) * HeldFar ** (s.y * dt)));
             }
-            if (Math.abs(s.x) >= StickLeast) {
+            if (held.built) {
+                this.steps(h, Math.abs(s.x) >= StickLeast, dt, () => this.v.builder.turnHeld(held, Math.sign(s.x) * BuiltTurnDeg));
+            } else if (Math.abs(s.x) >= StickLeast) {
                 held.by = (held.by || 0) + s.x * HeldTurnDeg * dt;
             }
+            h.turned = true;
+            return;
+        }
+        //  the other hand's, while the dev tool's holds something: that leaned
+        const built = held ? null : this.v.grab.built?.();
+        if (built && h.trigger()) {
+            this.steps(h, Math.hypot(s.x, s.y) >= StickLeast, dt, () => this.v.builder.leanHeld(built, s.x, s.y, this.head.turn));
             h.turned = true;
             return;
         }
@@ -674,6 +689,16 @@ export class Headset {
         } else if (!h.turned) {
             h.turned = true;
             this.turnTo(this.head.turn - (Math.sign(s.x) * TurnDeg * Math.PI) / 180);
+        }
+    }
+
+    //  |does| at once as |h|'s stick is |pushed|, and again as long as it is
+    steps(h, pushed, dt, does) {
+        h.stepIn = pushed ? (h.stepIn || 0) - dt : 0;
+        if (pushed && h.stepIn <= 0) {
+            h.stepIn = StepS;
+            does();
+            h.tick();
         }
     }
 
@@ -863,7 +888,7 @@ export class Headset {
             return;
         }
         //  (holding something, its trigger gives the stick to that: steer)
-        if (v.grab.heldBy(h)) {
+        if (v.grab.heldBy(h) || v.grab.built()) {
             return;
         }
         //  aimed (Put down, Throw, a tool, something new to stand there): there
@@ -935,15 +960,21 @@ export class Headset {
         ];
     }
 
-    //  What |h| touches that may be picked up, as if it pointed at it
-    touched(h) {
+    //  What |h| touches that may be picked up, as if it pointed at it; |any|:
+    //  whatever's built, but for the large
+    touched(h, any = false) {
         const at = new Vector3().setFromMatrixPosition(h.grip.matrixWorld);
         let best = null;
         for (const [id, m] of this.v.movers) {
-            if ('built' !== m.group.userData.kind || !m.item.carry || m.group.position.distanceTo(at) > 3) {
+            if ('built' !== m.group.userData.kind || !(any || m.item.carry) || m.group.position.distanceTo(at) > 3) {
                 continue;
             }
-            const far = this.v.boxOf(m.group).distanceToPoint(at);
+            const box = this.v.boxOf(m.group);
+            //  (one may be standing in a house: large things by pointing)
+            if (any && box.getSize(new Vector3()).length() > TouchMost) {
+                continue;
+            }
+            const far = box.distanceToPoint(at);
             if (far <= Touching && (!best || far < best.near)) {
                 best = { d: m.group.userData.id ? m.group.userData : { kind: 'built', id }, point: h.ray.origin.clone(), far: 0.001, near: far };
             }

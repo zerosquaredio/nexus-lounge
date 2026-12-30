@@ -24,6 +24,7 @@ const SpreadThen = 1.4;
 const Hints = {
     mouse: 'The mouse wheel takes it nearer or farther; with Shift, it turns it.',
     touch: 'A second finger turns it (twist), or takes it nearer or farther (pinch).',
+    build: 'It stays where you let go. With the trigger held too, the stick turns it, or moves it nearer or farther. The other hand’s trigger and stick lean it.',
     hand: 'Turn your hand to turn it. Hold the trigger too, and the stick turns it, or moves it nearer or farther. Swing as you let go to throw it.',
 };
 //  how often what's behind a thing held is looked for (ms)
@@ -92,6 +93,10 @@ export class Grab {
             return;
         }
         h.look();
+        if (this.v.vr.tools(h)) {
+            this.build(h);
+            return;
+        }
         const on = this.v.vr.touched(h) || this.v.under(h);
         if (!on || !this.v.map.here()) {
             return;
@@ -108,6 +113,33 @@ export class Grab {
         } else if (this.press === p) {
             this.stop();
         }
+    }
+
+    //  The grip of the hand with the dev tool: any thing built, or all those
+    //  selected, moved to where it lets go
+    build(h) {
+        const { v } = this;
+        const near = v.map.armed() ? null : v.vr.touched(h, true);
+        const drag = near ? v.builder.take(near.d.id, near.point) : v.builder.carry(h);
+        if (!drag) {
+            return;
+        }
+        drag.built = drag.hand = true;
+        drag.far = h.ray.origin.distanceTo(drag.from.clone().add(drag.grab));
+        this.press = { hand: h, drag };
+        this.last = h;
+        v.drag = drag;
+        h.tick();
+        if (!this.hinted.build) {
+            this.hinted.build = true;
+            v.say(Hints.build);
+        }
+    }
+
+    //  What the dev tool's hand holds, or null
+    built() {
+        const d = this.press && this.press.drag;
+        return d && d.built ? d : null;
     }
 
     //  What |h| holds, if it does
@@ -312,6 +344,10 @@ export class Grab {
     along() {
         const drag = this.press && this.press.drag;
         if (drag && this.v.drag === drag && this.last) {
+            if (drag.built) {
+                this.v.builder.carryTo(this.last);
+                return;
+            }
             const now = performance.now();
             if (now - (drag.looked || 0) >= LookMs) {
                 drag.looked = now;
@@ -429,6 +465,10 @@ export class Grab {
             return true;
         }
         this.v.drag = null;
+        if (drag.built) {
+            this.v.builder.letGo(drag, 'pointerup' !== e.type);
+            return true;
+        }
         const at = { ...(drag.preview || drag.from), ...this.facing(drag) };
         //  drawn there until the hub has it on its way
         const v = drag.preview && 'pointerup' === e.type ? this.swing(drag) : null;
