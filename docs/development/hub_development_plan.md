@@ -1317,6 +1317,20 @@ came of it, both live 2026-12-29, not tried on the real headset yet:
   moves ([bone_pick.js](../../hub/control/web/bone_pick.js)): about 2 ms for
   the whole room. The mouse gains too, and for detailed avatars.
 
+**Third run (2026-12-29):** smooth, the tank too. Mended after it, on the test
+hub:
+
+- **Gentler.** Gliding seemed a little fast, and to start suddenly: 3 m/s at
+  most now (three quarters of walking), up to it over 0.4 s, one's eyes easing
+  after one's figure as it starts and stops (0.13 s), and turning eased (0.08 s).
+- **The dark edges taken out:** they didn't help the owner, so VR moves is
+  jumps or smooth alone.
+- **Two pink fish** swam backwards and upside down: turned, in both versions of
+  the tank (`art-drafts/apartment/tools/aquarium_turn.py`).
+- **Fish left out of a close look:** three.js works out where a model moved by
+  bones is once, as it's first drawn, so one that had swum off since wasn't
+  drawn where it was now. `bone_pick.js` looks again five times a second.
+
 - Later: turning by steps while gliding, for who'd like that; the speed one's
   own to choose; going up and down by the stick where there's no weight.
 

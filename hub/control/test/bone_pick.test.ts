@@ -7,7 +7,7 @@ import * as Three from '../vendor/three/build/three.module.js';
 // @ts-expect-error (plain JS, no types)
 import { ExactMost } from '../web/bone_pick.js';
 
-const { Bone, BoxGeometry, Float32BufferAttribute, MeshBasicMaterial, Raycaster, Scene, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } = Three;
+const { Bone, BoxGeometry, Float32BufferAttribute, Frustum, Matrix4, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } = Three;
 
 //  a post 2 m high, its lower half moved by one bone and its upper by another
 function post(rows: number, scale = 1) {
@@ -57,6 +57,27 @@ describe('what a pointer is on, of a model moved by bones', () => {
             assert.equal(at(scene, 3, 0.5)?.object, mesh);
         });
     }
+
+    it('is in view where its bones have taken it, and not where they were', () => {
+        const { scene, mesh, high } = post(4);
+        const from = new PerspectiveCamera(10, 1, 0.1, 100);
+        const seen = (x: number) => {
+            from.position.set(x, 1.5, 5);
+            from.updateMatrixWorld(true);
+            return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(from.projectionMatrix, from.matrixWorldInverse)).intersectsObject(mesh);
+        };
+        assert.equal(seen(3), true);
+        assert.equal(seen(9), false);
+        high.position.x = 6;
+        const now = performance.now;
+        performance.now = () => now.call(performance) + 1000;
+        try {
+            scene.updateMatrixWorld(true);
+            assert.equal(seen(9), true);
+        } finally {
+            performance.now = now;
+        }
+    });
 
     it('at another size too, and not past how far one looks', () => {
         const { scene, mesh } = post(1000, 0.5);

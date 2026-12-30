@@ -190,15 +190,14 @@ is there only when the browser finds a headset; iPhones don't have it.
 - **A step in your own room** is a step in the place.
 
 If you'd rather glide than jump, press **VR moves**, beside **Enter VR**,
-before you put the headset on. It changes between three ways, and is kept on
+before you put the headset on. It changes between two ways, and is kept on
 that device:
 
 - **Jumps:** as above. It starts this way, as it's the kindest to the stomach.
 - **Smooth:** the left stick moves you, forward being where you look: push it
   gently to go slowly, or press it in to run until you let go. The right stick
-  turns you for as long as you push it. The edges of your sight darken as you
-  move, which helps if moving this way makes you queasy.
-- **Smooth, edges clear:** the same, without the darkening.
+  turns you for as long as you push it. You start and stop gently. If moving
+  this way makes you queasy, go back to jumps.
 
 The trigger still jumps to where you point. While a hand holds something, its
 stick moves and turns that instead of you.

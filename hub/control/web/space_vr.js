@@ -5,8 +5,7 @@
 //  swing; the stick turns one, or what one holds.
 //
 //  Or one moves smoothly, for those who'd rather: the left stick glides one
-//  along with one's figure, the right one turns one, and the edges of one's
-//  sight are darkened meanwhile unless one says not (Moves).
+//  along with one's figure, and the right one turns one (Moves).
 //
 //  One's figure walks, as the hub has it; one's eyes don't ride along with it
 //  (that makes people ill): they're put down where one pointed at once, and
@@ -15,7 +14,7 @@
 
 import {
     BackSide, BoxGeometry, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
-    PlaneGeometry, Quaternion, Ray, RingGeometry, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3,
+    PlaneGeometry, Quaternion, Ray, RingGeometry, SphereGeometry, SRGBColorSpace, Vector3,
 } from '../vendor/three/build/three.module.js';
 import { DetailNames } from './space_common.js';
 import { InHeadset } from './space_labels.js';
@@ -39,19 +38,25 @@ const TurnDeg = 30;
 const HeldTurnDeg = 120;
 const HeldFar = 2.5;
 //  how one moves, as the page keeps it, and says it on its button
-const Moves = { jumps: 'VR moves: jumps', smooth: 'VR moves: smooth', 'smooth-open': 'VR moves: smooth, edges clear' };
+const Moves = { jumps: 'VR moves: jumps', smooth: 'VR moves: smooth' };
 //  moving smoothly: a stick counts from here; how fast it turns one at most
 //  (degrees a second); how far one's eyes may be from one's figure as they go
 //  along together, and a move this large at once is a blink (metres)
 const SmoothLeast = 0.2;
 const SmoothTurnDeg = 90;
+//  gliding, the most of one's walking speed (at one's own size, all of it
+//  feels too fast), and how soon one is up to it (seconds); and how gently
+//  one's eyes, and one's turning, start and stop (seconds, about two thirds
+//  of the way)
+const GlideMost = 0.75;
+const PaceS = 0.5;
+const EaseS = 0.13;
+const SpinS = 0.08;
+//  what's left of it, hardly to be seen (metres)
+const Rested = 0.005;
 const Apart = 0.3;
 const PutElsewhere = 0.6;
-//  the edges of one's sight darkened: from this far off the middle at their
-//  darkest, over so many degrees, and how quickly they come and go (a second)
-const EdgeDeg = 34;
-const EdgeSoftDeg = 14;
-const EdgeRate = 8;
+
 //  a hand this near a thing takes hold of it whichever way it points
 const Touching = 0.1;
 //  a blink, dark at once and light again (ms); words before one, and how long
@@ -81,24 +86,6 @@ const unpicked = o => {
 
 //  How far a stick is pushed, 0 where it hardly is, to 1
 const pushed = n => (Math.abs(n) < SmoothLeast ? 0 : (Math.sign(n) * (Math.min(1, Math.abs(n)) - SmoothLeast)) / (1 - SmoothLeast));
-
-//  The edges of one's sight darkened by |strength| (0 to 1), drawn before
-//  each eye alike, whichever way it looks
-const edges = () =>
-    new ShaderMaterial({
-        uniforms: { strength: { value: 0 } },
-        vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform float strength; varying vec3 way;
-void main() {
-    float off = degrees(acos(clamp(-normalize(way).z, -1.0, 1.0)));
-    float from = mix(75.0, ${EdgeDeg.toFixed(1)}, strength);
-    gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(from, from + ${EdgeSoftDeg.toFixed(1)}, off));
-}`,
-        side: BackSide,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-    });
 
 //  A hand's controller: a pointer as the mouse is one, by its |ray|
 class Hand {
@@ -192,10 +179,11 @@ export class Headset {
         this.head = { at: new Vector3(), turn: 0, own: new Vector3(), ownTurn: 0 };
     }
 
-    //  How one moves: 'jumps', 'smooth' or 'smooth-open' (Moves)
+    //  How one moves: 'jumps' or 'smooth' (Moves)
     moves() {
         const how = this.v.map.vrMoves ? this.v.map.vrMoves() : 'jumps';
-        return how in Moves ? how : 'jumps';
+        //  ('smooth-open' was one of its own for a day)
+        return how in Moves ? how : 'smooth-open' === how ? 'smooth' : 'jumps';
     }
 
     nextMoves() {
@@ -318,16 +306,12 @@ export class Headset {
         this.dark = unpicked(new Mesh(new SphereGeometry(0.4, 16, 12), flat({ color: 0, side: BackSide, opacity: 0 })));
         this.dark.renderOrder = 1000;
         this.dark.frustumCulled = false;
-        this.edge = unpicked(new Mesh(new SphereGeometry(1, 32, 24), edges()));
-        this.edge.renderOrder = 890;
-        this.edge.frustumCulled = false;
-        this.edge.visible = false;
         this.ring = unpicked(new Mesh(new RingGeometry(0.2, 0.26, 40).rotateX(-Math.PI / 2), flat({ color: v.colours.accent, side: DoubleSide, opacity: 0.8, depthTest: true })));
         this.ring.visible = false;
         this.words = unpicked(new Mesh(new PlaneGeometry(1, 1), flat({})));
         this.words.renderOrder = 900;
         this.words.visible = false;
-        v.scene.add(this.dark, this.edge, this.ring, this.words);
+        v.scene.add(this.dark, this.ring, this.words);
         cancelAnimationFrame(v.frame);
         v.vrButton.textContent = 'Leave VR';
         this.help();
@@ -348,7 +332,7 @@ export class Headset {
         this.on = false;
         InHeadset.value = 0;
         this.hands = [];
-        for (const o of [this.dark, this.edge, this.ring, this.words].filter(Boolean)) {
+        for (const o of [this.dark, this.ring, this.words].filter(Boolean)) {
             o.removeFromParent();
             o.geometry.dispose();
             o.material.map?.dispose();
@@ -407,10 +391,15 @@ export class Headset {
         }
         this.headAt();
         this.push = null;
-        this.turning = 0;
+        this.spinTo = 0;
         for (const h of this.hands) {
             h.look();
             this.steer(h, dt);
+        }
+        //  turning smoothly, up to its speed and down again
+        this.spin = (this.spin || 0) + (this.spinTo - (this.spin || 0)) * (1 - Math.exp(-dt / SpinS));
+        if (Math.abs(this.spin) > 0.01) {
+            this.turnTo(this.head.turn - (this.spin * SmoothTurnDeg * dt * Math.PI) / 180);
         }
         //  one's figure faces as one looks (the hub's word lags behind)
         this.v.yawTarget = null;
@@ -419,12 +408,12 @@ export class Headset {
         //  its walk through a door)
         const walks = this.gliding || now - (this.movedAt ?? -Infinity) < RestMs || now - (this.askedAt ?? -Infinity) < AnswerMs;
         this.v.setYaw(-this.head.turn, walks);
-        this.glide(now);
+        this.glide(now, dt);
     }
 
     //  Along by the left stick: one's figure walks as by any stick, forward
     //  being where one looks, and one's eyes go with it (follow)
-    glide(now) {
+    glide(now, dt) {
         const p = this.push;
         //  (not till one's figure has come to where one jumped)
         const near = this.seen && Math.hypot(this.seen.x - this.head.at.x, this.seen.z - this.head.at.z) < Near;
@@ -432,13 +421,23 @@ export class Headset {
             this.letGo();
             return;
         }
+        if (!this.riding) {
+            this.owed = { x: 0, z: 0 };
+        }
+        if (!this.gliding) {
+            this.pace = 0;
+        }
         this.gliding = this.riding = true;
         this.glidedAt = now;
         this.wanted = null;
         //  which way that is, in the place
         const [sin, cos] = [Math.sin(this.head.turn), Math.cos(this.head.turn)];
         this.along = { x: p.x * cos - p.y * sin, z: -p.x * sin - p.y * cos };
-        this.v.map.steerBy({ x: p.x, z: -p.y, run: p.run });
+        //  slowly at first, whatever the stick says; slower again at once
+        const size = Math.min(1, Math.hypot(p.x, p.y));
+        this.pace = Math.min(size, this.pace + dt / PaceS);
+        const k = (GlideMost * this.pace) / Math.hypot(p.x, p.y);
+        this.v.map.steerBy({ x: p.x * k, z: -p.y * k, run: p.run });
     }
 
     letGo() {
@@ -448,22 +447,34 @@ export class Headset {
         }
     }
 
-    //  One's eyes along with one's figure, come |x|, |z| on: as far from it as
-    //  they were, but not far; until it rests. Drawn back a little, as the
-    //  hub's word of where it stopped comes, one's eyes stay (seen to slip
-    //  backwards, one feels ill)
-    ride(me, x, z, now) {
+    //  One's eyes along with one's figure, come |x|, |z| on: a little after
+    //  it, so that they start and stop gently (it does both at once), and as
+    //  far from it as they were, but not far; until both rest. Drawn back a
+    //  little, as the hub's word of where it stopped comes, they stay (seen
+    //  to slip backwards, one feels ill)
+    ride(me, x, z, now, dt) {
+        const { owed } = this;
+        let k = 1 - Math.exp(-dt / EaseS);
         if (Math.hypot(x, z) > PutElsewhere) {
             this.blinked = now;
+            k = 1;
         } else if (x * this.along.x + z * this.along.z < 0) {
             x = z = 0;
         }
-        const at = { x: this.head.at.x + x, z: this.head.at.z + z };
-        const off = Math.hypot(at.x - me.x, at.z - me.z);
-        const k = off > Apart ? Apart / off : 1;
-        this.stand(me.x + (at.x - me.x) * k, me.z + (at.z - me.z) * k, this.floor.at.y);
+        owed.x += x;
+        owed.z += z;
+        const off = { x: this.head.at.x + owed.x - me.x, z: this.head.at.z + owed.z - me.z };
+        const far = Math.hypot(off.x, off.z);
+        if (far > Apart) {
+            owed.x -= off.x * (1 - Apart / far);
+            owed.z -= off.z * (1 - Apart / far);
+        }
+        const go = { x: owed.x * k, z: owed.z * k };
+        owed.x -= go.x;
+        owed.z -= go.z;
+        this.stand(this.head.at.x + go.x, this.head.at.z + go.z, this.floor.at.y);
         this.went = false;
-        this.riding = this.gliding || now - this.glidedAt < RestMs || now - this.movedAt < RestMs;
+        this.riding = this.gliding || now - this.glidedAt < RestMs || now - this.movedAt < RestMs || Math.hypot(owed.x, owed.z) > Rested;
     }
 
     headAt() {
@@ -499,8 +510,7 @@ export class Headset {
                 h.runs = h.runs || h.pressed();
                 this.push = { x, y, run: h.runs };
             } else if (!h.turned) {
-                this.turning = Math.abs(x);
-                this.turnTo(this.head.turn - (x * SmoothTurnDeg * dt * Math.PI) / 180);
+                this.spinTo = x;
             }
             return;
         }
@@ -558,11 +568,11 @@ export class Headset {
                 this.went = true;
             }
             if (this.riding && stays && this.seen) {
-                this.ride(me, me.x - this.seen.x, me.z - this.seen.z, now);
+                this.ride(me, me.x - this.seen.x, me.z - this.seen.z, now, dt);
             }
             this.seen = { x: me.x, z: me.z };
             const off = Math.hypot(me.x - this.head.at.x, me.z - this.head.at.z);
-            if (off < Near) {
+            if (off < Near || this.riding) {
                 this.floor.at.y += (y - this.floor.at.y) * (1 - Math.exp(-dt * 10));
             }
             if (!this.riding && now - this.movedAt > RestMs && now - (this.askedAt || 0) > (this.went ? RestMs : AnswerMs)) {
@@ -589,17 +599,7 @@ export class Headset {
         this.dark.position.copy(this.head.at);
         this.dark.material.opacity = Math.max(0, 1 - (now - (this.blinked ?? -Infinity)) / BlinkMs);
         this.dark.visible = this.dark.material.opacity > 0;
-        this.showEdges(dt);
         this.showWords(now, dt);
-    }
-
-    //  The edges of one's sight, dark while one is moved smoothly
-    showEdges(dt) {
-        const { strength } = this.edge.material.uniforms;
-        const p = this.gliding && this.push ? Math.min(1, Math.hypot(this.push.x, this.push.y)) : 0;
-        const most = 'smooth' === this.moves() ? Math.max(p, this.turning || 0) : 0;
-        strength.value += (most - strength.value) * (1 - Math.exp(-dt * EdgeRate));
-        this.edge.visible = strength.value > 0.02;
     }
 
     //  With one's figure, through a blink

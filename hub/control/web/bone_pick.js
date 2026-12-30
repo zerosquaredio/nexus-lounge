@@ -5,10 +5,14 @@
 //  (2026-12-29). A large one is felt by a box round what each bone moves
 //  instead, going with the bone: near enough to say which thing it is.
 //
+//  And where it is, to know whether it's in view: three.js works that out
+//  once, as it's first drawn, so a fish that had swum away since was left out
+//  of a close look at where it was now. By the same boxes it's kept up.
+//
 //  A plain module the browser runs as it is (no build step). Importing it is
-//  all it takes: it is how every SkinnedMesh is felt from then on.
+//  all it takes: it goes for every SkinnedMesh from then on.
 
-import { Box3, Matrix4, Ray, SkinnedMesh, Vector3, Vector4 } from '../vendor/three/build/three.module.js';
+import { Box3, Matrix4, Ray, SkinnedMesh, Sphere, Vector3, Vector4 } from '../vendor/three/build/three.module.js';
 
 //  up to so many triangles, each is looked at, as three.js does (2 ms or so)
 export const ExactMost = 3000;
@@ -18,6 +22,10 @@ const CornersMost = 30_000;
 const ShareLeast = 0.3;
 //  and is this much larger all round (of its own size), for those not looked at
 const Looser = 0.02;
+//  where a model is, is looked at again after this long (ms), and is taken to
+//  be this much larger, for how it moves meanwhile
+const WhereMs = 200;
+const WhereLooser = 1.1;
 
 const exact = SkinnedMesh.prototype.raycast;
 //  the boxes by shape: they're the same for everyone who wears it
@@ -92,6 +100,33 @@ export function boxHit(mesh, raycaster) {
     }
     return best;
 }
+
+//  Where |this| is now, in its own measure, as three.js asks for it
+const inverse = new Matrix4();
+const one = new Box3();
+SkinnedMesh.prototype.computeBoundingSphere = function () {
+    const all = new Box3();
+    if (this.skeleton) {
+        for (const [i, box] of boneBoxes(this)) {
+            const bone = this.skeleton.bones[i];
+            if (bone) {
+                all.union(one.copy(box).applyMatrix4(inverse.multiplyMatrices(this.bindMatrixInverse, bone.matrixWorld)));
+            }
+        }
+    }
+    this.boundingSphere = all.getBoundingSphere(this.boundingSphere ?? new Sphere());
+    this.boundingSphere.radius *= WhereLooser;
+    this.boundingSphereAt = performance.now();
+};
+
+const placed = SkinnedMesh.prototype.updateMatrixWorld;
+SkinnedMesh.prototype.updateMatrixWorld = function (force) {
+    placed.call(this, force);
+    //  (looked at again when it's next asked for)
+    if (this.boundingSphere && performance.now() - (this.boundingSphereAt ?? 0) > WhereMs) {
+        this.boundingSphere = null;
+    }
+};
 
 SkinnedMesh.prototype.raycast = function (raycaster, hits) {
     if (!this.skeleton || trianglesOf(this.geometry) <= ExactMost) {

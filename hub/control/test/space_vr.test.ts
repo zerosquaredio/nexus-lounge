@@ -34,7 +34,6 @@ function worn(me: { x: number; y?: number; z: number }, standing: any = { facing
     h.setSpace = () => {};
     h.ringAt = () => {};
     h.showWords = () => {};
-    h.edge = { material: { uniforms: { strength: { value: 0 } } }, visible: false };
     h.dark = { position: { copy: () => {} }, material: { opacity: 0 }, visible: false };
     //  a head 1.6 m up, a little off the middle of its own room, turned
     h.head.own.set(0.3, 1.6, -0.2);
@@ -145,39 +144,42 @@ describe('the place in a headset', () => {
         near(h.head.at.x, x);
     });
 
-    it('glides one along with one\'s figure by the left stick, its edges dark, and stops with it', () => {
+    it('glides one along with one\'s figure by the left stick, gently, and stops with it', () => {
         const { h, me, pass, steered, sent, hand, push } = worn({ x: 0, z: 0 }, undefined, 'smooth');
         pass(3000);
         push(1000, [hand('left', 0, 1)], { x: 0.1, z: 0 });
-        assert.deepEqual(steered.at(-1), { x: 0, z: -1, run: false });
-        near(h.head.at.x, 2);
+        //  slowly at first, up to three quarters of walking speed
+        const sizes = steered.map(w => -w.z);
+        near(sizes[0]!, 0.075);
+        assert.ok(sizes.every((n, i) => !i || n >= sizes[i - 1]!));
+        assert.deepEqual(steered.at(-1), { x: 0, z: -0.75, run: false });
+        //  a little after one's figure
+        assert.ok(h.head.at.x > 1.6 && h.head.at.x < 2, String(h.head.at.x));
         near(h.head.at.z, 0);
-        assert.ok(h.edge.visible && h.edge.material.uniforms.strength.value > 0.9);
         //  let go: told once, and along till one's figure rests
         push(100, [hand('left', 0, 0.1)], { x: 0.1, z: 0 });
         push(3000, [hand('left', 0, 0)]);
         assert.equal(steered.filter(x => null === x).length, 1);
         assert.equal(steered.at(-1), null);
-        near(h.head.at.x, me.x);
+        const close = (a: number, b: number) => assert.ok(Math.abs(a - b) <= 0.006, `${a} is about ${b}`);
+        close(h.head.at.x, me.x);
         //  (as far as one's eyes went: not back with a small mending of it)
         push(50, [hand('left', 0, 1)], { x: 0.1, z: 0 });
         const got = h.head.at.x;
         push(50, [hand('left', 0, 0)], { x: -0.05, z: 0 });
-        near(h.head.at.x, got);
+        assert.ok(h.head.at.x >= got);
         push(3000, [hand('left', 0, 0)]);
-        near(h.head.at.x, got);
-        assert.equal(h.edge.visible, false);
+        assert.ok(h.head.at.x > got);
         assert.equal(h.riding, false);
         assert.equal(sent.length, 0);
     });
 
-    it('runs by the stick pressed in, till it is let go, and leaves the edges clear where one says so', () => {
-        const { h, pass, steered, hand, push } = worn({ x: 0, z: 0 }, undefined, 'smooth-open');
+    it('runs by the stick pressed in, till it is let go', () => {
+        const { h, pass, steered, hand, push } = worn({ x: 0, z: 0 }, undefined, 'smooth-open'); // (as kept from 2026-12-29)
         pass(3000);
         push(50, [hand('left', 0, 1, true)]);
         push(50, [hand('left', 0, 1)]);
         assert.equal(steered.at(-1).run, true);
-        assert.equal(h.edge.visible, false);
         push(50, [hand('left', 0, 0)]);
         push(50, [hand('left', 0, 1)]);
         assert.equal(steered.at(-1).run, false);
@@ -188,7 +190,9 @@ describe('the place in a headset', () => {
         pass(3000);
         const was = h.head.turn;
         push(1000, [hand('right', 1, 0.9)]);
-        near(Math.atan2(Math.sin(was - h.head.turn), Math.cos(was - h.head.turn)), Math.PI / 2);
+        push(1000, [hand('right', 0, 0)]);
+        const by = Math.atan2(Math.sin(was - h.head.turn), Math.cos(was - h.head.turn));
+        assert.ok(Math.abs(by - Math.PI / 2) < 0.02, String(by));
         near(h.head.at.x, 3);
         near(h.head.at.z, -2);
         assert.equal(steered.length, 0);
@@ -212,8 +216,8 @@ describe('the place in a headset', () => {
         assert.equal(steered.length, 0);
         near(h.head.at.x, 5);
         push(1200, [hand('left', 0, 1)], { x: 0.2, z: 0 });
-        assert.equal(steered.at(-1).z, -1);
-        assert.ok(Math.abs(h.head.at.x - me.x) <= 0.3 + 1e-6);
+        assert.ok(steered.at(-1).z < 0);
+        assert.ok(Math.abs(h.head.at.x + h.owed.x - me.x) <= 0.3 + 1e-6);
         h.letGo();
         assert.equal(steered.at(-1), null);
     });

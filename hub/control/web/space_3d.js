@@ -343,7 +343,7 @@ class View3D {
         //  shown where there's a headset to draw to
         this.vrButton = button('Enter VR', 'See the place in your headset, and leave it again', () => this.vr.toggle());
         this.vrButton.hidden = true;
-        this.vrMovesButton = button('', 'How you move in VR: by jumps, or smoothly by the sticks, with the edges of your sight darkened as you go (kinder to the stomach) or not', () => this.vr.nextMoves());
+        this.vrMovesButton = button('', 'How you move in VR: by jumps (kinder to the stomach), or smoothly by the sticks', () => this.vr.nextMoves());
         this.vrMovesButton.hidden = true;
         this.vr.showMoves();
         this.fpButton = button('First person', 'First person (P)', b => this.toggleFirstPerson(b));

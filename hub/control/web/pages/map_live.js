@@ -185,8 +185,8 @@ window.hubMap = {
     //  one walks by the view's own stick: |way| is { x: right, z: back,
     //  run }, each of -1 to 1; null once it's let go
     steerBy: function (way) { viewStick = way; steer(); },
-    //  how one moves in a headset (space_vr.js): 'jumps', 'smooth' or
-    //  'smooth-open' (kept on this device)
+    //  how one moves in a headset (space_vr.js): 'jumps' or
+    //  'smooth' (kept on this device)
     vrMoves: function () { return vrMoves; },
     setVrMoves: function (how) { vrMoves = how; try { localStorage.setItem('hub-vr-moves', how); } catch (err) { /* this page only */ } },
     keysOn: keysOn,
