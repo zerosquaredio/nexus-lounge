@@ -221,7 +221,7 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   (live 2026-12-27): the Lucky Cat's had lost 40% of their
   area at Low. Objects with a part that glows are copied again.
 - **The dragon gates at Low** (the owner's report, 2026-12-29: they lost their
-  detail; built, not live yet). The hub's Low copy of the Long Street shared
+  detail; live 2026-12-29). The hub's Low copy of the Long Street shared
   one thing's allowance of picture among 53 pictures: the gate's were halved,
   the shopfronts' cut to an eighth. A place now has twice that, its lit signs'
   shrunk last. Its thinning had dragged the blue of the gate's trim into the
