@@ -1359,8 +1359,8 @@ so that both are worked much the same.
   things moved by the grip and by handles in build mode; words typed; compared
   with Resonite's own wheel in VR (a picture of it, and how a choice is made).
 
-**Fourth run (2026-12-30):** good, the wheels too. Changed after it, on the test
-hub and not live yet (view API 1.17):
+**Fourth run (2026-12-30):** good, the wheels too. Changed after it, live
+2026-12-30 (view API 1.17):
 
 - **How high one is.** The view was the headset's own height, so low for one
   sitting at a desk. One's eyes are now lifted to 1.6 m at least (1.2 m in a

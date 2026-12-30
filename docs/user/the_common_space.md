@@ -185,8 +185,9 @@ is there only when the browser finds a headset; iPhones don't have it.
   Point at most other things and you're told what they are.
 - **Grip:** picks up what you point at or touch, if it may be picked up. Let go
   to drop it; swing your arm as you let go to throw it.
-- **Stick:** turns you 30 degrees at a time. While you hold something, sideways
-  turns it, and forward or back takes it farther or nearer.
+- **Stick:** turns you 30 degrees at a time.
+- **Grip and trigger together:** while you hold something, that hand's stick
+  turns it (sideways) or takes it farther or nearer (forward or back).
 - **B or Y:** opens a wheel of what you can do, just ahead of that hand (see
   below).
 - **A step in your own room** is a step in the place.
@@ -201,15 +202,18 @@ that device:
   turns you for as long as you push it. You start and stop gently. If moving
   this way makes you queasy, go back to jumps.
 
-The trigger still jumps to where you point. While a hand holds something, its
-stick moves and turns that instead of you.
+The trigger still jumps to where you point, unless that hand holds something.
 
 ### The wheel in a headset
 
 Point at a thing or a person and press **B** or **Y** for what you can do with
 it, such as **Pick up**, **Look** or **Go to**. Point at nothing for your own
 wheel: faces and emoji, **Build** where you may build, **Locomotion** (jumps or
-smooth) and **Leave VR**.
+smooth), **Height** and **Leave VR**.
+
+If you sit at home, you're lifted to a standing person's height. **Height**
+moves you up or down 5 cm at a time, or measures you again as you are now. It's
+kept on that device.
 
 Point at a choice with either hand, or push the stick of the hand that opened
 the wheel, then pull the trigger. To close it, press the button again, pull the
