@@ -231,6 +231,12 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
   street's Low copy: 4.8 MB to fetch, was 3.3; triangles as before. Not done:
   the small gate's glints on its tiles and letters, which Low's one plain
   light doesn't give.
+- **The dragon gates' neon** (built 2026-12-30, not live yet). Their letters,
+  dragons and blue lines had glow pictures, but thin and dark: paint at Low.
+  They're wider now, pale at the core, with the halo painted round them, so it
+  shows at every detail; the material's `glow` extra (0.4) takes less of the
+  halo High and Ultra add. The street's light is worked out again with the
+  gate's red and blue in it. Later: the same for the street's other signs.
 - **A thing's own lamp**: a `hubLamp` mark in a thing's model lights it at
   every detail, Low too, and moves and goes with the thing. The first is a
   lamp hung over the Lucky Cat's grill (live 2026-12-27). Then the wok stall
