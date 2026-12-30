@@ -1376,8 +1376,7 @@ so that both are worked much the same.
   idea). The hub keeps only which way a carried thing faces, and it lands
   upright, so this goes with the dev tool, where a built thing's lean is kept.
 
-**The dev tool, step 1 (2026-12-30, on the test hub, not live yet; space 1.67,
-view API 1.18).** Build mode as something one holds, as Resonite's:
+**The dev tool, step 1 (live 2026-12-30; space 1.67, view API 1.18).** Build mode as something one holds, as Resonite's:
 
 - **Dev tool** on one's own wheel takes it out in the hand that opened it. That
   hand's trigger selects and places, and its wheel is the building one; the

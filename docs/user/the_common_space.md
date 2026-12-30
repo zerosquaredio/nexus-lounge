@@ -208,8 +208,8 @@ The trigger still jumps to where you point, unless that hand holds something.
 
 Point at a thing or a person and press **B** or **Y** for what you can do with
 it, such as **Pick up**, **Look** or **Go to**. Point at nothing for your own
-wheel: faces and emoji, **Build** where you may build, **Locomotion** (jumps or
-smooth), **Height** and **Leave VR**.
+wheel: faces and emoji, **Dev tool** where you may build, **Locomotion** (jumps
+or smooth), **Height** and **Leave VR**.
 
 If you sit at home, you're lifted to a standing person's height. **Height**
 moves you up or down 5 cm at a time, or measures you again as you are now. It's
@@ -219,9 +219,14 @@ Point at a choice with either hand, or push the stick of the hand that opened
 the wheel, then pull the trigger. To close it, press the button again, pull the
 trigger on its middle, or move your hand away.
 
-With **Build** on, the trigger selects a thing, and the wheel has what you can
-do with it: copy, turn, remove, undo, redo, or add something new. Greyed
-choices, such as **Inspect** and **Play**, still need the page.
+**Dev tool** is Build mode in your hand: the one you opened the wheel with. That
+hand's trigger selects a thing, and its wheel has what you can do with it: copy,
+turn, remove, undo, redo, or add something new. Your other hand goes on as
+before. Choose **Dev tool** with that one to change hands, or **Put away** on the
+building wheel when you're done. **Change** on a thing's wheel takes the tool
+out with that thing selected.
+
+Greyed choices, such as **Inspect** and **Play**, still need the page.
 
 To leave, press your headset's own button, choose **Leave VR** on your wheel,
 or press it on the page.
@@ -484,7 +489,8 @@ others as a dot or a small square.
 
 Press **Build**, along the top, where you stand. The map gets an orange
 border while you build, and a bar above it says where your changes go:
-straight into the place, or into a draft. The bar is in groups:
+straight into the place, or into a draft. Others see that you're building: a
+tool in your figure's hand in 3D, and "(building)" by your name. The bar is in groups:
 
 - **Add** — **Decoration**, **Sign**, **Seat**, **Light** and any kits: pick
   one, then click (or tap) the floor where it goes. **Tools** — the paint
