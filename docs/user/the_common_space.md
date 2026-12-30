@@ -226,6 +226,18 @@ before. Choose **Dev tool** with that one to change hands, or **Put away** on th
 building wheel when you're done. **Change** on a thing's wheel takes the tool
 out with that thing selected.
 
+To move what's built, with the hand that has the tool:
+
+- **Grip:** takes hold of what you point at, or a small thing you touch. If it's
+  one of several selected, they all come. It stays where you let go, in the air
+  too; near the floor, it goes to the floor.
+- **Grip and trigger:** that hand's stick turns it, 15 degrees at a time, or
+  takes it farther or nearer.
+- **The other hand's trigger, meanwhile:** its stick leans the thing away from
+  you, toward you or to the side, 5 degrees at a time (one thing, not several).
+
+One **Undo** puts it all back. Doors and gates are still moved on the page.
+
 Greyed choices, such as **Inspect** and **Play**, still need the page.
 
 To leave, press your headset's own button, choose **Leave VR** on your wheel,

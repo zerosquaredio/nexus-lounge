@@ -1394,8 +1394,7 @@ so that both are worked much the same.
 - Later: step 3, Inspect's panel as a thing in the world. Someone who builds
   while something's in the same hand holds both, drawn over each other.
 
-**The dev tool, step 2 (2026-12-30, on the test hub, not live yet):** built
-things moved by hand.
+**The dev tool, step 2 (live 2026-12-30):** built things moved by hand.
 
 - **The tool hand's grip** takes hold of any thing built, or all those selected
   if it's one of them: what it points at, or what it touches (small things
