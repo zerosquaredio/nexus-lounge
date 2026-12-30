@@ -220,6 +220,17 @@ together, the bedroom's wood slats went and the moon's rim was chewed.
 - **Neon signs in the hub's lighter copies** keep their letters' outlines
   (live 2026-12-27): the Lucky Cat's had lost 40% of their
   area at Low. Objects with a part that glows are copied again.
+- **The dragon gates at Low** (the owner's report, 2026-12-29: they lost their
+  detail; built, not live yet). The hub's Low copy of the Long Street shared
+  one thing's allowance of picture among 53 pictures: the gate's were halved,
+  the shopfronts' cut to an eighth. A place now has twice that, its lit signs'
+  shrunk last. Its thinning had dragged the blue of the gate's trim into the
+  orange beside it: a slip in a picture now counts by how it shows, in metres,
+  and lit signs move half as far as the rest. Pictures that glow go in a finer
+  kind (UASTC), as thin red letters came out as blots, on things too. The
+  street's Low copy: 4.8 MB to fetch, was 3.3; triangles as before. Not done:
+  the small gate's glints on its tiles and letters, which Low's one plain
+  light doesn't give.
 - **A thing's own lamp**: a `hubLamp` mark in a thing's model lights it at
   every detail, Low too, and moves and goes with the thing. The first is a
   lamp hung over the Lucky Cat's grill (live 2026-12-27). Then the wok stall

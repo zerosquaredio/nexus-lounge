@@ -86,6 +86,7 @@ type BasisEncoder = {
     setPerceptual(on: boolean): void;
     setCheckForAlpha(on: boolean): void;
     setSliceSourceImage(slice: number, data: Uint8Array, width: number, height: number, type: number): boolean;
+    setUASTC(on: boolean): void;
     encode(out: Uint8Array): number;
     delete(): void;
 };
@@ -209,7 +210,14 @@ export function staysPhoto(p: Pixels, was: number, use: Use): boolean {
     return sum / (p.rgba.length / 4) < PhotoBelow;
 }
 
-async function encodeKtx2(p: Pixels, use: Use): Promise<Uint8Array> {
+//  the most pixels of one model in the finer kind, a byte and a third each
+const FineMost = 8 * 1024 * 1024;
+
+//  |fine|: in the larger kind (UASTC, not packed with Zstandard, which
+//  three.js's transcoder can't read: the hub packs the whole copy to send
+//  it), for a picture that glows: the small kind has two shades of one colour to each 4 by 4
+//  pixels, and thin red letters on black came out as blots (2026-12-29)
+async function encodeKtx2(p: Pixels, use: Use, fine = false): Promise<Uint8Array> {
     const m = await basisModule();
     const enc = new m.BasisEncoder();
     try {
@@ -230,7 +238,10 @@ async function encodeKtx2(p: Pixels, use: Use): Promise<Uint8Array> {
         enc.setMipSRGB('colour' === use);
         enc.setPerceptual('colour' === use);
         enc.setSliceSourceImage(0, p.rgba, p.width, p.height, 0);
-        //  ETC1S is far smaller than the pixels; room for the worst case
+        if (fine) {
+            enc.setUASTC(true);
+        }
+        //  a byte a pixel at most, and a third for its smaller sizes; room to spare
         const out = new Uint8Array(p.width * p.height * 2 + 65536);
         const n = enc.encode(out);
         if (n < 1) {
@@ -251,8 +262,9 @@ const UvWeight = 4;
 const NormalWeight = 0.5;
 const ColourWeight = 1;
 //  the same for a part of a place, in metres of shape: a whole picture's
-//  width, a normal turned about, black to white (as the eye has it: a night
-//  street's light is all near black)
+//  width at the least (more where it spans more: pictureSpan), a normal
+//  turned about, black to white (as the eye has it: a night street's light
+//  is all near black)
 const PlaceWeights = [1, 1, 0.05, 0.05, 0.05, 1.5, 1.5, 1.5];
 //  How far a place's surfaces are let move, in metres: a little, then more,
 //  until it's light enough or past the most (the first figure, while no part
@@ -261,6 +273,8 @@ const PlaceFirst = 0.004;
 const PlaceStep = 1.15;
 const PlaceCareful = 0.05;
 const PlaceMost = 0.6;
+//  A lit sign's, as a share of the rest's: thin edges and letters
+const PlaceSign = 0.5;
 //  and the least of its surface a part keeps
 const PlaceArea = 0.85;
 //  The most a primitive's shape may move, as a share of its size: parts
@@ -523,6 +537,20 @@ function outlined(prim: Primitive): Uint32Array | null {
     return w.indices;
 }
 
+//  How many metres of |w|'s surface one width of its picture covers, on the
+//  whole; 0 where it has none. A slip in the picture is then reckoned as it
+//  shows: the Long Street's dragon gate, ten metres of it from one picture,
+//  had the blue of its trim dragged into the orange beside it (2026-12-29)
+function pictureSpan(w: Weighed): number {
+    const flat = new Float32Array((w.attributes.length / 8) * 3);
+    for (let i = 0; i < flat.length / 3; i++) {
+        flat[i * 3] = w.attributes[i * 8]!;
+        flat[i * 3 + 1] = w.attributes[i * 8 + 1]!;
+    }
+    const covered = areaOf(flat, w.indices);
+    return covered > 1e-6 ? Math.sqrt(areaOf(w.positions, w.indices) / covered) : 0;
+}
+
 //  A whole place made at most |most| triangles. Not a share of each part: a
 //  plain wall would lose the corners it needs (a doorway) while a carved
 //  front kept what no one sees. All its surfaces are let move the same few
@@ -536,13 +564,14 @@ async function thinPlace(doc: Document, most: number): Promise<void> {
         w?.attributes.forEach((v, i) => i % 8 > 4 && (w.attributes[i] = Math.sqrt(Math.max(0, v))));
         //  the weights are against the part's size: here, against a metre
         const size = w ? MeshoptSimplifier.getScale(w.positions, 3) || 1 : 1;
-        return w && w.indices.length ? [{ prim, w, shown: shown(prim), area: areaOf(w.positions, w.indices), weights: PlaceWeights.map(v => v / size), out: w.indices, held: false }] : [];
+        const span = w ? Math.max(1, pictureSpan(w)) : 1;
+        return w && w.indices.length ? [{ prim, w, shown: shown(prim), area: areaOf(w.positions, w.indices), weights: PlaceWeights.map((v, i) => (v * (i < 2 ? span : 1)) / size), out: w.indices, held: false, share: prim.getMaterial()?.getEmissiveTexture() ? PlaceSign : 1 }] : [];
     });
     const total = () => parts.reduce((n, p) => n + (p.shown * p.out.length) / 3, 0);
     for (const careful of [true, false]) {
         for (let metres = PlaceFirst; metres < (careful ? PlaceCareful : PlaceMost) && total() > most; metres *= PlaceStep) {
             for (const p of parts.filter(q => !careful || !q.held)) {
-                const [out] = MeshoptSimplifier.simplifyWithAttributes(p.w.indices, p.w.positions, 3, p.w.attributes, 8, p.weights, null, 3, metres, ['ErrorAbsolute', 'Permissive', 'Prune']);
+                const [out] = MeshoptSimplifier.simplifyWithAttributes(p.w.indices, p.w.positions, 3, p.w.attributes, 8, p.weights, null, 3, metres * p.share, ['ErrorAbsolute', 'Permissive', 'Prune']);
                 if (careful && areaOf(p.w.positions, out) < p.area * PlaceArea) {
                     p.held = true;
                 } else if (out.length < p.out.length) {
@@ -1036,7 +1065,8 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     const basisu = doc.createExtension(KHRTextureBasisu).setRequired(true);
     //  each picture's side: the level's, and where together they'd be more
     //  pixels than the checker takes (an avatar's many), the largest halved
-    //  until they aren't
+    //  until they aren't; in a place, those of its lit signs only once
+    //  nothing else is as large as half of them: they're what's read there
     const pictures = doc.getRoot().listTextures().filter(t => t.getImage() && ['image/png', 'image/jpeg'].includes(t.getMimeType()));
     const sides = new Map(pictures.map(t => [t, Math.min(target.textureSide, Math.max(...(t.getSize() ?? [target.textureSide, target.textureSide])))]));
     const area = (t: Texture) => {
@@ -1044,12 +1074,25 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         const scale = Math.min(1, sides.get(t)! / Math.max(w, h));
         return Math.round(w * scale) * Math.round(h * scale);
     };
+    const signs = new Set(target.place ? doc.getRoot().listMaterials().filter(m => m.getEmissiveTexture()).flatMap(m => [m.getEmissiveTexture(), m.getBaseColorTexture()]) : []);
+    const weight = (t: Texture) => area(t) / (signs.has(t) ? 4 : 1);
     while (pictures.reduce((n, t) => n + area(t), 0) > (target.texturePixels ?? LightBudget.texturePixels)) {
-        const largest = pictures.reduce((a, b) => (area(b) > area(a) ? b : a));
+        const largest = pictures.reduce((a, b) => (weight(b) > weight(a) ? b : a));
         if (sides.get(largest)! <= 64) {
             break;
         }
         sides.set(largest, Math.floor(sides.get(largest)! / 2));
+    }
+    //  those that glow go in the finer kind, the smallest first, while they're
+    //  few enough for the limits on its file (a thing's at Low: 2 million
+    //  pixels, 2.8 MB of the 4 its pictures may take)
+    const fine = new Set<Texture>();
+    let left = Math.min((target.texturePixels ?? LightBudget.texturePixels) / 4, FineMost);
+    for (const t of pictures.filter(p => doc.getRoot().listMaterials().some(m => m.getEmissiveTexture() === p)).sort((a, b) => area(a) - area(b))) {
+        left -= area(t);
+        if (left >= 0) {
+            fine.add(t);
+        }
     }
     for (const texture of target.keepPictures ? [] : doc.getRoot().listTextures()) {
         const type = texture.getMimeType();
@@ -1071,7 +1114,7 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
             texture.setImage(jpeg.encode({ width: pixels.width, height: pixels.height, data: pixels.rgba }, PhotoQuality).data).setMimeType('image/jpeg');
             continue;
         }
-        texture.setImage(await encodeKtx2(pixels, use)).setMimeType('image/ktx2');
+        texture.setImage(await encodeKtx2(pixels, use, fine.has(texture))).setMimeType('image/ktx2');
         textures++;
     }
     if (0 === textures) {

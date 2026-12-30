@@ -29,7 +29,7 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { keepWhole } from './kept_files.ts';
 import type { CutFigures, CutTarget } from './cutdown.ts';
-import { budgetForLevel, checkGlb, FullBudget, hubCopyBudget } from './gltf.ts';
+import { budgetForLevel, checkGlb, FullBudget, hubCopyBudget, LightBudget } from './gltf.ts';
 import type { LevelBudgets, LookClass } from './levels.ts';
 import { inOneWorker } from './one_worker.ts';
 
@@ -59,8 +59,11 @@ type Entry = { at: number; v?: number } & (
 //  pieces gets its copy, the smallest left out, so what failed is tried
 //  again; 7: photos 4096 a side at full colour are read, and what failed is
 //  tried again; 8: neon lettering keeps its outline, so objects with a part
-//  that glows are made again)
-export const CopierVersion = 8;
+//  that glows are made again; 9: a place's pictures have a larger allowance
+//  and its painted edges are kept, so places are made again for Low; and
+//  pictures that glow keep their letters, so objects and places with one are
+//  made again)
+export const CopierVersion = 9;
 
 //  A file past this many bytes is heavy: a copy is made for its pictures alone
 const HeavyBytes = 1024 * 1024;
@@ -76,6 +79,14 @@ const WorthPacking = 0.9;
 //  the shutters hung before them.)
 const RoomTriangles = 120_000;
 const RoomDrawCalls = 64;
+//  and its pictures together: twice a thing's, as one place has dozens (the
+//  Long Street 53, its shopfronts cut to an eighth and its dragon gate's
+//  letters smeared, 2026-12-29). Packed for the graphics card they take a
+//  byte a pixel at most, so less than a thing's may unpacked
+const RoomTexturePixels = 2 * LightBudget.texturePixels;
+//  and its file, before it's packed to be sent (to a third)
+const RoomFileBytes = 16 * 1024 * 1024;
+const RoomTextureBytes = 8 * 1024 * 1024;
 //  Medium's pictures, a side
 const MidSide = 2048;
 
@@ -181,7 +192,7 @@ export class HubCuts {
         if ('3d-parts' === level) {
             return { triangles: b[cls], textureSide: b.textureSide, drawCalls: FullBudget.drawCalls, bytes: HeavyBytes, keepParts: true };
         }
-        return { triangles: 'room' === cls ? Math.max(b.room, RoomTriangles) : b[cls], textureSide: b.textureSide, drawCalls: 'room' === cls ? RoomDrawCalls : budgetForLevel('3d-low', b.fileBytes).drawCalls, bytes: HeavyBytes, ...('room' === cls ? { place: true } : {}) };
+        return { triangles: 'room' === cls ? Math.max(b.room, RoomTriangles) : b[cls], textureSide: b.textureSide, drawCalls: 'room' === cls ? RoomDrawCalls : budgetForLevel('3d-low', b.fileBytes).drawCalls, bytes: HeavyBytes, ...('room' === cls ? { place: true, texturePixels: RoomTexturePixels } : {}) };
     }
 
     private keyOf(source: string, level: CopyLevel, target: CutTarget): string {
@@ -220,7 +231,7 @@ export class HubCuts {
         if (e && (e.v ?? 1) < CopierVersion) {
             const v = e.v ?? 1;
             const folded = 'sha256' in e && (e.figures.bonesAfter ?? 0) < (e.figures.bonesBefore ?? 0);
-            if ((v < 5 && folded) || 'failed' in e || (v < 4 && ('fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"'))) || ('sha256' in e && 'object' === cls && !!read()?.includes('"emissiveFactor"'))) {
+            if ((v < 5 && folded) || 'failed' in e || (v < 4 && ('fits' in e || (v < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"'))) || (v < 8 && 'sha256' in e && 'object' === cls && !!read()?.includes('"emissiveFactor"')) || ('sha256' in e && 'person' !== cls && (('3d-low' === level && 'room' === cls) || !!read()?.includes('"emissiveTexture"')))) {
                 this.index.delete(key);
                 e = undefined;
             } else {
@@ -355,9 +366,10 @@ export class HubCuts {
         }
         const cut = this.deps.cut ?? cutInWorker;
         const started = Date.now();
-        //  (Medium's larger pictures take about three times as long)
+        //  (Medium's larger pictures take about three times as long, and a
+        //  place's many: 88 s of 120 on the owner's server for half as many)
         const mid = '3d-mid' === job.level;
-        const made = await cut(body, job.target, this.deps.fill().seconds * (mid ? 3000 : 1000));
+        const made = await cut(body, job.target, this.deps.fill().seconds * (mid || job.target.place ? 3000 : 1000));
         let e: Entry;
         const at = this.now();
         const v = CopierVersion;
@@ -368,7 +380,7 @@ export class HubCuts {
         } else {
             try {
                 const as = mid ? '3d' : '3d-low';
-                const checked = checkGlb(made.glb, { ...hubCopyBudget(as, this.deps.budgets()[as].fileBytes), ...(job.target.drawCalls ? { drawCalls: job.target.drawCalls } : {}), ...(RoomTriangles === job.target.triangles ? { triangles: RoomTriangles } : {}) });
+                const checked = checkGlb(made.glb, { ...hubCopyBudget(as, Math.max(this.deps.budgets()[as].fileBytes, job.target.place ? RoomFileBytes : 0)), ...(job.target.drawCalls ? { drawCalls: job.target.drawCalls } : {}), ...(RoomTriangles === job.target.triangles ? { triangles: RoomTriangles } : {}), ...(job.target.place ? { texturePixels: RoomTexturePixels, textureBytes: RoomTextureBytes } : {}) });
                 const packed = await zipped(checked.cleaned, { level: 9 });
                 if (body.length > HeavyBytes && made.figures.trianglesAfter >= made.figures.trianglesBefore && packed.length > body.length * WorthIt) {
                     e = { at, v, fits: true };

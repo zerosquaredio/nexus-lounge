@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
+import { PNG } from 'pngjs';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { cutDown, glowOf, shrink } from '../src/cutdown.ts';
 import { budgetForLevel, checkGlb, checkKtx2, hubCopyBudget } from '../src/gltf.ts';
@@ -125,6 +126,40 @@ test('a place of many small pieces: its smallest go, its plain walls keep their 
     assert.deepEqual(json.extensionsRequired, ['KHR_mesh_quantization']);
     const wall = (json.accessors as { min?: number[]; max?: number[] }[]).find(a => 3 === a.max?.length && a.max[0]! >= 5 && a.min![0]! <= -5);
     assert.ok(wall, 'the wall to its corners');
+});
+
+test('a picture that glows goes in the finer kind, others in the small one, and each can be read without Zstandard', async () => {
+    const png = (glow: boolean) => {
+        const p = new PNG({ width: 64, height: 64 });
+        for (let i = 0; i < p.data.length; i += 4) {
+            p.data.set(glow ? [(i / 4) % 7 ? 0 : 255, 0, 0, 255] : [90, (i / 16) % 200, 60, 255], i);
+        }
+        return PNG.sync.write(p);
+    };
+    const glb = buildGlb({
+        meshes: [{ primitives: [{ ...box(), uvs: Array.from({ length: 48 }, (_, i) => (i >> 1) / 24), material: 0 }, { ...box(2), uvs: Array.from({ length: 48 }, (_, i) => (i >> 1) / 24), material: 1 }] }],
+        materials: [{ colour: [1, 1, 1, 1], texture: png(false) }, { colour: [1, 1, 1, 1], texture: png(true) }],
+        nodes: [{ mesh: 0 }],
+    });
+    const lit = editGlb(glb, j => {
+        const m = (j.materials as { pbrMetallicRoughness: { baseColorTexture?: object }; emissiveTexture?: object; emissiveFactor?: number[] }[])[1]!;
+        m.emissiveTexture = m.pbrMetallicRoughness.baseColorTexture!;
+        m.emissiveFactor = [1, 1, 1];
+        delete m.pbrMetallicRoughness.baseColorTexture;
+    });
+    const made = await cutDown(checkGlb(lit, hubCopyBudget('3d', 32 * MB)).cleaned, { triangles: 10_000, textureSide: 32 });
+    assert.ok(!('fits' in made));
+    checkGlb(made.glb, hubCopyBudget('3d-low', 8 * MB));
+    const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).readBinary(made.glb);
+    //  the kind, as the file's description says it (163 ETC1S, 166 UASTC),
+    //  and how it's packed (1 as ETC1S is, 0 not at all)
+    const kinds = (t: { getImage(): Uint8Array | null } | null) => {
+        const b = Buffer.from(t!.getImage()!);
+        return [b[b.readUInt32LE(48) + 12], b.readUInt32LE(44)];
+    };
+    const materials = doc.getRoot().listMaterials();
+    assert.deepEqual(kinds(materials.map(m => m.getEmissiveTexture()).find(Boolean)!), [166, 0]);
+    assert.deepEqual(kinds(materials.map(m => m.getBaseColorTexture()).find(Boolean)!), [163, 1]);
 });
 
 test("neon lettering keeps its outline in a copy, its needless triangles gone; what else there is makes room for it", async () => {
@@ -748,6 +783,27 @@ test("a large dark picture stays a photo in a copy; a light one, a small one, on
     assert.equal(staysPhoto(p(20), 1024, 'colour'), false);
     assert.equal(staysPhoto(p(20, 128), 4096, 'colour'), false);
     assert.equal(staysPhoto(p(20), 4096, 'normal'), false);
+});
+
+test("a place's copy for Low by the copier before is made again, with more pixels for its pictures; its Medium one and a thing's kept", async () => {
+    const s = setup();
+    try {
+        s.cuts.low(Source, 'room', () => Body);
+        s.cuts.mid(Source, 'room', () => Body);
+        s.cuts.low('b'.repeat(64), 'object', () => Buffer.from('{"emissiveFactor":1}'));
+        await s.cuts.idle();
+        const path = join(s.dir, 'index.json');
+        writeFileSync(path, readFileSync(path, 'utf8').replaceAll('"v":9', '"v":8'));
+        const again = s.make();
+        assert.ok(again.mid(Source, 'room', () => Body));
+        assert.ok(again.low('b'.repeat(64), 'object', () => Buffer.from('{"emissiveFactor":1}')));
+        assert.equal(again.low(Source, 'room', () => Body), null);
+        await again.idle();
+        assert.equal(s.calls.length, 4);
+        assert.ok(again.low(Source, 'room', () => Body));
+    } finally {
+        s.done();
+    }
 });
 
 test("an older copier's failure is tried again, and an avatar's plain copy made again; others' copies kept", async () => {
