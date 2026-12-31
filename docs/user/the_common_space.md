@@ -590,6 +590,7 @@ just now is greyed. With a thing selected it has:
 - **Undo** (also **Ctrl+Z**) and **Redo** (**Ctrl+Shift+Z** or **Ctrl+Y**), each saying
   what it would undo or do again: "moving lamp". Both are in the build bar too.
 - **Select more** and **Remove**.
+- **Put under…**, **Take out** and **Group**: see *Things under other things*, below.
 
 With nothing selected, the wheel has what you can add. Outside build mode, R is
 still your faces and emoji.
@@ -628,6 +629,38 @@ Two keys go with it, where you may build:
 
 - **2** takes out the dev tool (build mode), or puts it away.
 - **1** puts away what you've picked to add; if there's nothing, the tool.
+
+#### Things under other things
+
+A thing can be put *under* another in the tree, such as a lamp under its desk. It then
+goes where the desk goes: moved, turned, leaned, resized, copied and removed with it, and
+one **Undo** takes all of it back. It stays standing where it was when you put it there.
+
+- **Put under…**, on the wheel or below the tree: press it, then click the thing it should
+  go under, in the room or in the tree. Click the floor to leave it as it was.
+- With a mouse, drag a thing in the tree onto another. While you drag, a strip above the
+  tree takes it back out, on its own.
+- **Take out** puts it on its own again, where it stands.
+- **Group** puts several selected things together under an empty one, shown as a small
+  orange mark that only people who are building see. Move or turn that one, and they all go.
+
+Making the top one larger or smaller evenly does the same to all under it. Stretching it
+one way only changes it alone. While you drag the top one, what's under it follows when
+you let go. Up to 40 things can go together, 8 levels deep.
+
+**Remove** asks first when others are under a thing, and says how many go. You can remove
+them all, or only that one (**Ungroup**, for a group).
+
+**Removed**, in the build bar, lists what was taken away in the place: the last 20
+removals, for 30 days. **Bring back** returns one, with all that was under it, even after others have
+changed the place.
+
+In a headset, with the dev tool in hand, these are on the wheel and on Inspect's panel, and
+**Bring back…** is on the wheel of things to add. Turning and **To floor** are under
+**More** there.
+
+Typed: `/put lamp under desk`, `/put lamp out`, `/group as reading corner: desk, chair`,
+`/remove desk but keep what's on it`, `/removed`, and `/restore desk`.
 
 #### To it, to you, and back as it was
 

@@ -125,10 +125,10 @@ late. A change of the space protocol (1.68): older views ignore it.
 
 ## 6. In order
 
-1. **Built 2026-12-30** ([building_under.ts](../../hub/control/src/building_under.ts),
+1. **Live 2026-12-30** ([building_under.ts](../../hub/control/src/building_under.ts),
    [building_removed.ts](../../hub/control/src/building_removed.ts); space 1.68). The hub: `under`, moving, turning, leaning, resizing, copying, removing, undo,
    Recently removed, and the typed ways; tests of each, and of loops.
-2. **Built 2026-12-30** ([map_under.js](../../hub/control/web/pages/map_under.js); space
+2. **Live 2026-12-30** ([map_under.js](../../hub/control/web/pages/map_under.js); space
    1.69). The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
    **Group**, the empty one (seen only while building).
 3. Dragged and carried as one in the views.
