@@ -143,7 +143,9 @@ function showRemoved() {
     }
     underView(removedBox);
     removedBox.hidden = !(removedOpen && building.on);
-    var zone = shownZone();
+    //  (before the hub has said what's there, too: the 3D view one had last
+    //  opens as the page does)
+    var zone = removedBox.hidden ? null : shownZone();
     if (removedBox.hidden) { removedAsked = ''; } else if (zone && removedAsked !== zone.id) { removedAsked = zone.id; freshRemoved(); }
 }
 function freshRemoved() {

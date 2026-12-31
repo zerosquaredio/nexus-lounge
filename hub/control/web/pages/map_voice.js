@@ -615,7 +615,12 @@ micBtn.addEventListener('click', function () {
     var on = 'true' !== micBtn.getAttribute('aria-pressed');
     voice.setMic(on).then(function (now) { micBtn.setAttribute('aria-pressed', now ? 'true' : 'false'); });
 });
-try { if (webgl && '3d' === localStorage.getItem('hub-world-view')) { to3d(); } } catch (err) { /* the map */ }
+//  the view one had last; one that can't be opened leaves the map, not nothing
+var lastView = null;
+try { lastView = localStorage.getItem('hub-world-view'); } catch (err) { /* the map */ }
+if (webgl && '3d' === lastView) {
+    try { to3d(); } catch (err) { setTimeout(function () { throw err; }, 0); to2d(); }
+}
 
 connect();
 loadNodes();

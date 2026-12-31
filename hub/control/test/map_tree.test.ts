@@ -78,3 +78,13 @@ describe('the tree of a place', () => {
         assert.deepEqual([p.goAlong(['desk']), p.goAlong(['desk', 'lamp']), p.goAlong(['chair', 'lamp']), p.goAlong(['cup'])], [3, 2, 1, 0]);
     });
 });
+
+describe('what was removed lately', () => {
+    it('is shown nowhere, and fails at nothing, before the hub has said what is there', () => {
+        const { p } = page();
+        const box = { setAttribute: () => {}, hidden: false };
+        Object.assign(p, { state: null, building: { on: false }, html: () => box, underView: () => {}, shownZone: () => assert.fail('no place to ask of yet') });
+        p.showRemoved();
+        assert.equal(box.hidden, true);
+    });
+});
