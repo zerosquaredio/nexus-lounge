@@ -1516,8 +1516,8 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
 - **The view while building** (the owner's, 2026-12-30: one's figure walked while the
   view stayed in the middle of the room): one's own, as outside build mode, first person
   too; **Fly** (G) takes it off by itself, one's figure staying put
-  ([space_fly.js](../../hub/control/web/space_fly.js); view API 1.23). **Built, on the
-  test hub.** A plain drag moves only what's selected, since much of what one sees at
+  ([space_fly.js](../../hub/control/web/space_fly.js); view API 1.23). **Built, live
+  2026-12-31.** A plain drag moves only what's selected, since much of what one sees at
   eye level is things. Later: circling the selected thing as it flies; an own speed; a
   controller's button for Fly.
 
