@@ -6,7 +6,7 @@ of step 2 its first three pieces (§6). It's the second step of the plan's "One 
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's pieces 1 and 2 live that day, piece 3 on the test hub |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's pieces 1 to 3 live that day |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -131,7 +131,7 @@ late. A change of the space protocol (1.68): older views ignore it.
 2. **Live 2026-12-30** ([map_under.js](../../hub/control/web/pages/map_under.js); space
    1.69). The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
    **Group**, the empty one (seen only while building).
-3. **On the test hub 2026-12-30** ([stands.js](../../hub/control/web/stands.js); view API
+3. **Live 2026-12-30** ([stands.js](../../hub/control/web/stands.js); view API
    1.21). Dragged, turned, raised, leaned and carried as one in the 3D view, in a headset
    and on the flat map.
 4. Play: picked up, sent home, thrown, through gates.

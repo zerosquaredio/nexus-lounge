@@ -645,8 +645,8 @@ one **Undo** takes all of it back. It stays standing where it was when you put i
   orange mark that only people who are building see. Move or turn that one, and they all go.
 
 Making the top one larger or smaller evenly does the same to all under it. Stretching it
-one way only changes it alone. While you drag the top one, what's under it follows when
-you let go. Up to 40 things can go together, 8 levels deep.
+one way only changes it alone. While you drag, turn, lean or carry the top one, you see
+all that's under it go along; others see it once you let go. Up to 40 things can go together, 8 levels deep.
 
 **Remove** asks first when others are under a thing, and says how many go. You can remove
 them all, or only that one (**Ungroup**, for a group).
