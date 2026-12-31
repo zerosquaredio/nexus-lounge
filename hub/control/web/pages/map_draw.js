@@ -127,9 +127,9 @@ function drawHeard() {
 function tellViews() {
     drawn.forEach(function (fn) { try { fn(); } catch (err) { /* the view's own */ } });
 }
-//  the map's labels as the mode says (all of them while building)
+//  the map's labels as the mode says
 function syncMapLabels() {
-    svg.setAttribute('data-labels', building && building.on ? 'all' : labelsMode);
+    svg.setAttribute('data-labels', labelsMode);
 }
 function setLabels(mode, say) {
     labelsMode = mode;

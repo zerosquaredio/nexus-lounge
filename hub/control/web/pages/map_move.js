@@ -424,6 +424,7 @@ world.addEventListener('keydown', function (e) {
 world.addEventListener('keydown', function (e) {
     if (!onPhone || 'Escape' !== e.key || (e.target !== svg && 'CANVAS' !== e.target.tagName)) { return; }
     e.stopPropagation();
+    if (stopAiming()) { e.preventDefault(); return; }
     if (!building.on) { e.preventDefault(); drawer.show('controls'); } else { stepBack(e); }
 }, true);
 function stepBack(e) {

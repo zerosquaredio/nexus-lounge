@@ -2431,7 +2431,7 @@ class View3D {
     }
 
     //  Each label shown as the label mode says (All, Nearby, People only,
-    //  Off; build mode's own, and all, while building), and kept between
+    //  Off; build mode's own always), and kept between
     //  its size's least and most height on the screen (those gone from the
     //  scene let go)
     capTags() {
@@ -2439,7 +2439,6 @@ class View3D {
         const k = this.vr.on ? 706 : this.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
         const mode = this.map.labels ? this.map.labels() : 'all';
         const size = LabelSizes[this.map.labelSize ? this.map.labelSize() : 'm'] || LabelSizes.m;
-        const building = !!(this.build && this.build.on);
         this.camera.getWorldPosition(tagEye);
         for (const s of Tags) {
             if (!s.parent) {
@@ -2451,7 +2450,7 @@ class View3D {
             const d = Math.max(0.01, tagAt.distanceTo(tagEye));
             const kind = s.userData.kind || 'thing';
             let show = false !== s.userData.own;
-            if (show && !building && 'build' !== kind) {
+            if (show && 'build' !== kind) {
                 show = 'all' === mode || ('people' === mode && 'person' === kind) || ('near' === mode && d <= NearLabelMetres);
             }
             //  one's own name: only with all labels on (one knows who one is)

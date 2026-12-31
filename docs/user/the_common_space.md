@@ -112,8 +112,8 @@ any page theme.
 
 - **L** (or **Menu → Labels**) changes which you see, in turn: **All**,
   **Nearby** (in 3D, only those within 10 metres; the map shows all),
-  **People only**, or **Off**. The page says which you're on. In build
-  mode every label shows, whatever you chose. Your own name over your
+  **People only**, or **Off**. The page says which you're on. It's
+  the same in build mode. Your own name over your
   avatar in 3D shows only with **All**, and people's names are drawn a
   little smaller than other labels.
 - **Menu → Label size**: Small, Medium or Large. Labels keep to that size
