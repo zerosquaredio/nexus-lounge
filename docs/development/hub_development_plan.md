@@ -1555,6 +1555,12 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   gun as other colours are chosen, till dropped on How it paints, and goes on plain shapes too; (3) its pictures, put on something else.
   For (3): a picture drawn to fit one model comes out scrambled on another, so it suits
   repeating ones (wood, brick, cloth); and it takes its maker's credit and licence along.
+  Whatever detail the painter sees, it's the full model's pictures that are meant (the
+  user's, 2026-12-31): the paint keeps which model and which material, not the pixels seen;
+  the hub takes that material's pictures out of the full file once, in a few sizes, and each
+  viewer gets the size their detail asks for, without the rest of the model. Till then the
+  eyedropper's colour and finish are read from the copy the painter sees: at Low, a light
+  copy's, which may differ a little; to be read from the full file too.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
