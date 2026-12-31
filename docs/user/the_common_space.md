@@ -636,11 +636,17 @@ A thing can be put *under* another in the tree, such as a lamp under its desk. I
 goes where the desk goes: moved, turned, leaned, resized, copied and removed with it, and
 one **Undo** takes all of it back. It stays standing where it was when you put it there.
 
+- **Set it on something**: a mug you put on a table goes under the table by itself, and
+  the hub says so. That works for a table, a desk, a shelf or a chair's seat, but not for a
+  rug, a stage or the floor. Put it somewhere else and it comes off again. In 3D, a single
+  thing you carry, or raise by its arrow, settles on a top close beneath it; hold **Alt** to
+  put it exactly where you want.
 - **Put under…**, on the wheel or below the tree: press it, then click the thing it should
   go under, in the room or in the tree. Click the floor to leave it as it was.
 - With a mouse, drag a thing in the tree onto another. While you drag, a strip above the
   tree takes it back out, on its own.
-- **Take out** puts it on its own again, where it stands.
+- **Take out** puts it on its own again, where it stands. It stays on its own until you've
+  put it somewhere else.
 - **Group** puts several selected things together under an empty one, shown as a small
   orange mark that only people who are building see. Move or turn that one, and they all go.
 

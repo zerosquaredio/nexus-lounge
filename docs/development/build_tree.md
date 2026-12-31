@@ -6,7 +6,7 @@ of step 2 its first three pieces (§6). It's the second step of the plan's "One 
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's four pieces live that day; the fifth on the test hub, 2026-12-31 |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's four pieces live that day; the fifth live 2026-12-31 |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -198,7 +198,7 @@ screen, seen from behind, can fill the view) faded out; kits made of a whole, a 
 saved to one's node and brought out elsewhere (Resonite's inventory), parts given
 names of one's own (many models' parts are called things like `polySurface97`), and step 3.
 
-Piece 5, as built (2026-12-31, on the test hub): **what a thing is put on, it goes under**
+Piece 5, as built (live 2026-12-31): **what a thing is put on, it goes under**
 (`src/building_rests.ts`).
 
 - **When:** a builder makes, moves or copies something, alone or with others. Not when it's
