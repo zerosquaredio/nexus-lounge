@@ -1,12 +1,12 @@
 # Build: things under things
 
-A design for the owner to look over (2026-12-30). Nothing in it is built but
+A design, agreed with the owner 2026-12-30. Nothing in it is built but
 step 1. It's the second step of the plan's "One tree of what's in a place" (H56).
 
 | Step | What | Status |
 |---|---|---|
-| 1 | The tree shown: place, things, parts | On the test hub, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); not built |
+| 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); being built |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for

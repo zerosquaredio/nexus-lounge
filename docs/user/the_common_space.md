@@ -131,7 +131,9 @@ Show how you feel for a few seconds, to everyone in your place:
   Enter; R or Escape closes it.
 - **1** to **5** show happy, sad, angry, surprised and relaxed, and **0**
   clears your face; so do **Shift and F1** to **F6** (none, then the
-  five), as in VRChat.
+  five), as in VRChat. Where you may build, **1** and **2** are for
+  building instead (see *What's in a place, as a tree*), so there use
+  **Shift and 1** and **Shift and 2** for happy and sad.
 - In the chat: `/mood happy` (or sad, angry, surprised, relaxed, none),
   and `/emoji 👍`.
 
@@ -254,6 +256,11 @@ Grip the panel with either hand to put it somewhere else; with that hand's trigg
 held too, its stick takes the panel farther or nearer. Select another thing and the
 panel shows that one. **✕** closes it. Everything else in the page's own panel is
 still changed on the page.
+
+**What's in it** lists what the thing is made of, and **↑ Up** goes to what it's in:
+from a part to its thing, and from a thing to the place, with all its things. Choose
+one from the list and it's selected. A part has a panel of its own, to move, turn or
+size it, hide it, take it off, or put it back as made.
 
 **Name**, **Description** and, for a sign, **What it reads** open a keyboard in
 front of you, a little below your eyes. Point at a key and pull the trigger, with
@@ -606,6 +613,21 @@ face you if you go too far to its side. Only you see it.
 What you type in a panel is kept until you press **Save**, even if someone changes the
 thing meanwhile. On a phone, on the flat map and in a narrow window, the panel is
 below the view as before.
+
+#### What's in a place, as a tree
+
+A thing's panel says at its top where you are, such as *The Arcade › claw machine › a
+part*. Click a step to go up to it. **Tree**, below, lists the place's things, and each
+opens to show its parts. Click one to select it: the panel shows that one, and stays
+where it was. In a place with 12 things or more, **Find** looks for one by name.
+
+Doors, gates and named spots aren't in it yet. Many parts have only the odd names their
+model's maker left them.
+
+Two keys go with it, where you may build:
+
+- **2** takes out the dev tool (build mode), or puts it away.
+- **1** puts away what you've picked to add; if there's nothing, the tool.
 
 #### To it, to you, and back as it was
 
