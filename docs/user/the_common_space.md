@@ -1046,7 +1046,19 @@ its colour is in the gun, ready to paint with, and its finish too: how
 metallic, shiny, see-through or glowing it is. The finish stays as you
 choose other colours, so gold copied can be painted on in red. On **How
 it paints**, **Finish** drops it, and **Eyedropper takes** has it copy the
-colour alone. Metal and shine hardly show at Low detail.
+colour alone, or the colour and finish without the texture. Metal and
+shine hardly show at Low detail.
+
+**Painting with textures** (in 3D and VR): on **How it paints**,
+**Textures** has wood, brick, tiles, marble, cobbles and more: choose one,
+then click things. It goes on in its own colours; choose a colour after it
+to tint it. **Texture size** makes its pattern larger or smaller, and **No
+texture**, in the same list, goes back to plain paint. The eyedropper
+takes a texture too, from a room's floor or wall or from something painted
+with one; a place that is one large model, like the streets, has none to
+take, only its colours. Typed: `/paint ball with wood 2`. A place holds up
+to eight different textures painted on at once. **Remove paint** takes one
+off like any paint.
 
 **Building with them:** in build mode the bar has **Paint** (pick a
 colour, then click things) and **Resize** (click to grow, Shift-click to

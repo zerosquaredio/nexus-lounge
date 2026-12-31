@@ -1561,7 +1561,9 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   viewer gets the size their detail asks for, without the rest of the model. Till then the
   eyedropper's colour and finish are read from the copy the painter sees: at Low, a light
   copy's, which may differ a little; to be read from the full file too.
-  Step 3's design: [build_textures.md](build_textures.md), for the user to decide on.
+  Step 3's design: [build_textures.md](build_textures.md), agreed 2026-12-31. Its step A,
+  the library's repeating textures, is live 2026-12-31; its speed on a real phone and a
+  Quest is still to be tried.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 

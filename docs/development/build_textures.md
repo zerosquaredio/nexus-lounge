@@ -4,7 +4,7 @@ The eyedropper's third step (hub plan, "Painting models, and an eyedropper"; the
 owner's idea, 2026-12-31): point at a surface, and paint its texture on something
 else. Steps 1 and 2, its colour and its finish, are live.
 
-Status: agreed 2026-12-31 (§8 as recommended). Step A built, on the test hub; the rest not.
+Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; the rest not built.
 
 ## 1. What the paint keeps
 
