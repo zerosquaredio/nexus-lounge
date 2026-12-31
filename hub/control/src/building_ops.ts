@@ -224,7 +224,8 @@ export interface EditOp {
     //  a thing here, by its id (i15)
     thing?: string;
     //  for group (building_group.ts): several, by their ids; what's done with
-    //  them all: move, copy or remove; how far (metres), and how far round
+    //  them all: move, copy, remove, or join (put together under an empty one
+    //  made for it, |title| its name); how far (metres), and how far round
     //  their middle (degrees clockwise)
     things?: string[];
     act?: string;
@@ -1045,6 +1046,9 @@ export interface BuiltEntity {
     facing: number;
     //  the thing here it's under (building_under.ts), whose moves it follows
     under?: string;
+    //  only somewhere to put things together under: drawn while building,
+    //  and sent to those in build mode alone (live.ts)
+    empty?: boolean;
     rough?: boolean;
     //  its facts and lean, where set (step 5b): see EditOp
     size?: { x: number; y: number; z: number };

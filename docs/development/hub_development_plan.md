@@ -1496,7 +1496,8 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   gates and spots in it; a part's material in a headset; several chosen in it.
 - **Step 2, things under things** (designed, and its
   questions answered by the owner 2026-12-30: [build_tree.md](build_tree.md); the hub's
-  part of it built that day, on the test hub, with Recently removed): a thing may have a parent in the same place, its
+  part of it, and the page's and the headset's, built that day, on the test hub, with
+  Recently removed): a thing may have a parent in the same place, its
   place and turn measured from that; moved, copied, removed or put away together;
   put under another or taken out, staying where it stands; an empty one to hold
   several. A grab takes the whole, the tree a piece. To settle: no loops, how

@@ -68,6 +68,7 @@ const Done = new Set([
     'build.group.moved',
     'build.group.turned',
     'build.group.copied',
+    'build.group.joined',
     'build.group.removed',
     'build.feature.gone',
     'build.start.set',

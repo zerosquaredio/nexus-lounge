@@ -155,6 +155,8 @@ function showBuildNow() {
         if (uploadBox) { uploadBox.hidden = true; }
         gatesOpen = false;
         if (gatesBox) { gatesBox.hidden = true; }
+        removedOpen = false;
+        showRemoved();
         if (asking) { endAsk(); }
         freshStood();
         return;
@@ -164,6 +166,7 @@ function showBuildNow() {
     var recent = lastSaid && !armed && (!lastSaid.ok || Date.now() - lastSaid.at < 8000) ? lastSaid : null;
     var saidEl = byId('build-said');
     saidEl.textContent = 'paint' === armed ? 'Now tap (or click) each thing to paint it ' + brush + '.'
+        : 'under' === armed ? 'Now tap (or click) what ' + namesOf(putting) + ' should go under, in the view or in the tree; or the floor, to leave it.'
         : 'resize' === armed ? 'Now tap (or click) a thing to make it bigger; Shift-click, smaller.'
         : 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it, or press Enter on the map to name where you stand.'
         : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
@@ -203,6 +206,14 @@ function showBuildNow() {
             });
             tools.appendChild(b);
         });
+        //  what was taken away here lately, to bring back (map_under.js)
+        var gone = html('button', 'Removed');
+        gone.type = 'button';
+        gone.title = 'What was taken away here lately, to bring back';
+        gone.setAttribute('aria-pressed', removedOpen ? 'true' : 'false');
+        gone.addEventListener('click', function () { removedOpen = !removedOpen; showBuild(); if (removedOpen) { removedBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+        tools.appendChild(gone);
+        showRemoved();
         //  a builder's own look (looks step d), where the hub takes them
         if (building.uploads) {
             var ub = html('button', 'Upload a look');
@@ -1090,6 +1101,7 @@ function buildFloor(e, zone) {
 //  ... at a point on the floor (metres from the middle), from the map
 //  or the 3D view
 function buildAt(at) {
+    if ('under' === armed) { armed = null; showBuild(); setStatus('Left as it was.'); return; }
     if (!armed || 'paint' === armed || 'resize' === armed) { select(null); return; }
     var kind = armed;
     armed = null;
@@ -1155,7 +1167,6 @@ function showUndoing() {
     refreshWheel();
     freshSlate();
 }
-function removeThing(id) { edit({ op: 'remove', thing: id.replace(/^built:/, '') }); select(null); }
 //  its panel, open at everything there is to say of it: in 3D, stood beside it
 function inspect(id) {
     //  (in a headset, in the place: map_inspect.js)
@@ -1212,7 +1223,6 @@ function turnAll(deg) { groupEdit({ act: 'move', turn: deg }); }
 function copyAll() {
     groupEdit({ act: 'copy' }, function (r) { if (r.ok && r.ids) { selectAll(r.ids.map(function (i) { return 'built:' + i; })); } });
 }
-function removeAll() { groupEdit({ act: 'remove' }, function (r) { if (r.ok) { select(null); } }); }
 //  their panel: which they are, each to take off, and what's done with them all
 function groupPanel(ids) {
     buildPanel.hidden = false;
@@ -1234,9 +1244,10 @@ function groupPanel(ids) {
         ['Copy', 'Others like them, beside them, joined to each other as these are (Ctrl+D)', copyAll],
         ['⟲ Turn', 'Turn them all 15° to the left, round their middle', function () { turnAll(-15); }],
         ['⟳ Turn', 'Turn them all 15° to the right, round their middle', function () { turnAll(15); }],
-        ['Remove', 'Take them all away (Undo brings them back)', removeAll, 'danger'],
+    ].concat(ids.length > 1 ? underItems(ids).map(function (x) { return [x.words, x.label, x.does]; }) : [], [
+        ['Remove', 'Take them all away (Undo brings them back)', function (e) { removeAsked(ids, e.currentTarget); }, 'danger'],
         ['Close', 'Select nothing', function () { select(null); focusView(); }],
-    ].forEach(function (x) {
+    ]).forEach(function (x) {
         var b = html('button', x[0], x[3] || 'quiet');
         b.type = 'button';
         b.title = x[1];
@@ -1255,27 +1266,28 @@ function openBuildWheel(from, at) {
         name = ids.length + ' things';
         items = [
             { icon: '⧉', label: 'Others like them, beside them', words: 'Copy', kind: 'makes', does: copyAll },
-            { icon: '⟳', label: '15° to the right, round their middle', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnAll(15); } },
+            { icon: '⟳', label: '15° to the right, round their middle', words: 'Turn right', kind: 'moves', byHand: true, stays: true, does: function () { turnAll(15); } },
             add, more,
-            { icon: '✕', label: 'Take them all away (Undo brings them back)', words: 'Remove', kind: 'danger', does: removeAll },
-        ].concat(undoItems(), [{ icon: '⟲', label: '15° to the left, round their middle', words: 'Turn left', kind: 'moves', stays: true, does: function () { turnAll(-15); } }]);
+        ].concat(underItems(ids), [removeItem(ids, from, at)], undoItems(), [{ icon: '⟲', label: '15° to the left, round their middle', words: 'Turn left', kind: 'moves', byHand: true, stays: true, does: function () { turnAll(-15); } }]);
     } else if (t && 'built' === t.type) {
         var turns = 'light' !== t.kind, floor = !!(t.at && t.at.y);
         name = t.title || t.kind;
         var own = t.figure && t.figure.of === you;
         items = (t.figure && !own && !t.figure.copies ? [] : [{ icon: '⧉', label: 'Another like it, beside it', words: 'Copy', kind: 'makes', does: function () { copyThing(t.id); } }])
             .concat(own ? [{ icon: '🤸', label: 'How it’s posed, or floppy', words: 'Pose…', stays: true, does: function () { openPoseWheel(from, at); } }, { icon: '👕', label: 'Put it on, or swap it for the one you wear', words: 'Wear…', stays: true, does: function () { openWearWheel(from, at); } }] : [])
-            .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
+            .concat(turns ? [{ icon: '⟳', label: '15° to the right', words: 'Turn right', kind: 'moves', byHand: true, stays: true, does: function () { turnThing(t.id, 15); } }] : [], [
                 { icon: 'ℹ', label: 'All there is to see and change of it', words: 'Inspect', does: function () { inspect(t.id); } },
                 add, more,
-                { icon: '✕', label: 'Take it away (Undo brings it back)', words: 'Remove', kind: 'danger', does: function () { removeThing(t.id); } },
-            ], undoItems(), [{ icon: '⤓', label: 'Stand it on the floor', words: 'To floor', kind: 'moves', off: floor ? '' : 'It’s on the floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } }],
-            turns ? [{ icon: '⟲', label: '15° to the left', words: 'Turn left', kind: 'moves', stays: true, does: function () { turnThing(t.id, -15); } }] : []);
+            ], underItems([t.id]), [removeItem([t.id], from, at)], undoItems(), [{ icon: '⤓', label: 'Stand it on the floor', words: 'To floor', kind: 'moves', byHand: true, off: floor ? '' : 'It’s on the floor', does: function () { edit({ op: 'move', thing: t.id.replace(/^built:/, ''), at: { x: t.at.x, y: 0, z: t.at.z } }); } }],
+            turns ? [{ icon: '⟲', label: '15° to the left', words: 'Turn left', kind: 'moves', byHand: true, stays: true, does: function () { turnThing(t.id, -15); } }] : []);
     } else {
         openAddWheel(from, at);
         return;
     }
-    showItems(name, items.concat(headItems()), from, at);
+    //  (in a headset what's done as well by the hand that holds it comes last, so
+    //  that putting the tool away needn't)
+    var last = headset ? items.filter(function (x) { return x.byHand; }) : [];
+    showItems(name, items.filter(function (x) { return last.indexOf(x) < 0; }).concat(headItems(), last), from, at);
     wheelAgain = openBuildWheel;
 }
 //  What there is to add here
@@ -1289,7 +1301,7 @@ function openAddWheel(from, at) {
             setStatus(pointing('Click', 'Point at') + ' the floor where the ' + armedName() + ' goes' + pointing('.', ', and press the trigger.'));
             focusView();
         } };
-    }).concat(undoItems(), headItems()), from, at);
+    }).concat([{ icon: '♻', label: 'What was taken away here lately', words: 'Bring back…', kind: 'makes', stays: true, does: function () { openRemovedWheel(from, at); } }], undoItems(), headItems()), from, at);
     wheelAgain = openAddWheel;
 }
 //  Resonite's number keys, on the view, where one may build: 2 takes out the dev
@@ -1505,14 +1517,13 @@ window.addEventListener('keyup', function (e) { shiftHeld = e.shiftKey; });
 window.addEventListener('pointerdown', function (e) { shiftHeld = e.shiftKey; }, true);
 //  (|still|: the page left where it is, not brought to the panel)
 function select(id, still) {
+    if (building.on && putUnderThis(id)) { return; }
     if (id && 0 === id.indexOf('built:') && ('paint' === armed || 'resize' === armed) && building.on) {
         var thing = state && state.entities.get(id), tid = id.replace(/^built:/, '');
         if ('paint' === armed) {
             edit({ op: 'facts', thing: tid, colour: brush });
         } else if (thing) {
-            var b0 = thing.size || KindSizes[thing.kind] || KindSizes.decoration, k = shiftHeld ? 0.8 : 1.25;
-            var r2 = function (v) { return Math.round(v * k * 100) / 100; };
-            edit({ op: 'facts', thing: tid, size: { x: r2(b0.x), y: r2(b0.y), z: r2(b0.z) } });
+            edit({ op: 'facts', thing: tid, scale: shiftHeld ? 0.8 : 1.25 });
         }
         return;
     }
@@ -1668,7 +1679,7 @@ function thingPanel(panel, t, opens, close) {
         return f;
     };
     panel.appendChild(html('h3', t.title || t.kind));
-    panel.appendChild(html('p', kindWord(t.kind) + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+    panel.appendChild(html('p', (t.empty ? groupWords(t) : kindWord(t.kind)) + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
     panel.appendChild(pathRow(t, panel));
     //  to it, or it to one
     var goRow = html('div', undefined, 'row');
@@ -2151,6 +2162,6 @@ function thingPanel(panel, t, opens, close) {
     }
     if (!t.figure || t.figure.of === you || t.figure.copies) { button('Copy', 'Another like it, beside it (Ctrl and D)', function () { copyThing(t.id); }); }
     button('Close', 'Deselect it', close);
-    button('Remove', 'Take it away (Undo brings it back)', function () { removeThing(t.id); }, row, 'danger small');
+    button(goAlong([t.id]) ? 'Remove…' : 'Remove', 'Take it away (Undo brings it back)' + (goAlong([t.id]) ? ': others are under it, so it asks first' : ''), function (e) { removeAsked([t.id], e.currentTarget); }, row, 'danger small');
     panel.appendChild(row);
 }

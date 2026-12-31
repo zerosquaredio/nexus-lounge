@@ -6,6 +6,7 @@ import { type Opening, piecesOf, type SolidPart } from '../web/partition.js';
 import { isSphere, outlineOf } from '../web/room_shape.js';
 import type { Building } from './building.ts';
 import { isBuilt, KindSizes } from './building_ops.ts';
+import { isEmpty } from './building_under.ts';
 import { legAt, type Loose } from './carrying.ts';
 import type { Vec } from './physics.ts';
 import type { ModelShape, ModelShapes } from './shapes.ts';
@@ -108,7 +109,7 @@ export class BuildingThrows {
         });
         for (const { i, l } of this.things(placeId, false, undefined !== but)) {
             const at = i.data.at as Vec | undefined;
-            if (!at || but === i.id || 'figure' === i.data.kind) {
+            if (!at || but === i.id || 'figure' === i.data.kind || isEmpty(i)) {
                 continue;
             }
             const foot = { x: at.x, y: at.y ?? 0, z: at.z };

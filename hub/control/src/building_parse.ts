@@ -568,8 +568,8 @@ export class BuildingParse {
             case 'restore':
                 return { op: 'restore', name: unquote(rest) };
             case 'group': {
-                //  /group copy: lamp, chair; /group turn 90: ...; /group move 2 m east: ...
-                const m = /^(copy|remove|turn|move)\b\s*([^:]*):\s*(.+)$/i.exec(rest);
+                //  /group as reading corner: lamp, chair; /group copy: lamp, chair; /group turn 90: ...; /group move 2 m east: ...
+                const m = /^(as|copy|remove|turn|move)\b\s*([^:]*):\s*(.+)$/i.exec(rest);
                 const act = m?.[1]!.toLowerCase();
                 const how = m?.[2]!.trim() ?? '';
                 const things: string[] = [];
@@ -579,6 +579,9 @@ export class BuildingParse {
                         return r('build.group.unknown', { name: unquote(name) });
                     }
                     things.push(thing.id);
+                }
+                if ('as' === act && how) {
+                    return { op: 'group', act: 'join', title: unquote(how), things };
                 }
                 if (('copy' === act || 'remove' === act) && !how) {
                     return { op: 'group', act, things };

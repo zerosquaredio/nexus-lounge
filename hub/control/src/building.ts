@@ -52,7 +52,7 @@ import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
 import { BuildingGroup } from './building_group.ts';
 import { BuildingRemoved } from './building_removed.ts';
-import { BuildingUnder, underOf } from './building_under.ts';
+import { BuildingUnder, isEmpty, underOf } from './building_under.ts';
 import { BuildingUndo, type Undoing } from './building_undo.ts';
 import { BuildingKits } from './building_kits.ts';
 import { BuildingDrafts } from './building_drafts.ts';
@@ -570,6 +570,7 @@ export class Building {
             ...(d.text ? { text: d.text } : {}),
             at: d.at ?? point(0, 0),
             facing: d.facing ?? 0,
+            ...(isEmpty(i) ? { empty: true } : {}),
             ...(underOf(i) ? { under: `built:${underOf(i)!.id}` } : {}),
             ...(d.rough ? { rough: true } : {}),
             ...(d.size ? { size: d.size } : {}),
@@ -990,7 +991,7 @@ export class Building {
             }
         }
         for (const i of this.thingsIn(place.id)) {
-            if (i.id !== except && i.data.at) {
+            if (i.id !== except && i.data.at && !isEmpty(i)) {
                 out.push(i.data.at as Point);
             }
         }
@@ -1191,7 +1192,7 @@ export class Building {
 
     private featuresNow(place: Place): Feature[] {
         const layout = this.layoutFor(place);
-        const things = this.thingsIn(place.id).map(i => ({ id: i.id, title: String(i.data.title ?? ''), at: i.data.at as Point }));
+        const things = this.thingsIn(place.id).filter(i => !isEmpty(i)).map(i => ({ id: i.id, title: String(i.data.title ?? ''), at: i.data.at as Point }));
         return featuresOf(place.size, layout?.spots ?? {}, place.features ?? {}, things);
     }
 

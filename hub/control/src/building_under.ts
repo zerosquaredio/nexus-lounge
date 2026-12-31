@@ -6,8 +6,8 @@
 //  something above it changes, so whatever asks where a thing is needn't know.
 
 import type { Building } from './building.ts';
-import { type EditOp, type EditReply, isBuilt, KindSizes, MinThing, type Tilt } from './building_ops.ts';
-import { cap, norm, replier, type T, title } from './building_text.ts';
+import { type EditOp, type EditReply, isBuilt, KindSizes, MaxTitle, MinThing, type Tilt } from './building_ops.ts';
+import { cap, nextTitle, norm, replier, type T, title } from './building_text.ts';
 import type { Change, Was } from './building_undo.ts';
 import { withArticle } from './placement.ts';
 import type { Point } from './space.ts';
@@ -18,6 +18,9 @@ import type { Instance } from './world_store.ts';
 //  levels
 export const MaxWhole = 40;
 export const MaxDepth = 8;
+//  how large an empty one is: only a mark, seen while building, that things are
+//  put together under
+const EmptySize = 0.2;
 
 type Vec = { x: number; y: number; z: number };
 //  a turn: nine numbers, row by row
@@ -105,6 +108,8 @@ const standOf = (i: Instance): Stand => {
 const near = (a: number, b: number, by = 1e-4): boolean => Math.abs(a - b) <= by;
 const sameStand = (a: Stand, b: Stand): boolean =>
     near(a.at.x, b.at.x) && near(a.at.y, b.at.y) && near(a.at.z, b.at.z) && near(norm(a.facing), norm(b.facing)) && near(a.tilt?.forward ?? 0, b.tilt?.forward ?? 0) && near(a.tilt?.side ?? 0, b.tilt?.side ?? 0);
+//  whether |i| is an empty one, with no look of its own given to it since
+export const isEmpty = (i: Instance): boolean => !!i.data.empty && !i.data.look && !i.data.shape && !i.data.globe;
 export const underOf = (i: Instance): Under | null => (i.data.under as Under | undefined) ?? null;
 
 //  How many times larger |b| is than |a|, the same every way, each side said
@@ -406,36 +411,83 @@ export class BuildingUnder {
         if (!put.length) {
             return r('build.under.already', { thing: named(ids[0]!), top: lower(top) });
         }
-        const root = over.at(-1)!;
-        const whole = new Set([root, ...this.below(place.id, root, raws).map(i => i.id)]);
-        for (const id of put) {
-            [id, ...this.below(place.id, id, raws).map(i => i.id)].forEach(x => whole.add(x));
+        const no = this.tooMany(place, raws, put, over, 0, t);
+        if (no) {
+            return no;
         }
-        if (whole.size > MaxWhole) {
-            return r('build.under.many', { max: MaxWhole });
-        }
-        if (over.length + Math.max(...put.map(id => this.levels(raws, id))) > MaxDepth) {
-            return r('build.under.deep', { max: MaxDepth });
-        }
-        const topStand = standOf(this.b.resolve(by.get(top)!));
-        const was: Was<Instance>[] = [];
-        for (const id of put) {
-            const raw = by.get(id)!;
-            const i = this.b.resolve(raw);
-            const data = { ...i.data };
-            //  carried here and lying where it was put: that's its place now
-            const l = this.b.sp === this.b.store ? this.b.loose.get(id) : null;
-            if (l && !l.held && !l.play?.legs?.length && l.place === place.id) {
-                data.at = l.at;
-                data.facing = norm(l.facing);
-                this.b.loose.forget(id);
-            }
-            data.under = { id: top, ...standsFrom(topStand, standOf({ ...i, data })) } satisfies Under;
-            this.b.sp.update(id, place.id, this.b.asKept(raw, data), did, `put ${title(i)} under ${title(this.b.resolve(by.get(top)!))}`);
-            was.push({ before: raw, id });
-        }
-        this.b.undoing.remember(did, { place: place.id, things: was });
+        this.b.undoing.remember(did, { place: place.id, things: this.putUnder(did, place, put.map(id => by.get(id)!), by.get(top)!) });
         this.b.deps.changed?.();
         return 1 === put.length ? r('build.under.put', { thing: named(put[0]!), top: lower(top) }) : r('build.under.put.many', { count: put.length, top: lower(top) });
+    }
+
+    //  Why |put|, and what's under each, can't go under the first of |over|
+    //  (what that is under after it), |more| new ones in between; null if they can
+    private tooMany(place: Place, raws: Instance[], put: string[], over: string[], more: number, t: T): EditReply | null {
+        const r = replier(t);
+        const root = over.at(-1);
+        const whole = new Set((root ? [root, ...put] : put).flatMap(id => [id, ...this.below(place.id, id, raws).map(i => i.id)]));
+        if (whole.size + more > MaxWhole) {
+            return r('build.under.many', { max: MaxWhole });
+        }
+        return over.length + more + Math.max(...put.map(id => this.levels(raws, id))) > MaxDepth ? r('build.under.deep', { max: MaxDepth }) : null;
+    }
+
+    //  |raw| as it stands here now: one carried here and |lying| where it was
+    //  put, there
+    private asStands(place: Place, raw: Instance): { i: Instance; lying: boolean } {
+        const i = this.b.resolve(raw);
+        const l = this.b.sp === this.b.store ? this.b.loose.get(raw.id) : null;
+        return l && !l.held && !l.play?.legs?.length && l.place === place.id ? { i: { ...i, data: { ...i.data, at: l.at, facing: norm(l.facing) } }, lying: true } : { i, lying: false };
+    }
+
+    //  Each of |put| kept as under |top|, standing where it stands
+    private putUnder(did: string, place: Place, put: Instance[], top: Instance): Was<Instance>[] {
+        const on = this.b.resolve(top);
+        return put.map(raw => {
+            const { i, lying } = this.asStands(place, raw);
+            const data = { ...i.data, under: { id: top.id, ...standsFrom(standOf(on), standOf(i)) } satisfies Under };
+            if (lying) {
+                //  (that's its place now)
+                this.b.loose.forget(raw.id);
+            }
+            this.b.sp.update(raw.id, place.id, this.b.asKept(raw, data), did, `put ${title(i)} under ${title(on)}`);
+            return { before: raw, id: raw.id };
+        });
+    }
+
+    //  |ids| put together under a new, empty one at their middle, on the lowest
+    //  one's foot: under what they were all straight under, if that was one thing
+    join(did: string, ids: string[], named: string, place: Place, t: T): EditReply {
+        const r = replier(t);
+        const raws = this.rawsIn(place.id);
+        const by = new Map(raws.map(i => [i.id, i]));
+        const missing = ids.find(id => !by.has(id));
+        if (undefined !== missing) {
+            return r('build.group.unknown', { name: missing });
+        }
+        const names = raws.map(i => title(this.b.resolve(i)));
+        const name = named.trim() || (names.includes('group') ? nextTitle('group', names) : 'group');
+        if (name.length > MaxTitle) {
+            return r('build.name.long', { max: MaxTitle });
+        }
+        //  (one under another of them goes along with it)
+        const put = ids.filter(id => !this.above(raws, id).some(a => ids.includes(a)));
+        const tops = new Set(put.map(id => underOf(by.get(id)!)?.id));
+        const top = 1 === tops.size ? by.get([...tops][0] ?? '') : undefined;
+        const no = this.tooMany(place, raws, put, top ? [top.id, ...this.above(raws, top.id)] : [], 1, t);
+        if (no) {
+            return no;
+        }
+        const spots = put.map(id => standOf(this.asStands(place, by.get(id)!).i).at);
+        const mean = (k: 'x' | 'z') => to(spots.reduce((n, p) => n + p[k], 0) / spots.length, 2);
+        const at = { x: mean('x'), y: to(Math.min(...spots.map(p => p.y)), 2), z: mean('z') };
+        const size = { x: EmptySize, y: EmptySize, z: EmptySize };
+        const under = top && { under: { id: top.id, ...standsFrom(standOf(this.b.resolve(top)), { at, facing: 0 }) } satisfies Under };
+        const made = this.b.sp.add('kind:decoration', place.id, { kind: 'decoration', title: name, empty: true, size, at, facing: 0, ...under, by: did }, did, `made ${name}, to put things together under`);
+        const was = this.putUnder(did, place, put.map(id => by.get(id)!), made);
+        this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }, ...was] });
+        this.b.last.set(did, made.id);
+        this.b.deps.changed?.();
+        return r('build.group.joined', { count: put.length, name }, [made.id]);
     }
 }

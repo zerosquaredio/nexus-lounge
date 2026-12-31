@@ -128,7 +128,8 @@ late. A change of the space protocol (1.68): older views ignore it.
 1. **Built 2026-12-30** ([building_under.ts](../../hub/control/src/building_under.ts),
    [building_removed.ts](../../hub/control/src/building_removed.ts); space 1.68). The hub: `under`, moving, turning, leaning, resizing, copying, removing, undo,
    Recently removed, and the typed ways; tests of each, and of loops.
-2. The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
+2. **Built 2026-12-30** ([map_under.js](../../hub/control/web/pages/map_under.js); space
+   1.69). The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
    **Group**, the empty one (seen only while building).
 3. Dragged and carried as one in the views.
 4. Play: picked up, sent home, thrown, through gates.
@@ -137,9 +138,23 @@ Of piece 1, as built: typed `/put LAMP under DESK`, `/put LAMP out` (or `/take L
 out`), `/remove DESK but keep what's on it`, `/removed` and `/restore NAME`. What was
 taken away is kept in a table of its own (`world_removed`), which older hub code
 leaves alone, so the schema's number stays 58. Joined things made in a draft (a
-terminal and its screen, too) now stay joined once it's published. Piece 2 has still
-to say, before a Remove on the page or in a headset, how many things go, and to show
-Recently removed.
+terminal and its screen, too) now stay joined once it's published. 
+Of piece 2, as built:
+
+- **Group** is the `group` edit's `join`: an empty thing at the middle of those
+  selected, 20 cm across, which they're all put under; typed, `/group as NAME: THING,
+  THING`. The hub sends it only to those in build mode, so no other view has
+  to know to leave it out. Given a look or a shape, it's a thing like any other.
+- **Remove**, where others are under what's removed, asks first, saying how many go;
+  it can also take only that one away (for an empty one, **Ungroup**).
+- **Removed**, in the building bar, lists what was taken away lately; in a headset it's
+  **Bring back…** on the wheel of things to add.
+- The Resize tool, and Larger and Smaller in a headset, now ask for *so many times
+  larger*, so nothing is rounded apart.
+- In a headset, turning and putting on the floor moved to the build wheel's **More**
+  (the hand holding a thing does both), to keep **Put away** on the first wheel.
+- Dragging in the tree is for a mouse; by touch, **Put under…**. Checked in Chrome
+  and an emulated headset, not yet in Firefox or on the Quest.
 
 Each could go live by itself; until 4, a thing under another is picked up by itself
 if it may be, and the rest stays.

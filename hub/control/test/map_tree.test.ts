@@ -11,7 +11,9 @@ const has = { parts: [{ n: 0, name: 'body' }, { n: 4, name: 'door', under: 0 }, 
 function page() {
     const asked: any[] = [];
     const p: any = vm.createContext({ partings: {}, partingKey: (t: any) => (t.model ? t.model.url : ''), edit: (m: any, then: any) => asked.push({ m, then }), state: { entities: new Map() } });
-    vm.runInContext(readFileSync(new URL('../web/pages/map_tree.js', import.meta.url), 'utf8'), p);
+    for (const f of ['map_tree.js', 'map_under.js']) {
+        vm.runInContext(readFileSync(new URL(`../web/pages/${f}`, import.meta.url), 'utf8'), p);
+    }
     return { p, asked };
 }
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
@@ -57,5 +59,22 @@ describe('the tree of a place', () => {
         add('4', { title: 'a lamp', zone: 'zone:b' });
         add('5', { title: 'Ana', type: 'person' });
         assert.deepEqual(plain(p.thingsHere({ id: 'zone:a' })).map((t: any) => p.titleOf(t)), ['Screen 2', 'screen 10', 'seat']);
+    });
+
+    it('has what is under a thing in it, the way down to it, and how many go with it', () => {
+        const { p } = page();
+        const add = (id: string, more: object) => p.state.entities.set(id, { id, type: 'built', zone: 'zone:a', kind: 'seat', title: id, ...more });
+        p.state.entities.set('zone:a', { id: 'zone:a', type: 'zone' });
+        add('desk', {});
+        add('lamp', { under: 'desk' });
+        add('bulb', { under: 'lamp' });
+        add('cup', { under: 'desk' });
+        //  under one not here (carried off, or not this viewer's to see): on its own
+        add('chair', { under: 'gone' });
+        const tree = p.underTree(p.thingsHere({ id: 'zone:a' }));
+        const ids = (l: any) => plain(l).map((t: any) => t.id ?? t);
+        assert.deepEqual([ids(tree.tops), ids(tree.kids.desk), ids(tree.kids.lamp)], [['chair', 'desk'], ['cup', 'lamp'], ['bulb']]);
+        assert.deepEqual([ids(p.overIt('bulb')), ids(p.overIt('chair'))], [['desk', 'lamp'], []]);
+        assert.deepEqual([p.goAlong(['desk']), p.goAlong(['desk', 'lamp']), p.goAlong(['chair', 'lamp']), p.goAlong(['cup'])], [3, 2, 1, 0]);
     });
 });

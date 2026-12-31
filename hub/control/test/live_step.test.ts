@@ -153,3 +153,26 @@ describe("a step changes only its walker", () => {
         assert.ok(rounds() > before);
     });
 });
+
+describe('an empty thing others are put together under', () => {
+    it('is sent to those in build mode alone, and taken from them as they stop', () => {
+        const { live, sources } = setup();
+        const thing = (id: string, more: object) => ({ id: `built:${id}`, type: 'built', zone: 'zone:garden', kind: 'decoration', title: id, at: { x: 0, y: 0, z: 0 }, facing: 0, said: '', ...more });
+        const building = new Set<string>();
+        Object.assign(sources, { built: () => [thing('i1', { empty: true }), thing('i2', { under: 'built:i1' })], inBuildMode: (did: string) => building.has(did) });
+        const [ana, ben] = [Ana, Ben].map(d => watch(live, d)) as [ReturnType<typeof watch>, ReturnType<typeof watch>];
+        const has = (v: typeof ana) => [...v.state.entities.keys()].filter(id => id.startsWith('built:')).sort();
+        live.tick();
+        assert.deepEqual([has(ana), has(ben)], [['built:i2'], ['built:i2']]);
+        building.add(Ana);
+        live.tick();
+        assert.deepEqual([has(ana), has(ben)], [['built:i1', 'built:i2'], ['built:i2']]);
+        building.delete(Ana);
+        live.tick();
+        assert.deepEqual(has(ana), ['built:i2']);
+        //  nothing sent for nothing
+        const n = ben.changes();
+        live.tick();
+        assert.equal(ben.changes(), n);
+    });
+});

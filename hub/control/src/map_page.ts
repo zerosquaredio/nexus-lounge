@@ -324,6 +324,14 @@ ${WorldCss}
 .build-panel ul.tree button:not(:hover):not(:focus-visible):not([aria-pressed=true]) { border-color: transparent; background: none; }
 .build-panel ul.tree .more { flex: none; width: 1.6rem; padding: 0; text-align: center; }
 .build-panel ul.tree .more:disabled { visibility: hidden; }
+.build-panel ul.tree .of-model .part { font-style: italic; opacity: .85; }
+.build-panel ul.tree .empty .part::before { content: '⛶ '; }
+.build-panel ul.tree li.over { outline: 2px solid var(--build); outline-offset: -2px; border-radius: 4px; }
+.build-panel .treebox .alone { display: none; margin: var(--s1) 0; padding: var(--s1) var(--s2); border: 1px dashed var(--build); border-radius: 4px; }
+.build-panel .treebox.taking .alone { display: block; }
+.build-panel .treebox .alone.over { background: var(--build); color: var(--bg); }
+.build-room ul.removed { list-style: none; margin: var(--s1) 0; padding: 0; max-height: 14rem; overflow-y: auto; }
+.build-room ul.removed li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; margin: var(--s1) 0; }
 .build-panel .treebox input { width: 100%; box-sizing: border-box; }
 .build-panel .path { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; }
 .build-panel .path [aria-current] { font-weight: 600; }
@@ -618,7 +626,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_tree.js', 'map_stood.js', 'map_inspect.js', 'map_typing.js', 'map_update.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_tree.js', 'map_under.js', 'map_stood.js', 'map_inspect.js', 'map_typing.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
 const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
     pageVersion,

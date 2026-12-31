@@ -26,7 +26,7 @@ export interface Change {
     wore?: Wearing;
 }
 //  what it did, for the words ("moving the lamp")
-type Act = 'made' | 'removed' | 'moved' | 'turned' | 'changed';
+type Act = 'made' | 'removed' | 'moved' | 'turned' | 'changed' | 'joined';
 type What = { act: Act; thing: string } | { act: Act; count: number } | { act: 'place' | 'kit' | 'wore' };
 interface Kept extends Change {
     //  the world's ('') or a draft's
@@ -216,6 +216,10 @@ export class BuildingUndo {
         const now = things.map(x => this.b.sp.byId(x.id));
         const still = (i: Instance) => stableKey({ ...this.b.kits.resolve(i).data, at: 0, facing: 0, rough: 0 });
         const acts = things.map((x, n) => (!x.before ? 'made' : !now[n] ? 'removed' : still(x.before) !== still(now[n]!) ? 'changed' : stableKey(x.before.data.at) === stableKey(now[n]!.data.at) ? 'turned' : 'moved'));
+        //  (several put together under a new one)
+        if ('made' === acts[0] && acts.length > 1 && acts.slice(1).every(a => 'changed' === a)) {
+            return { act: 'joined', count: acts.length - 1 };
+        }
         const act = acts.every(a => a === acts[0]) ? acts[0]! : 'changed';
         const one = now[0] ?? things[0]!.before;
         return { act, ...(1 === things.length && one ? { thing: title(this.b.kits.resolve(one)) } : { count: things.length }) };

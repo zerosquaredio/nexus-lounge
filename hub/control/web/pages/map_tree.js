@@ -1,5 +1,5 @@
 //  What's in a place as one tree (H56): the place, the things in it, and under
-//  each the parts its model is made of, as Resonite's inspector has it. Shown
+//  each the things that go with it (map_under.js) and the parts its model is made of, as Resonite's inspector has it. Shown
 //  in a thing's panel (treeSection, pathRow), and in a headset by Inspect's
 //  panel there (map_inspect.js). Whatever is chosen in it is chosen in the
 //  place. Nothing of it is kept: it's read from what the hub already says.
@@ -60,7 +60,7 @@ var TreeName = 'Tree', treeOpen = {}, treeDown, treeFind = '', treeBoxes = [], F
 //  panel then shows that one, where it stands
 function chooseInTree(id, n, box) {
     var t = state.entities.get(id), p = stood.filter(function (x) { return x.el.contains(box); })[0], other = stoodOf(id);
-    if (!t) { return; }
+    if (!t || putUnderThis(id)) { return; }
     partOn = null === n ? null : { thing: id, n: n };
     delete partsDown[id];
     if (null !== n) { (p ? p.opens : buildOpen)[PartsName] = true; }
@@ -94,6 +94,7 @@ function pathRow(t, panel) {
         var d = panel.querySelector('[data-section="' + TreeName + '"]');
         if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); }
     }, false);
+    overIt(t.id).forEach(function (x) { step(titleOf(x), 'What it’s under', function () { chooseInTree(x.id, null, row); }); });
     step(titleOf(t), way.length ? 'All of it' : 'This thing', function () { chooseInTree(t.id, null, row); }, !way.length);
     way.forEach(function (p, i) { step(p.name, i < way.length - 1 ? 'What that’s on' : 'This part', function () { chooseInTree(t.id, p.n, row); }, i === way.length - 1); });
     return row;
@@ -102,6 +103,15 @@ function pathRow(t, panel) {
 function treeSection(d, t) {
     var box = atOnce(html('div', undefined, 'treebox')), fill = function () { if (d.open && !box.firstChild) { fillTree(box, t.id); } };
     d.appendChild(box);
+    var row = html('div', undefined, 'row');
+    underItems([t.id]).forEach(function (x) {
+        var b = html('button', x.words, 'small');
+        b.type = 'button';
+        b.title = x.label;
+        b.addEventListener('click', x.does);
+        row.appendChild(b);
+    });
+    d.appendChild(row);
     d.addEventListener('toggle', fill);
     treeBoxes = treeBoxes.filter(function (b) { return b.box.isConnected; }).concat([{ box: box, id: t.id, key: '' }]);
     fill();
@@ -110,13 +120,13 @@ function treeSection(d, t) {
 function freshTrees() {
     treeBoxes = treeBoxes.filter(function (b) { return b.box.isConnected; });
     treeBoxes.forEach(function (b) {
-        if (!b.box.firstChild || document.activeElement === b.box.querySelector('input')) { return; }
+        if (treeDrag || !b.box.firstChild || document.activeElement === b.box.querySelector('input')) { return; }
         if (treeKey(b.id) !== b.key) { drawTree(b); }
     });
 }
 function treeKey(id) {
     var t = state.entities.get(id), zone = t && state.entities.get(t.zone);
-    return zone ? JSON.stringify([partOn, thingsHere(zone).map(function (x) { return [x.id, titleOf(x), treeOpen[x.id] ? [x.parts, partingKey(x), !!partings[partingKey(x)], partingWhy[partingKey(x)]] : 0]; })]) : '';
+    return zone ? JSON.stringify([partOn, thingsHere(zone).map(function (x) { return [x.id, titleOf(x), x.under, x.empty, treeOpen[x.id] ? [x.parts, partingKey(x), !!partings[partingKey(x)], partingWhy[partingKey(x)]] : 0]; })]) : '';
 }
 function fillTree(box, id) {
     var t = state.entities.get(id), zone = state.entities.get(t.zone), all = thingsHere(zone);
@@ -132,6 +142,29 @@ function fillTree(box, id) {
     }
     drawTree(b);
 }
+//  Dragged: |ids|, one or all those selected, dropped on the thing they're to go
+//  under, or on the strip over the tree, on their own
+var treeDrag = null;
+function treeDrop(el, does) {
+    var over = function (e) { if (treeDrag) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add('over'); } };
+    el.addEventListener('dragenter', over);
+    el.addEventListener('dragover', over);
+    el.addEventListener('dragleave', function (e) { if (!el.contains(e.relatedTarget)) { el.classList.remove('over'); } });
+    el.addEventListener('drop', function (e) {
+        var ids = treeDrag;
+        if (!ids) { return; }
+        e.preventDefault();
+        el.classList.remove('over');
+        treeDragged(null);
+        does(ids);
+    });
+}
+function treeDragged(ids, box) {
+    treeDrag = ids;
+    if (ids) { box.classList.toggle('taking', areUnder(ids).length > 0); return; }
+    treeBoxes.forEach(function (b) { b.box.classList.remove('taking'); });
+    freshTrees();
+}
 function drawTree(b) {
     var box = b.box, was = box.querySelector('ul'), t = state.entities.get(b.id);
     if (!t) { return; }
@@ -139,6 +172,11 @@ function drawTree(b) {
     b.key = treeKey(b.id);
     var ul = html('ul', undefined, 'parts tree'), here = null, words = treeFind.trim().toLowerCase();
     ul.setAttribute('aria-label', 'What’s in this place');
+    if (!was) {
+        var alone = html('p', 'On its own: drop it here', 'alone');
+        treeDrop(alone, function (ids) { underNow(areUnder(ids), null); });
+        box.appendChild(alone);
+    }
     //  one line of it: |open|, null where there's nothing under it
     var line = function (key, name, depth, open, chosen, toggle, choose) {
         var li = html('li');
@@ -147,7 +185,7 @@ function drawTree(b) {
         more.type = 'button';
         if (null === open) { more.disabled = true; more.setAttribute('aria-hidden', 'true'); } else {
             more.setAttribute('aria-expanded', String(open));
-            more.setAttribute('aria-label', 'What ' + name + ' is made of');
+            more.setAttribute('aria-label', 'What’s under ' + name);
             more.setAttribute('data-row', key + ' more');
             more.addEventListener('click', function () { toggle(!open); drawTree(b); });
         }
@@ -164,15 +202,34 @@ function drawTree(b) {
         return li;
     };
     var partChosen = partOn && partOn.thing === t.id ? partOn.n : null;
-    thingsHere(state.entities.get(t.zone)).forEach(function (x) {
-        if (words && x !== t && titleOf(x).toLowerCase().indexOf(words) < 0) { return; }
-        var open = !!treeOpen[x.id], mine = x === t, has = partings[partingKey(x)];
-        line(x.id, titleOf(x), 0, hasParts(x) && !(has && !has.parts.length) ? open : null, mine && null === partChosen, function (o) { treeOpen[x.id] = o; }, function () { chooseInTree(x.id, null, box); });
-        if (!open || !hasParts(x)) { return; }
+    var all = thingsHere(state.entities.get(t.zone)), tree = underTree(all), over = overIt(t.id);
+    //  a thing, then once it's opened (or the one chosen is under it) those
+    //  under it, then its parts; while finding, those found, under nothing
+    var thing = function (x, depth) {
+        var kids = words ? [] : tree.kids[x.id] || [], mine = x === t, has = partings[partingKey(x)], made = hasParts(x) && !(has && !has.parts.length);
+        var open = x.id in treeOpen ? treeOpen[x.id] : !words && over.indexOf(x) >= 0;
+        var row = line(x.id, titleOf(x), depth, kids.length || made ? open : null, mine && null === partChosen, function (o) { treeOpen[x.id] = o; }, function () { chooseInTree(x.id, null, box); });
+        if (x.empty) { row.classList.add('empty'); }
+        row.draggable = true;
+        row.addEventListener('dragstart', function (e) {
+            var several = picked();
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', titleOf(x));
+            //  (once the drag has begun: moving what's dragged as it does ends it)
+            setTimeout(function () { treeDragged(several.length > 1 && several.indexOf(x.id) >= 0 ? several : [x.id], box); }, 0);
+        });
+        row.addEventListener('dragend', function () { if (treeDrag) { treeDragged(null); } });
+        treeDrop(row, function (ids) { if (ids.indexOf(x.id) < 0) { treeOpen[x.id] = true; underNow(ids, x.id); } });
+        if (!open) { return; }
+        kids.forEach(function (k) { thing(k, depth + 1); });
+        if (made) { itsParts(x, depth, mine); }
+    };
+    var itsParts = function (x, depth, mine) {
+        var has;
         has = partingOf(x, freshTrees);
         if (!has) {
             var said = html('li', partingWhy[partingKey(x)] || 'Reading its parts…', 'dim');
-            said.style.paddingLeft = '1.8rem';
+            said.style.paddingLeft = Math.min(depth, 8) * 0.9 + 1.8 + 'rem';
             ul.appendChild(said);
             return;
         }
@@ -182,10 +239,11 @@ function drawTree(b) {
             var p = y.p, key = x.id + '#' + p.n, o = key in treeOpen ? treeOpen[key] : way.indexOf(p.n) >= 0;
             if (y.off || (undefined !== p.under && !shown[p.under])) { return; }
             shown[p.n] = o;
-            var li = line(key, p.name, y.depth + 1, y.on ? o : null, mine && p.n === partChosen, function (v) { treeOpen[key] = v; }, function () { chooseInTree(x.id, p.n, box); });
-            if (y.change.hide) { li.className = 'hidden-part'; }
+            var li = line(key, p.name, depth + y.depth + 1, y.on ? o : null, mine && p.n === partChosen, function (v) { treeOpen[key] = v; }, function () { chooseInTree(x.id, p.n, box); });
+            li.className = 'of-model' + (y.change.hide ? ' hidden-part' : '');
         });
-    });
+    };
+    (words ? all.filter(function (x) { return x === t || titleOf(x).toLowerCase().indexOf(words) >= 0; }) : tree.tops).forEach(function (x) { thing(x, 0); });
     if (was) { box.replaceChild(ul, was); } else { box.appendChild(ul); }
     ul.addEventListener('scroll', function () { treeDown = ul.scrollTop; });
     ul.scrollTop = was ? was.scrollTop : treeDown || 0;

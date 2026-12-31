@@ -927,7 +927,9 @@ export class Headset {
         }
         if (this.tools(h)) {
             const hit = v.builder.pick(h);
-            if (v.map.armed() ? 'floor' === hit.kind : 'built' === hit.kind) {
+            //  (something waiting to go under another: on that, or left on the floor)
+            const armed = v.map.armed();
+            if (armed ? 'floor' === hit.kind || ('under' === armed && 'built' === hit.kind) : 'built' === hit.kind) {
                 v.builder.tap(h, hit, false);
                 return;
             }

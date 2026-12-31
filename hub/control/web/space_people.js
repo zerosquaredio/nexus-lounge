@@ -3,7 +3,7 @@
 
 import {
     Box3, BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group,
-    Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite,
+    EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry, SphereGeometry, Sprite,
     Vector3,
 } from '../vendor/three/build/three.module.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
@@ -294,7 +294,7 @@ export class People {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.v.build.on), t.size, t.front, t.tilt, t.openings, this.v.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.v.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.figure ? [t.figure.pose, t.model && t.model.heightCm, t.model && t.model.options, t.figure.colours] : 0, t.parts || 0, t.materials || 0, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.v.detail || 'debug' === this.v.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!t.empty, !!(t.rough && this.v.build.on), t.size, t.front, t.tilt, t.openings, this.v.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.v.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.figure ? [t.figure.pose, t.model && t.model.heightCm, t.model && t.model.options, t.figure.colours] : 0, t.parts || 0, t.materials || 0, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.v.detail || 'debug' === this.v.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -311,6 +311,15 @@ export class People {
                     const partition = 'partition' === t.kind;
                     if (t.globe) {
                         //  a globe (H50): drawn below, in place of a shape or look
+                    } else if (t.empty) {
+                        //  only what others are put together under: a mark, seen
+                        //  through whatever stands round it, while one builds
+                        const d0 = this.v.builder.kindSize(t.kind);
+                        const gem = new Mesh(new OctahedronGeometry(0.5), onTop(c.build, 0.3));
+                        gem.add(new LineSegments(new EdgesGeometry(gem.geometry), new LineBasicMaterial({ color: c.build, transparent: true, depthTest: false })));
+                        gem.scale.set(d0.x, d0.y, d0.z);
+                        gem.position.y = d0.y / 2;
+                        parts.push(gem);
                     } else if (partition) {
                         const own = t.size || this.v.builder.kindSize('partition');
                         for (const p of piecesOf({ size: own, openings: t.openings })) {

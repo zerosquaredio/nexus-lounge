@@ -15,7 +15,7 @@ import type { Instance } from './world_store.ts';
 //  the most at once
 export const MaxGroup = 40;
 //  what's done with them
-export const GroupActs = ['move', 'copy', 'remove'] as const;
+export const GroupActs = ['move', 'copy', 'remove', 'join'] as const;
 
 //  |data| of a thing, what it's joined to (a terminal's screen, its server,
 //  what it's under) named by its new id where |ids| has one
@@ -69,6 +69,10 @@ export class BuildingGroup {
         const act = (GroupActs as readonly string[]).includes(op.act ?? '') ? op.act! : null;
         if (!act || !asked.length) {
             return r('build.usage.group');
+        }
+        //  put together under an empty one made for it
+        if ('join' === act) {
+            return noRoom(1) ?? this.b.under.join(did, asked, op.title ?? '', place, t);
         }
         //  what's under them comes too (building_under.ts)
         const ids = [...new Set([...asked, ...asked.flatMap(id => this.b.under.below(place.id, id).map(i => i.id))])];

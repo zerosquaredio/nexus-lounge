@@ -362,3 +362,60 @@ describe('taking away, and bringing back', () => {
         assert.equal((registry.db.prepare('SELECT COUNT(*) AS n FROM world_removed').get() as { n: number }).n, 20);
     });
 });
+
+describe('things put together under an empty one', () => {
+    it('stand where they stood, go, turn and are taken back as one, and only builders see what holds them', async () => {
+        const { building, store, desk, lamp, bulb, make, at } = await made();
+        const chair = await make('chair', { x: 2, z: 2 }, { x: 0.5, y: 1, z: 0.5 });
+        await building.edit(Ana, { op: 'under', thing: bulb, to: lamp });
+        const before = all(store);
+        const r = await building.edit(Ana, { op: 'group', act: 'join', things: [desk, chair, lamp, bulb], title: 'reading corner' });
+        assert.equal(r.said, '3 things are together now as "reading corner", and go where it goes.');
+        const top = r.ids![0]!;
+        assert.deepEqual([desk, chair, lamp, bulb].map(id => under(store, id)), [top, top, top, lamp]);
+        close(at(top), { x: 0.93, y: 0, z: 0.67 }, 0.001);
+        close(at(chair), { x: 2, y: 0, z: 2 });
+        const e = building.entities().find(x => x.id === `built:${top}`)!;
+        assert.deepEqual([e.empty, e.kind, e.title], [true, 'decoration', 'reading corner']);
+        //  no spot to be near, and nothing for a thrown thing to meet
+        const place = building.deps.world.place('garden')!;
+        assert.ok(!building.featuresIn(place).some(f => f.id === top) && building.featuresIn(place).some(f => f.id === desk));
+        assert.ok((await building.edit(Ana, { op: 'move', thing: top, at: { x: 1.93, z: 0.67 } })).ok);
+        close(at(chair), { x: 3, y: 0, z: 2 });
+        close(at(bulb), { x: 1.8, y: 1.3, z: 0.1 });
+        //  given a look of its own, it's a thing like any other
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: top, shape: 'box' })).ok);
+        assert.equal(building.entities().find(x => x.id === `built:${top}`)!.empty, undefined);
+        await building.edit(Ana, { op: 'undo' });
+        const back = await building.edit(Ana, { op: 'undo' });
+        assert.ok(back.ok, back.said);
+        assert.match((await building.edit(Ana, { op: 'undo' })).said, /putting 3 things together/);
+        assert.equal(all(store), before);
+        const again = await building.edit(Ana, { op: 'redo' });
+        assert.ok(again.ok, again.said);
+        assert.deepEqual([desk, chair, lamp].map(id => under(store, id)), [top, top, top]);
+        //  only it taken away: they're as they were, on their own
+        assert.ok((await building.edit(Ana, { op: 'remove', thing: top, keep: true })).ok);
+        assert.deepEqual([desk, chair, lamp, bulb].map(id => under(store, id)), [undefined, undefined, undefined, lamp]);
+    });
+
+    it('go under what they were all under, and no deeper or more than may be', async () => {
+        const { building, store, desk, lamp, bulb, make } = await made();
+        await building.edit(Ana, { op: 'under', things: [lamp, bulb], to: desk });
+        assert.match(await building.say(Ana, '/group as lights: lamp, bulb'), /2 things are together now as "lights"/);
+        const top = under(store, lamp)!;
+        assert.deepEqual([under(store, top), under(store, bulb)], [desk, top]);
+        //  named, where nobody says, and the next after it
+        const a = await make('a', { x: 5, z: 5 }, { x: 1, y: 1, z: 1 });
+        const g1 = await building.edit(Ana, { op: 'group', act: 'join', things: [a] });
+        const g2 = await building.edit(Ana, { op: 'group', act: 'join', things: [g1.ids![0]!] });
+        assert.deepEqual([g1, g2].map(g => store.byId(g.ids![0]!)?.data.title), ['group', 'group 2']);
+        let last = g2;
+        for (let n = 3; n < MaxDepth; n++) {
+            last = await building.edit(Ana, { op: 'group', act: 'join', things: [last.ids![0]!] });
+            assert.ok(last.ok, last.said);
+        }
+        assert.equal((await building.edit(Ana, { op: 'group', act: 'join', things: [last.ids![0]!] })).code, 'build.under.deep');
+        assert.equal((await building.edit(Ana, { op: 'group', act: 'join', things: ['i999'] })).code, 'build.group.unknown');
+    });
+});

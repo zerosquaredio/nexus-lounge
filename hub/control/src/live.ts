@@ -622,8 +622,8 @@ export const zoneId = (place: string) => `zone:${place}`;
 //  a look as an entity's field, only where there is one
 //  What a thing builders made is drawn as: its own look from the library, else
 //  the hub's for its kind; none for a shape of its own
-export const thingLook = (looks: WorldLooks, b: { kind: string; tool?: string; shape?: string; look?: { name: string; n?: number } }): LookRef | null =>
-    (b.look && looks.libraryLook(b.look.name, b.look.n)) || (b.shape ? null : looks.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]));
+export const thingLook = (looks: WorldLooks, b: { kind: string; tool?: string; empty?: boolean; shape?: string; look?: { name: string; n?: number } }): LookRef | null =>
+    (b.look && looks.libraryLook(b.look.name, b.look.n)) || (b.shape || b.empty ? null : looks.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]));
 const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
 const plugged = (p: Plug | null | undefined): { plug?: Plug } => (p ? { plug: p } : {});
 const deckOf = (d: PersonDeck | null | undefined): { deck?: PersonDeck | null } => (undefined === d ? {} : { deck: d });
@@ -1083,6 +1083,20 @@ export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut
     };
 }
 
+//  The state as those who aren't building see it: without the empty things
+//  others are put together under (building_under.ts), which only builders have a
+//  use for. Kept, being the same for them all; the state itself where it has none
+const bare = new WeakMap<LiveState, LiveState>();
+function withoutEmpty(state: LiveState): LiveState {
+    let out = bare.get(state);
+    if (!out) {
+        const empty = (e: Entity) => 'built' === e.type && !!(e as BuiltEntity).empty;
+        out = state.entities.some(empty) ? { ...state, entities: state.entities.filter(e => !empty(e)) } : state;
+        bare.set(state, out);
+    }
+    return out;
+}
+
 //  whether a state has boards' rooms not open
 const anyShut = (state: LiveState) => state.entities.some(e => 'zone' === e.type && !(e as ZoneEntity).open);
 
@@ -1310,7 +1324,7 @@ export class Live {
             this.state = buildState(this.sources, this.visits(), this.uses());
         }
         const peer = acceptWebSocket(req, socket, head);
-        const own = this.sources.overlay && who.actor ? this.asViewer(who, () => this.sources.overlay!(who.actor!, this.state)) : this.state;
+        const own = this.ownState(who, this.state);
         const view = hideMuted(own, this.muted(who.muter), this.seesZone(who));
         const accept = req.headers['accept-language'];
         const v: Viewer = {
@@ -1402,6 +1416,14 @@ export class Live {
         return did ? this.sources.presence.moderation.muted(did) : new Set();
     }
 
+    //  |state| with a viewer's own drafts over it, and what only builders see
+    //  left out for one who isn't building: |state| itself if that's all of it
+    private ownState(v: Pick<Viewer, 'actor' | 'bbs'>, state: LiveState): LiveState {
+        const { overlay, inBuildMode } = this.sources;
+        const own = overlay && v.actor ? this.asViewer(v, () => overlay(v.actor!, state)) : state;
+        return v.actor && inBuildMode?.(v.actor) ? own : withoutEmpty(own);
+    }
+
     private slowSaid = -Infinity;
 
     //  Something |v| does, or is shown: through their board, if that's how
@@ -1454,7 +1476,7 @@ export class Live {
             let text: string | null;
             const sees = this.seesShut(v.did);
             //  their drafts, and those shared with them, over the places (H36 step 3b)
-            const own = this.sources.overlay && v.actor ? this.asViewer(v, () => this.sources.overlay!(v.actor!, next)) : next;
+            const own = this.ownState(v, next);
             if (own === next && !muted.size && (sees || (!anyShut(next) && !anyShut(before))) && v.view === before) {
                 text = sharedText;
                 v.view = next;
