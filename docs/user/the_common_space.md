@@ -1042,7 +1042,11 @@ thing, and **Remove paint** takes the paint off what you click next
 Paint from the gun goes if a builder changes the thing's colour or look.
 
 **The eyedropper** (🎯 on the wheel, in 3D and VR): click a surface, and
-its colour is in the gun, ready to paint with.
+its colour is in the gun, ready to paint with, and its finish too: how
+metallic, shiny, see-through or glowing it is. The finish stays as you
+choose other colours, so gold copied can be painted on in red. On **How
+it paints**, **Finish** drops it, and **Eyedropper takes** has it copy the
+colour alone. Metal and shine hardly show at Low detail.
 
 **Building with them:** in build mode the bar has **Paint** (pick a
 colour, then click things) and **Resize** (click to grow, Shift-click to
