@@ -976,8 +976,27 @@ export class BuildingCarry {
                 words = words.replace(/^deflate\s*/i, '');
             }
             op.thing = words;
+            //  a colour alone (and no thing of that name): put in the gun
+            if ('paint' === tool && !op.colour && colourOf(words) && !pick(words, here.filter(i => i.id !== held!.id))) {
+                op = { op: 'use', colour: words };
+            }
         } else {
             op = input.op;
+        }
+        //  the colour in the gun, which all there see, till it's sent home
+        const load = (c: string) => {
+            const now = this.b.loose.get(toolRaw!.id)?.play?.attrs?.colour ?? this.b.kits.resolve(toolRaw!).data.colour;
+            if (c !== now) {
+                this.imposeOn(did, toolRaw!, { colour: c });
+            }
+        };
+        if ('paint' === tool && !op.thing && op.colour) {
+            const c = colourOf(op.colour);
+            if (!c) {
+                return r('tool.colour.unknown', { colour: op.colour, colours: Object.keys(Colours).join(', ') });
+            }
+            load(c);
+            return r('tool.loaded', { tool: cap(withArticle(title(this.b.kits.resolve(toolRaw!)), 'the')), colour: colourName(c) });
         }
         const target = pick(op.thing, here.filter(i => i.id !== held!.id));
         if (!target) {
@@ -998,7 +1017,7 @@ export class BuildingCarry {
         const tell = (key: string, args: Record<string, string | number>) =>
             this.b.tellRoom(did, place.id, null, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), key, { who: this.b.nameOf(did), thing: theT, ...args }));
         if ('paint' === tool) {
-            const c = colourOf(op.colour ?? String(this.b.kits.resolve(toolRaw!).data.colour ?? ''));
+            const c = colourOf(op.colour ?? String(this.b.loose.get(toolRaw!.id)?.play?.attrs?.colour ?? this.b.kits.resolve(toolRaw!).data.colour ?? ''));
             if (!c) {
                 return r('tool.colour.unknown', { colour: op.colour ?? '', colours: Object.keys(Colours).join(', ') });
             }
@@ -1006,6 +1025,7 @@ export class BuildingCarry {
                 return r('tool.mayNot.colour', { thing: cap(theT) });
             }
             this.imposeOn(did, target, { colour: c });
+            load(c);
             tell('tool.room.painted', { colour: colourName(c) });
             return r('tool.painted', { thing: cap(theT), colour: colourName(c) });
         }

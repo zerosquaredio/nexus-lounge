@@ -156,6 +156,7 @@ const Done = new Set([
     'build.reset.set',
     'build.facts.colour',
     'build.facts.changes',
+    'tool.loaded',
     'tool.painted',
     'tool.grown',
     'tool.shrunk',

@@ -537,7 +537,7 @@ export class HandSlate {
                 write(row.name, Edge + 0.2, cy, 0.85, names - 0.4, { side: 'left', colour: '#aab3c2' });
             }
             g.globalAlpha = x.off ? 0.4 : 1;
-            if (x.does) {
+            if (x.does || x.fill) {
                 box(b.x, b.y, b.w, b.h, 0.35, x.fill || (x.on ? '#5b3a8c' : '#232a37'), x.on ? '#e8edf5' : '#3a4354', x.on ? 0.16 : 0.06);
             }
             if (1 === x.small?.length) {
@@ -548,7 +548,7 @@ export class HandSlate {
                 write(x.small, cx, cy - 0.62, 0.68, b.w - 0.1, { colour: '#aab3c2' });
                 write(x.words, cx, cy + 0.38, 0.98, b.w - 0.1);
             } else if (x.words) {
-                write(x.words, cx, cy, x.does && x.words.length < 2 ? 1.5 : this.keys ? 0.8 : 0.9, b.w - 0.1);
+                write(x.words, cx, cy, x.does && x.words.length < 2 ? 1.5 : this.keys ? 0.8 : 0.9, b.w - 0.1, { colour: x.ink });
             }
             g.globalAlpha = 1;
         }

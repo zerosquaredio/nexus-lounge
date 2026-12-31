@@ -116,6 +116,15 @@ describe('where people stand, exactly', () => {
         assert.deepEqual(w.where.get(Ana)!.at, point(board.x, board.z + 1.6));
     });
 
+    it('up to something on a table or a wall: on the floor by it, not at its height', () => {
+        const w = world();
+        w.enter(Ana);
+        w.thingAt = () => point(3, 1, 0.73);
+        assert.equal(w.approach(Ana, 'built:i1', new Set(['built:i1'])), null);
+        const at = w.where.get(Ana)!.at;
+        assert.deepEqual([at.y ?? 0, Math.hypot(at.x - 3, at.z - 1) < 2], [0, true]);
+    });
+
     it('puts two people by the same thing side by side, and someone by a person beside them', () => {
         const w = world();
         for (const did of [Ana, Ben, Cy]) {

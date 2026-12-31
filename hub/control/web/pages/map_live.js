@@ -253,7 +253,7 @@ window.hubMap = {
     hubNow: hubNow,
     throwAim: function () { return throwAim; },
     throwAt: throwAt,
-    useAim: function () { return useAim; },
+    useAim: function () { return aimed(); },
     useOn: useOn,
     sitOn: sitOn,
     mySeat: mySeat,

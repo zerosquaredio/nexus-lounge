@@ -16,6 +16,9 @@ import { gateFrame } from './wire_plan.js';
 //  Building (build_building.md §9): the builder's camera, round the room,
 //  at this angle above it to start with, and as low and high as it goes
 //  (radians); the grid things snap to, and their turning steps
+//  a model's material of this name is drawn in the colour of the thing itself,
+//  as set or painted (the paint in a paint gun's cup)
+const OwnColour = 'own colour';
 //  how far in front a grabber holds a thing out (building.ts GrabAhead)
 const GrabAhead3d = 2;
 //  how soon one carried elsewhere is drawn where it was said to be (ms)
@@ -433,7 +436,7 @@ export class People {
                         //  drawn as its pieces, not worn
                         parts.forEach(p => (p.userData = { kind: 'built', id: t.id }));
                     } else {
-                        this.v.wearing.wear(worn, t.figure && t.model ? { ...t.model, pose: t.figure.pose, colours: t.figure.colours } : (t.parts || t.materials) && t.model ? { ...t.model, parts: t.parts, materials: t.materials } : t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
+                        this.v.wearing.wear(worn, !t.model ? t.model : t.figure ? { ...t.model, pose: t.figure.pose, colours: t.figure.colours } : { ...t.model, parts: t.parts, materials: t.materials, colours: (t.play && t.play.colour) || t.colour ? { [OwnColour]: tint } : undefined }, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
                     }
                     //  a game it holds (H49): the set on its top
                     if (t.game) {

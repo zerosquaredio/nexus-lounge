@@ -239,9 +239,10 @@ function expressed(m) {
 //  sees through, |name| in the middle, or what's pointed at. Each of |rings|
 //  {from, to, items} goes from and to so far out, in ems; a choice {icon,
 //  label (said in the middle), words (outside it), state (how it stands, under
-//  its words), kind (its edge: makes, moves, danger), off (why it can't be
+//  its words), fill (a colour, filling it), kind (its edge: makes, moves, danger), off (why it can't be
 //  chosen now), stays, does}, the wheel left open after one that |stays|. At
-//  |at| (a point on the screen) where given, else in the middle of the view
+//  |at| (a point on the screen) where given, else in the middle of the view;
+//  |fill|, a colour shown in its middle
 var Ring = { from: 3.2, to: 6 }, wheelAt = null, wheelAgain = null;
 function wedge(from, to, a, half) {
     //  (a gap as wide all along it: less of the turn the farther out)
@@ -255,7 +256,7 @@ function wheelButton(ring, x, i, middle) {
     b.setAttribute('role', 'menuitem');
     b.setAttribute('aria-label', x.label + (x.state ? ': ' + x.state : '') + (x.off ? '. ' + x.off : ''));
     if (x.off) { b.setAttribute('aria-disabled', 'true'); }
-    b.className = x.kind || '';
+    b.className = (x.kind || '') + (x.fill ? ' filled' : '');
     b.style.left = r * cos + 'em';
     b.style.top = r * sin + 'em';
     //  its wedge, drawn about the wheel's middle
@@ -265,6 +266,7 @@ function wheelButton(ring, x, i, middle) {
     art.style.left = 1.2 - r * cos + 'em';
     art.style.top = 1.2 - r * sin + 'em';
     path.setAttribute('d', wedge(ring.from, ring.to, a, half));
+    if (x.fill) { path.style.fill = x.fill; }
     art.appendChild(path);
     b.appendChild(art);
     b.appendChild(html('span', x.icon, 'icon'));
@@ -283,7 +285,7 @@ function wheelButton(ring, x, i, middle) {
     //  pointed at: said in the middle, large
     var tell = function () {
         middle.textContent = '';
-        middle.appendChild(html('b', x.icon));
+        middle.appendChild(x.fill ? swatch(x.fill) : html('b', x.icon));
         middle.appendChild(html('span', x.off || x.label));
     };
     b.addEventListener('pointerenter', tell);
@@ -291,6 +293,8 @@ function wheelButton(ring, x, i, middle) {
     b.addEventListener('click', function () { choose(x); });
     return b;
 }
+//  A round of the colour |c|, for the wheel's middle
+function swatch(c) { var s = html('span', undefined, 'swatch'); s.style.background = c; return s; }
 //  |x| chosen; one that changes what the wheel says (|again|) shown so at once
 function choose(x) {
     if (x.off) { return; }
@@ -312,7 +316,7 @@ function inHeadset(how) {
     closeTyping();
     headset = how || null;
 }
-function wheelInHand(name, rings) {
+function wheelInHand(name, rings, fill) {
     var shown = rings.map(function (ring) {
         return { from: ring.from, to: ring.to, items: ring.items.map(function (x) { return x.page ? Object.assign({}, x, { off: x.off || PageOnly }) : x; }) };
     });
@@ -320,7 +324,7 @@ function wheelInHand(name, rings) {
     headset.show(name, shown, {
         choose: function (r, i) { choose(shown[r].items[i]); },
         closed: function () { handWheel = false; wheelAgain = null; },
-    });
+    }, fill);
 }
 //  What's always on one's own wheel there, there being no page to press:
 //  build mode, and the view's own
@@ -339,6 +343,8 @@ function moreOf(x) {
 }
 //  the button pressed while something's being aimed: never mind it
 function calledOff() {
+    //  (painting, the button opens the wheel, for another colour)
+    if (!armed && aimed() && useAim.colour) { stopAiming(); return false; }
     if (!headset) { return false; }
     var was = stopAiming() || !!armed;
     if (armed) { armed = null; showBuild(); }
@@ -350,14 +356,16 @@ function calledOff() {
 function builds() { return !!building.on && (!headset || headset.tools()); }
 //  how one points at something: |page| with a mouse, |hand| in a headset
 function pointing(page, hand) { return headset ? hand : page; }
-function showWheel(name, rings, from, at) {
+function showWheel(name, rings, from, at, fill) {
+    closePaint();
     if (!inWorld()) { return; }
-    if (headset) { wheelAgain = null; wheelInHand(name, rings); return; }
+    if (headset) { wheelAgain = null; wheelInHand(name, rings, fill); return; }
     var wide = 2 * rings[0].from - 0.4, last = rings[rings.length - 1], worded = last.items.some(function (x) { return x.words; });
     wheel.textContent = '';
     wheel.setAttribute('aria-label', name);
     wheelAgain = null;
-    var middle = html('span', name, 'hub'), rest = function () { middle.textContent = name; };
+    var middle = html('span', undefined, 'hub'), rest = function () { middle.textContent = ''; if (fill) { middle.appendChild(swatch(fill)); } middle.appendChild(html('span', name)); };
+    rest();
     middle.style.width = middle.style.height = wide / 0.75 + 'em';
     wheel.appendChild(middle);
     rings.forEach(function (ring) {
@@ -410,7 +418,7 @@ function ownWheel(from, at) {
     var held = null;
     if (state) { state.entities.forEach(function (e) { if (e.heldBy === you && 'built' === e.type) { held = e; } }); }
     if (held) {
-        showItems(held.title, withThing(held).filter(function (x) { return 'Go to' !== x.words; }).concat([{ icon: '😊', label: 'Faces and emoji', words: 'Faces', stays: true, does: function () { facesWheel(from, at); } }], headItems()), from, at);
+        showChoices(held, withThing(held).filter(function (x) { return 'Go to' !== x.words; }).concat([{ icon: '😊', label: 'Faces and emoji', words: 'Faces', stays: true, does: function () { facesWheel(from, at); } }], headItems()), from, at);
         if (headset) { wheelAgain = ownWheel; }
         return;
     }
@@ -428,6 +436,11 @@ function showItems(name, items, from, at) {
     }
     showWheel(name, [{ from: Ring.from, to: Ring.to, items: now }], from, at);
 }
+//  What may be done with |o|; for the paint gun one holds, round its colours
+function showChoices(o, items, from, at) {
+    if ('paint' !== o.tool || o.heldBy !== you) { showItems(o.title || nameOf(o) || o.label || o.kind, items, from, at); return; }
+    showWheel(o.title, [{ from: 3, to: 5.2, items: paintItems(o, from, at) }, { from: 5.5, to: 7.8, items: items.slice(0, WheelFits) }], from, at, paintNow(o));
+}
 function facesWheel(from, at) {
     showWheel('Faces and emoji' + (headset ? '' : ' (R)'), [
         { from: 2.4, to: 4.9, items: FaceList.map(function (f) { return { icon: f[1], label: f[2], does: function () { express({ face: f[0] }); } }; }) },
@@ -440,7 +453,7 @@ function wheelOn(id, from, at) {
     var o = state && state.entities.get(id), items = !o ? [] : 'person' === o.type ? withPerson(o) : withThing(o);
     //  (whatever one points at, one's own is a step away)
     if (headset && items.length) { items = items.concat([{ icon: '🙂', label: 'Your own wheel', words: 'You…', stays: true, does: function () { ownWheel(from, at); } }]); }
-    if (items.length) { showItems(o.title || nameOf(o) || o.label || o.kind, items, from, at); } else { ownWheel(from, at); }
+    if (items.length) { showChoices(o, items, from, at); } else { ownWheel(from, at); }
 }
 //  What anyone may do with a person, and with a thing: what its panel has
 //  buttons for, and its ways in, its own choices first; the hub says no where it isn't theirs to do
@@ -459,8 +472,8 @@ function toolChoices(o) {
     var aim = function (icon, words, label, how) {
         return { icon: icon, words: words, label: label, does: function () { useAim = how; setStatus(pointing('Click the thing.', 'Point at the thing and press the trigger.')); if (state) { draw(); } } };
     };
-    return 'paint' === o.tool ? [['🟥', 'red'], ['🟨', 'yellow'], ['🟩', 'green'], ['🟦', 'blue'], ['🟪', 'purple']].map(function (c) { return aim(c[0], c[1].charAt(0).toUpperCase() + c[1].slice(1), 'Paint something ' + c[1], { colour: c[1] }); }).concat([{ icon: '🎨', label: 'Every colour, in its panel', words: 'Colours', page: true, does: function () { openObject(o.id, true); } }])
-        : 'inflate' === o.tool ? [aim('⊕', 'Grow', 'Make something bigger', { grow: true }), aim('⊖', 'Shrink', 'Make something smaller', { grow: false })]
+    //  (a paint gun's are its colours: map_paint.js)
+    return 'inflate' === o.tool ? [aim('⊕', 'Grow', 'Make something bigger', { grow: true }), aim('⊖', 'Shrink', 'Make something smaller', { grow: false })]
         : 'grab' === o.tool ? [aim('🧲', 'Grab', 'Hold something out in front of you; Throw launches it', {})]
         : 'trace' === o.tool ? [aim('〰', 'Trace', 'Show what something is connected to, or hide it again', { trace: true })] : [];
 }

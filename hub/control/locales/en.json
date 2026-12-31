@@ -296,6 +296,7 @@
         "tool.colour.none": "its own colour again",
         "tool.mayNot.colour": "{thing} can't be painted.",
         "tool.mayNot.size": "{thing} can't be made bigger or smaller.",
+        "tool.loaded": "{tool} has {colour} in it now.",
         "tool.painted": "{thing} is {colour} now.",
         "tool.grown": "{thing} grows: {scale}% of its size.",
         "tool.shrunk": "{thing} shrinks: {scale}% of its size.",

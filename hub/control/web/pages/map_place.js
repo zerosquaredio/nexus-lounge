@@ -468,7 +468,7 @@ function drawPlaced(zone) {
             //  on a touch screen, a target a finger can find (4c)
             if (coarse) { b.appendChild(el('circle', { class: 'grip', cx: q.x, cy: q.y, r: 16 })); }
             buildThing(b, t, zone);
-        } else if (here && useAim) {
+        } else if (here && aimed()) {
             //  a tool aimed (10d): this thing
             b.setAttribute('tabindex', '0');
             b.setAttribute('role', 'button');

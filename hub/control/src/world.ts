@@ -1229,7 +1229,13 @@ export class World {
                 taken.push(o.at);
             }
         }
-        return spotBy(place.size, this.anchor(placeId, near), taken, !!near?.startsWith('leaf:'), from);
+        let by = this.anchor(placeId, near);
+        //  up to something on a table or a wall: on the floor by it, but
+        //  where one flies
+        if (by && near!.startsWith('built:') && !this.mayFly(placeId)) {
+            by = { ...by, y: 0 };
+        }
+        return spotBy(place.size, by, taken, !!near?.startsWith('leaf:'), from);
     }
 
     //  The place's start, or the free spot nearest it: beside it first, then

@@ -70,8 +70,10 @@ export class HandWheel {
 
     //  |rings| of choices under |name|; |told|: { choose(ring, i), closed() }. A
     //  wheel come of a choice on this one stays where this is
-    show(name, rings, told, eyes) {
+    //  |fill|, a colour in its middle
+    show(name, rings, told, eyes, fill = null) {
         this.name = name;
+        this.fill = fill;
         this.rings = rings;
         this.told = told;
         if (!this.frame) {
@@ -231,10 +233,19 @@ export class HandWheel {
         g.arc(0, 0, wide / 2, 0, 2 * Math.PI);
         g.fillStyle = 'rgba(11, 14, 20, .9)';
         g.fill();
-        if (x) {
+        const fill = x ? x.fill : this.fill;
+        if (fill) {
+            g.beginPath();
+            g.arc(0, -wide * 0.2, wide * 0.16, 0, 2 * Math.PI);
+            g.fillStyle = fill;
+            g.fill();
+            g.lineWidth = 0.1;
+            g.strokeStyle = '#e8edf5';
+            g.stroke();
+        } else if (x) {
             this.icon(g, x.icon, 0, -wide * 0.22, 1.5);
         }
-        this.write(g, x ? x.off || x.label : this.name, 0, x ? wide * 0.16 : 0, { size: x ? 0.62 : 0.8, wide: wide * 0.84, rows: x ? 4 : 3, colour: '#e8edf5' });
+        this.write(g, x ? x.off || x.label : this.name, 0, x || fill ? wide * 0.16 : 0, { size: x ? 0.62 : 0.8, wide: wide * 0.84, rows: x ? 4 : 3, colour: '#e8edf5' });
         this.face.material.map.needsUpdate = true;
     }
 
@@ -249,7 +260,7 @@ export class HandWheel {
         g.arc(0, 0, out, a - turn(out), a + turn(out));
         g.arc(0, 0, ring.from, a + turn(ring.from), a - turn(ring.from), true);
         g.closePath();
-        g.fillStyle = on && !x.off ? 'rgba(44, 54, 72, .96)' : 'rgba(11, 14, 20, .86)';
+        g.fillStyle = x.fill || (on && !x.off ? 'rgba(44, 54, 72, .96)' : 'rgba(11, 14, 20, .86)');
         g.fill();
         g.lineWidth = on && !x.off ? 0.16 : 0.08;
         g.strokeStyle = x.off ? '#4a5262' : (Edges[x.kind] ?? (on ? '#e8edf5' : '#8a93a5'));

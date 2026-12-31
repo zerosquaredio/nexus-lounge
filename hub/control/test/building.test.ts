@@ -1475,6 +1475,17 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(e('i1').said, /^A red ball stands/);
         assert.deepEqual(pick(await building.edit(Ben, { op: 'use', thing: 'i1', colour: 'pink' })), [true, 'tool.painted']);
         assert.deepEqual(pick(await building.edit(Ben, { op: 'use', thing: 'i1', colour: 'plaid' })), [false, 'tool.colour.unknown']);
+        //  the colour last painted with is the gun's own, as all see; one put
+        //  in it paints nothing by itself, and is what it paints with next
+        const gun = () => e('i2').play?.colour;
+        assert.equal(gun(), '#e06aa8');
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'use', colour: '#123456' })), [true, 'tool.loaded']);
+        assert.deepEqual([gun(), e('i1').play], ['#123456', { colour: '#e06aa8' }]);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'use', colour: 'plaid' })), [false, 'tool.colour.unknown']);
+        await building.say(Ben, '/paint ball');
+        assert.deepEqual(e('i1').play, { colour: '#123456' });
+        assert.match(await building.say(Ben, '/paint pink'), /The red gun has pink in it now/);
+        assert.match(await building.say(Ben, '/paint ball'), /The ball is pink now/);
         //  an inflator: the ball's size is its builders' to change in play
         await building.say(Ana, '/make tool inflate by the west wall');
         await building.say(Ben, '/drop');

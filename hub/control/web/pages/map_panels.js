@@ -899,8 +899,9 @@ function updateIface() {
 //  which way to grow
 var useAim = null;
 function useOn(id) {
-    var aim = useAim;
-    useAim = null;
+    var aim = aimed();
+    //  (painting goes on till one stops)
+    useAim = aim && aim.colour ? aim : null;
     //  the tracer: in one's own view alone, nothing sent
     if (aim && aim.trace) {
         var on = view3d && view3d.trace ? view3d.trace(id) : false;
@@ -914,7 +915,10 @@ function useOn(id) {
     var m = { op: 'use', thing: id.replace(/^built:/, '') };
     if (aim && aim.colour) { m.colour = aim.colour; }
     if (aim && false === aim.grow) { m.grow = false; }
-    edit(m, sitSaid);
+    edit(m, function (r) {
+        if (r.ok && m.colour) { paintUsed(m.colour); }
+        sitSaid(r);
+    });
     if (state) { draw(); }
 }
 //  Sitting (H43 step c): on |id|'s seat |seat|, or its nearest free
@@ -1385,11 +1389,12 @@ function updateObject() {
                     row.appendChild(ub);
                 };
                 if ('paint' === o.tool) {
-                    var colours = document.createElement('select');
-                    colours.title = 'The colour to paint with';
-                    Object.keys(Colours).forEach(function (n) { var op = html('option', n); op.value = n; colours.appendChild(op); });
-                    row.appendChild(colours);
-                    aimAt('Paint…', 'Then click (or tap) the thing to paint', function () { return { colour: colours.value }; });
+                    aimAt('Paint', 'With the colour in it: then click (or tap) each thing to paint', function () { return { colour: paintNow(o) }; });
+                    var pick = html('button', 'Colour…');
+                    pick.type = 'button';
+                    pick.title = 'Another colour, on its wheel';
+                    pick.addEventListener('click', function (e) { e.stopPropagation(); wheelOn(o.id, pick); });
+                    row.appendChild(pick);
                 } else if ('inflate' === o.tool) {
                     aimAt('Grow…', 'Then click (or tap) the thing to make bigger', function () { return { grow: true }; });
                     aimAt('Shrink…', 'Then click (or tap) the thing to make smaller', function () { return { grow: false }; });

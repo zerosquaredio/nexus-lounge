@@ -1,0 +1,240 @@
+//  The paint gun's colours: round one's wheel while one holds it, the one it
+//  has now in the middle; the last ones used, in a list; and any other, mixed or
+//  typed. In a headset the list and the mixer are panels by one's hand
+//  (space_slate.js). A colour chosen is the gun's own (everyone sees it), and
+//  each thing clicked is painted with it, until one stops or puts it down.
+//  Part of the map's script (map.js says how they go together).
+var PaintsKept = 10, PaintsAt = 'hub-paint-colours';
+var PaintRound = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'white', 'black'];
+var paintBox = null, paintMix = null;
+
+//  The colours last painted with, the newest first: this browser's own
+function paintsUsed() {
+    var list = null;
+    try { list = JSON.parse(localStorage.getItem(PaintsAt)); } catch (err) { /* none */ }
+    return (Array.isArray(list) ? list : []).filter(function (c) { return /^#[0-9a-f]{6}$/.test(c); }).slice(0, PaintsKept);
+}
+function paintUsed(c) {
+    var list = [c].concat(paintsUsed().filter(function (x) { return x !== c; })).slice(0, PaintsKept);
+    try { localStorage.setItem(PaintsAt, JSON.stringify(list)); } catch (err) { /* not kept */ }
+}
+//  What's typed as a colour: a name, a code (#d33b3b, d33b3b, #d33) or red,
+//  green and blue (211, 59, 59); null for none of them
+function paintRead(text) {
+    var s = String(text).trim().toLowerCase(), m;
+    if (Object.prototype.hasOwnProperty.call(Colours, s)) { return Colours[s]; }
+    if ((m = /^#?([0-9a-f]{6})$/.exec(s))) { return '#' + m[1]; }
+    if ((m = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s))) { return '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3]; }
+    m = /^(?:rgb\()?\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*\)?$/.exec(s);
+    return m && m.slice(1).every(function (n) { return n <= 255; }) ? paintHex(m.slice(1).map(Number)) : null;
+}
+function paintHex(rgb) { return '#' + rgb.map(function (n) { return ('0' + Math.round(n).toString(16)).slice(-2); }).join(''); }
+function paintRgb(hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); }); }
+//  Hue (0 to 360), how full and how light (0 to 1), and back
+function paintHsv(hex) {
+    var c = paintRgb(hex).map(function (n) { return n / 255; }), most = Math.max.apply(null, c), d = most - Math.min.apply(null, c);
+    var h = !d ? 0 : most === c[0] ? ((c[1] - c[2]) / d + 6) % 6 : most === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+    return { h: h * 60, s: most ? d / most : 0, v: most };
+}
+function paintOfHsv(x) {
+    return paintHex([5, 3, 1].map(function (n) {
+        var k = (n + x.h / 60) % 6;
+        return 255 * (x.v - x.v * x.s * Math.max(0, Math.min(k, 4 - k, 1)));
+    }));
+}
+function paintName(c) {
+    return Object.keys(Colours).filter(function (n) { return Colours[n] === c; })[0] || c;
+}
+
+//  The paint gun one holds, or null; and the colour in it
+function paintGun() {
+    var gun = null;
+    if (state) { state.entities.forEach(function (e) { if (e.heldBy === you && 'built' === e.type && 'paint' === e.tool) { gun = e; } }); }
+    return gun;
+}
+function paintNow(gun) { return (gun.play && gun.play.colour) || gun.colour || Colours.red; }
+//  What's aimed: a colour, only while one has the gun to paint with
+function aimed() {
+    if (useAim && useAim.colour && !paintGun()) { useAim = null; }
+    return useAim;
+}
+//  |c| put in the gun, and painting with it from now on
+function paintWith(c) {
+    closePaint(true);
+    useAim = { colour: c };
+    edit({ op: 'use', colour: c }, function (r) { if (!r.ok) { setStatus(String(r.said || '')); } });
+    setStatus('Painting ' + paintName(c) + ': ' + pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
+    if (state) { draw(); }
+}
+//  Its ring: the common colours, the last ones, and any other
+function paintItems(gun, from, at) {
+    var now = paintNow(gun), used = paintsUsed().filter(function (c) { return c !== now; });
+    var item = function (c, name) { return { icon: '', fill: c, label: name, does: function () { paintWith(c); } }; };
+    return PaintRound.map(function (n) { return item(Colours[n], n.charAt(0).toUpperCase() + n.slice(1)); })
+        .concat(used.length ? [{ icon: '🕘', fill: used[0], label: 'The colours you used last', does: function () { showPaints(gun, at); } }] : [])
+        .concat([{ icon: '🎨', label: 'Any colour: mix it, or type its code', does: function () { mixPaint(gun, at); } }]);
+}
+
+//  ── On the page: a small window over the view, where the wheel was ─────
+function openPaint(name, className, at) {
+    closePaint();
+    var box = paintBox = html('div', undefined, 'paint-box ' + className), over = wheel.parentNode, all = over.getBoundingClientRect();
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', name);
+    box.addEventListener('keydown', function (e) {
+        e.stopPropagation();
+        if ('Escape' === e.key) { e.preventDefault(); closePaint(true); }
+    });
+    box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    over.appendChild(box);
+    //  (once it's filled: whole within the view)
+    setTimeout(function () {
+        var b = box.getBoundingClientRect(), within = function (v, size, most) { return Math.max(4, Math.min(most - size - 4, v - size / 2)) + 'px'; };
+        box.style.left = within(at ? at.x - all.left : all.width / 2, b.width, all.width);
+        box.style.top = within(at ? at.y - all.top : all.height / 2, b.height, all.height);
+        var first = box.querySelector('button, input');
+        if (first) { first.focus({ preventScroll: true }); }
+    }, 0);
+    return box;
+}
+function closePaint(back) {
+    paintMix = null;
+    if (!paintBox) { return; }
+    paintBox.remove();
+    paintBox = null;
+    if (back) { (threeD ? document.querySelector('#space-3d canvas') : svg).focus({ preventScroll: true }); }
+}
+document.addEventListener('pointerdown', function (e) { if (paintBox && !paintBox.contains(e.target)) { closePaint(); } });
+function paintButton(words, does, className) {
+    var b = html('button', words, className);
+    b.type = 'button';
+    b.addEventListener('click', does);
+    return b;
+}
+
+//  The last ones, one under another
+function showPaints(gun, at) {
+    var used = paintsUsed();
+    if (headset) {
+        paintSlate(gun, 'Colours you used last', used.map(function (c) { return { name: '', cells: [{ words: paintName(c), fill: c, wide: 3, ink: paintInk(c), does: function () { closePaintSlate(); paintWith(c); } }] }; }));
+        return;
+    }
+    var box = openPaint('Colours you used last', 'paints', at);
+    used.forEach(function (c) {
+        var b = paintButton('', function () { paintWith(c); }, 'swatch');
+        b.style.background = c;
+        b.title = paintName(c);
+        b.setAttribute('aria-label', paintName(c));
+        box.appendChild(b);
+    });
+    box.addEventListener('keydown', function (e) {
+        var step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [].slice.call(box.children);
+        if (step) { e.preventDefault(); all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus(); }
+    });
+}
+//  black or white, whichever is read more easily on |c|
+function paintInk(c) {
+    var x = paintRgb(c);
+    return 0.3 * x[0] + 0.59 * x[1] + 0.11 * x[2] > 140 ? '#111111' : '#ffffff';
+}
+
+//  Any colour: how full and light in a square, its hue under it, and its code
+function mixPaint(gun, at) {
+    var was = paintNow(gun);
+    if (headset) { paintMix = { gun: gun.id, rgb: paintRgb(was) }; mixSlate(); return; }
+    var box = openPaint('Mix a colour', 'mixer', at), x = paintHsv(was);
+    var square = html('div', undefined, 'square'), dot = html('span', undefined, 'dot'), hue = document.createElement('input'), code = document.createElement('input'), why = html('p', '', 'why');
+    var before = html('span', undefined, 'before'), after = html('span', undefined, 'after'), pair = html('div', undefined, 'pair'), row = html('div', undefined, 'row');
+    square.tabIndex = 0;
+    square.setAttribute('role', 'slider');
+    square.setAttribute('aria-label', 'How full and how light: the arrow keys');
+    square.appendChild(dot);
+    hue.type = 'range'; hue.min = 0; hue.max = 359; hue.className = 'hue';
+    hue.setAttribute('aria-label', 'Hue');
+    code.type = 'text'; code.maxLength = 24; code.spellcheck = false; code.autocomplete = 'off';
+    code.title = 'Its code (#d33b3b), or its red, green and blue (211, 59, 59)';
+    code.setAttribute('aria-label', code.title);
+    before.style.background = was;
+    before.title = 'As it is now';
+    after.title = 'As it would be';
+    var show = function (typing) {
+        var c = paintOfHsv(x);
+        square.style.setProperty('--hue', 'hsl(' + x.h + ' 100% 50%)');
+        square.setAttribute('aria-valuetext', c);
+        dot.style.left = x.s * 100 + '%';
+        dot.style.top = (1 - x.v) * 100 + '%';
+        after.style.background = c;
+        hue.value = Math.round(x.h);
+        why.textContent = '';
+        if (!typing) { code.value = c; }
+    };
+    var to = function (e) {
+        var b = square.getBoundingClientRect(), part = function (v) { return Math.max(0, Math.min(1, v)); };
+        x.s = part((e.clientX - b.left) / b.width);
+        x.v = 1 - part((e.clientY - b.top) / b.height);
+        show();
+    };
+    square.addEventListener('pointerdown', function (e) { square.setPointerCapture(e.pointerId); to(e); });
+    square.addEventListener('pointermove', function (e) { if (square.hasPointerCapture(e.pointerId)) { to(e); } });
+    square.addEventListener('keydown', function (e) {
+        var way = { ArrowLeft: ['s', -1], ArrowRight: ['s', 1], ArrowUp: ['v', 1], ArrowDown: ['v', -1] }[e.key];
+        if (way) { e.preventDefault(); x[way[0]] = Math.max(0, Math.min(1, x[way[0]] + way[1] * 0.02)); show(); }
+    });
+    hue.addEventListener('input', function () { x.h = +hue.value; show(); });
+    var read = function () {
+        var c = paintRead(code.value);
+        //  (a grey has no hue of its own: the one it had kept)
+        if (c) { var h = x.h; x = paintHsv(c); if (!x.s) { x.h = h; } show(true); }
+        return c;
+    };
+    code.addEventListener('input', read);
+    var select = function () {
+        var c = paintRead(code.value);
+        if (!c) { why.textContent = 'That’s not a colour: try #d33b3b, or 211, 59, 59.'; code.focus(); return; }
+        paintWith(c);
+    };
+    code.addEventListener('keydown', function (e) { if ('Enter' === e.key) { e.preventDefault(); select(); } });
+    pair.appendChild(before);
+    pair.appendChild(after);
+    row.appendChild(pair);
+    row.appendChild(code);
+    var ends = html('div', undefined, 'row');
+    ends.appendChild(paintButton('Select', select, 'primary'));
+    ends.appendChild(paintButton('Cancel', function () { closePaint(true); }));
+    [square, hue, row, why, ends].forEach(function (n) { box.appendChild(n); });
+    show();
+}
+
+//  ── In a headset: the same as panels ──────────────────────────────────
+function paintSlate(gun, title, rows, stays) {
+    closeSlate();
+    headset.slate({ id: gun.id, title: title, said: '', rows: rows }, {
+        press: function (r, c) { rows[r].cells[c].does(); },
+        closed: function () { paintMix = null; closeTyping(); },
+    }, !stays);
+}
+function closePaintSlate() {
+    paintMix = null;
+    closeTyping();
+    if (headset) { headset.slate(null); }
+}
+function mixSlate(stays) {
+    var gun = paintGun(), mix = paintMix, c = paintHex(mix.rgb);
+    if (!gun) { closePaintSlate(); return; }
+    var add = function (i, by) { return function () { mix.rgb[i] = Math.max(0, Math.min(255, mix.rgb[i] + by)); mixSlate(true); }; };
+    var rows = ['Red', 'Green', 'Blue'].map(function (n, i) {
+        return { name: n, cells: [{ words: '−−', again: true, does: add(i, -25) }, { words: '−', again: true, does: add(i, -5) }, { words: String(mix.rgb[i]), wide: 1.7 }, { words: '+', again: true, does: add(i, 5) }, { words: '++', again: true, does: add(i, 25) }] };
+    });
+    rows.push({ name: 'Colour', cells: [{ words: c, fill: c, ink: paintInk(c), wide: 2 }, { words: 'Type its code…', wide: 2, does: function () {
+        typeIn({ title: 'A colour’s code', value: c, max: 24, lines: 1, done: function (v) {
+            var to = paintRead(v);
+            if (!to) { return 'Try #d33b3b, or 211, 59, 59.'; }
+            mix.rgb = paintRgb(to);
+            paintMix = mix;
+            mixSlate(true);
+            return '';
+        } });
+    } }] });
+    rows.push({ name: '', cells: [{ words: 'Select', fill: '#1f5a3a', does: function () { closePaintSlate(); paintWith(c); } }, { words: 'Cancel', does: closePaintSlate }] });
+    paintSlate(gun, 'Mix a colour', rows, stays);
+}

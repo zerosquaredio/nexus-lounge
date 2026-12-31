@@ -380,7 +380,7 @@ export class Headset {
         v.vrButton.textContent = 'Leave VR';
         //  the page's wheel and words are shown here from now on
         this.v.map.inHeadset({
-            show: (name, rings, told) => this.wheel.show(name, rings, told, this.head.at),
+            show: (name, rings, told, fill) => this.wheel.show(name, rings, told, this.head.at, fill),
             hide: () => this.wheel.hide(),
             say: text => this.say(text),
             own: () => this.own(),

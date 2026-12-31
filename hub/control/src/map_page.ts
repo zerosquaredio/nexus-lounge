@@ -89,7 +89,22 @@ ${RoomSoundCss}
 .face-wheel button[aria-disabled=true] .icon, .face-wheel button[aria-disabled=true] .words { opacity: .55; }
 .face-wheel button[aria-disabled=true] { --edge: var(--line); }
 .face-wheel .hub { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; padding: .5em; overflow: hidden; font-size: .75em; line-height: 1.15; text-align: center; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px solid var(--line); pointer-events: none; }
+.face-wheel .hub .swatch { width: 3.4em; height: 3.4em; margin-bottom: .3em; border-radius: 50%; border: 2px solid var(--fg); }
 .face-wheel .hub b { font-size: 1.9em; font-weight: normal; line-height: 1.1; }
+.face-wheel button.filled:hover path, .face-wheel button.filled:focus-visible path { stroke: var(--fg); }
+.paint-box { position: absolute; z-index: 41; box-sizing: border-box; max-height: calc(100% - 8px); overflow: auto; padding: .5rem; display: flex; flex-direction: column; gap: .4rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: .5rem; }
+.paint-box .swatch { flex: none; width: 5rem; height: 2.2rem; padding: 0; border: 1px solid var(--line); border-radius: .35rem; }
+.paint-box .swatch:hover, .paint-box .swatch:focus-visible { outline: 2px solid var(--fg); }
+.paint-box.mixer { width: 15rem; max-width: calc(100% - 8px); }
+.paint-box .square { position: relative; flex: none; height: 9rem; border-radius: .35rem; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); }
+.paint-box .dot { position: absolute; width: .9rem; height: .9rem; box-sizing: border-box; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.paint-box .hue { width: 100%; height: 1.2rem; margin: 0; appearance: none; border-radius: .35rem; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.paint-box .row { display: flex; gap: .4rem; align-items: center; }
+.paint-box .row input { flex: 1; min-width: 0; font-family: monospace; }
+.paint-box .pair { display: flex; border: 1px solid var(--line); border-radius: .35rem; overflow: hidden; }
+.paint-box .pair span { width: 1.8rem; height: 1.8rem; }
+.paint-box .why { margin: 0; font-size: .85rem; color: var(--caution); }
+.paint-box .why:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .face-wheel button path { transition: none; } }
 .world:not(.full):not(:fullscreen) .map-stage .map { max-height: 78vh; }
 /* beside the view: as tall as it, scrolling within (height 0 so it never
@@ -626,7 +641,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 //  the map's own files, in the order they are run (web/pages/map.js)
 export const MapFiles = [
     'map.js', 'map_state.js', 'map_draw.js', 'map_panels.js', 'map_place.js',
-    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_tree.js', 'map_under.js', 'map_stood.js', 'map_inspect.js', 'map_typing.js', 'map_update.js', 'map_live.js', 'map_voice.js',
+    'map_drawer.js', 'map_move.js', 'map_build.js', 'map_model.js', 'map_tree.js', 'map_under.js', 'map_stood.js', 'map_inspect.js', 'map_typing.js', 'map_paint.js', 'map_update.js', 'map_live.js', 'map_voice.js',
 ];
 const mapScript = (pageVersion: string) => pageScript(['room_sound.js', ...MapFiles], {
     pageVersion,

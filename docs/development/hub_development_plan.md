@@ -1529,6 +1529,20 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   rack. No other place has anything standing on another built thing. Later:
   several things carried at once set down on a top too (now they keep the grid's heights),
   and what's inflated in play.
+- **The paint gun's colours, and models for the hand-held tools** (2026-12-31, the user's idea;
+  built on the test hub, not live yet). Holding the paint gun, its wheel has the colour in it in
+  the middle, the common colours round that, the last ten used (this browser's own list) and
+  any other: mixed in a small window, or typed as `#d33b3b` or `211, 59, 59`. In a headset the
+  list and the mixer are panels by the hand. A colour chosen is the gun's own until it goes
+  home, so everyone sees it in the cup (a model's material named "own colour" is drawn in the
+  thing's colour: `looks/tools/own_colour.ts` makes one), and each thing clicked is painted
+  until one stops or puts it down. Typed: `/paint red` puts red in the gun. The workshop's
+  tools get models (a paint sprayer, a ray gun as the inflator, a sci-fi rifle as the grabber;
+  all CC BY 4.0) on a trestle table in place of the shelf, whose ends they hung past. Mended
+  with it: walking up to something on a table or a wall left one standing at its height, in
+  the air. Later: painting something drawn as a model showing on it (now only plain shapes
+  and an "own colour" part do); new tools made at the models' sizes; a pick of colour from a
+  thing pointed at.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
