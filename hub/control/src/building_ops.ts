@@ -5,7 +5,7 @@
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
 import type { FigureInfo, Fitting } from './building_figures.ts';
-import { type MaterialAsk, type MaterialChanges, materialsAsked } from './building_materials.ts';
+import { type MaterialAsk, type MaterialChanges, materialsAsked, type Paint } from './building_materials.ts';
 import { type PartAsk, type PartChange, type Parting, partsAsked, type PartsData } from './building_parts.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
@@ -336,6 +336,11 @@ export interface EditOp {
     colour?: string;
     changes?: { colour?: CarryBy; size?: CarryBy };
     grow?: boolean;
+    //  for use with a paint gun, on what's drawn as a model: which of its
+    //  materials (its place in the file's list; all of it, left out), and how
+    //  (paint, its pattern kept; plain, a solid coat). |remove|: the paint off
+    material?: number;
+    how?: string;
     //  step 10e, for facts: its reactions (the whole list; empty, none),
     //  and how it flies: lift (0 to 0.95), drift (0 to 3 m/s)
     reacts?: Reaction[];
@@ -798,6 +803,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['rule', 8],
         ['tool', 16],
         ['colour', 24],
+        ['how', 8],
         ['rename', 24],
         ['look', 40],
         ['shape', 16],
@@ -838,7 +844,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'turn', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity', 'scale'] as const) {
+    for (const k of ['facing', 'turn', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity', 'scale', 'material'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -1091,7 +1097,8 @@ export interface BuiltEntity {
     colour?: string;
     changes?: { colour?: CarryBy; size?: CarryBy };
     tool?: string;
-    play?: { colour?: string; scale?: number; glow?: boolean; heights?: 'true' | 'raised' };
+    //  and its model's paint: of which model, by material (or all)
+    play?: { colour?: string; scale?: number; glow?: boolean; heights?: 'true' | 'raised'; paint?: Paint };
     grabbed?: boolean;
     //  someone's avatar, standing as a thing (building_figures.ts): whose,
     //  how it's posed, and whether others may copy it; its look is |model|

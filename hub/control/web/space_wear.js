@@ -519,7 +519,7 @@ export class Wearing {
         if (look && look.parts) {
             applyParts(model, look.parts);
         }
-        if (look && (look.parts || look.materials) && applyMaterials(model, look.materials, look.parts)) {
+        if (look && (look.parts || look.materials || look.paint) && applyMaterials(model, look.materials, look.parts, look.paint)) {
             plainGlass(model, !this.v.draws().glass);
             plainMetal(model, !this.v.draws().lit);
         }
@@ -826,7 +826,8 @@ export class Wearing {
     }
 
     //  What |group| wears as a light copy, as its file has it instead, once
-    //  (its parts are to be worked on, and a light copy's are merged)
+    //  (its parts are to be worked on, and a light copy's are merged). A
+    //  promise of it, or nothing where it isn't to be
     whole(group) {
         let model = null;
         group.traverse(o => {
@@ -841,7 +842,7 @@ export class Wearing {
         this.v.better.delete(waiting);
         group.userData.whole = true;
         const url = lookUrl(model.userData.wornLook);
-        this.putOn(url, this.wornAs.get(model), model).catch(e => console.warn(`3D view: ${url}: ${e.message}`));
+        return this.putOn(url, this.wornAs.get(model), model).catch(e => console.warn(`3D view: ${url}: ${e.message}`));
     }
 
     //  Whether to stay with the light models: not where the person chose

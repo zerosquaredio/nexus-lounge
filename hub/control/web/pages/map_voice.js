@@ -344,7 +344,7 @@ function moreOf(x) {
 //  the button pressed while something's being aimed: never mind it
 function calledOff() {
     //  (painting, the button opens the wheel, for another colour)
-    if (!armed && aimed() && useAim.colour) { stopAiming(); return false; }
+    if (!armed && aimed() && useAim.paint) { stopAiming(); return false; }
     if (!headset) { return false; }
     var was = stopAiming() || !!armed;
     if (armed) { armed = null; showBuild(); }

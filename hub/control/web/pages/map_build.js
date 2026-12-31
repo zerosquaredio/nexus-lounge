@@ -1515,13 +1515,22 @@ var brush = 'red', shiftHeld = false;
 window.addEventListener('keydown', function (e) { shiftHeld = e.shiftKey; });
 window.addEventListener('keyup', function (e) { shiftHeld = e.shiftKey; });
 window.addEventListener('pointerdown', function (e) { shiftHeld = e.shiftKey; }, true);
+//  The bar's brush on |id|: on |material| of its model, where one was clicked
+function brushOn(id, material) {
+    var t = state && state.entities.get(id), m = { op: 'facts', thing: id.replace(/^built:/, '') };
+    if (t && t.model && !t.figure && 'number' === typeof material) {
+        m.materials = {};
+        m.materials[material] = { colour: brush, how: 'paint' };
+    } else { m.colour = brush; }
+    edit(m);
+}
 //  (|still|: the page left where it is, not brought to the panel)
 function select(id, still) {
     if (building.on && putUnderThis(id)) { return; }
     if (id && 0 === id.indexOf('built:') && ('paint' === armed || 'resize' === armed) && building.on) {
         var thing = state && state.entities.get(id), tid = id.replace(/^built:/, '');
         if ('paint' === armed) {
-            edit({ op: 'facts', thing: tid, colour: brush });
+            brushOn(id);
         } else if (thing) {
             edit({ op: 'facts', thing: tid, scale: shiftHeld ? 0.8 : 1.25 });
         }

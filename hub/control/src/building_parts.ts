@@ -121,7 +121,7 @@ export class BuildingParts {
         this.b = b;
     }
 
-    private modelOf(thing: Instance): PartedModel | null {
+    modelOf(thing: Instance): PartedModel | null {
         return 'figure' === thing.data.kind || 'partition' === thing.data.kind || thing.data.globe ? null : (this.b.deps.partsOf?.(thing.data) ?? null);
     }
 

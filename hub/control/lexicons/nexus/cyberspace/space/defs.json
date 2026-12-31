@@ -1258,7 +1258,7 @@
         },
         "play": {
           "type": "unknown",
-          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times), glow (lit or not; a light is lit unless it says not)} (1.7; glow 1.8)."
+          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times), glow (lit or not; a light is lit unless it says not), paint (over its model's materials: {of, the model's sha256; on, {a material's place in its file, or all: {colour, how}}})} (1.7; glow 1.8; paint 1.71)."
         },
         "grabbed": {
           "type": "boolean",

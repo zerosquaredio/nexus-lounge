@@ -255,6 +255,8 @@ window.hubMap = {
     throwAt: throwAt,
     useAim: function () { return aimed(); },
     useOn: useOn,
+    brushOn: brushOn,
+    pickedColour: pickedColour,
     sitOn: sitOn,
     mySeat: mySeat,
     goingBy: function () { return goingBy; },

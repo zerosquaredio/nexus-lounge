@@ -41,7 +41,7 @@ export class PartHandles {
         let model = null;
         group.traverse(o => {
             const look = o.userData.wornLook;
-            if (!model && look && (look.parts || look.materials || o.userData.wornUrl === look.url)) {
+            if (!model && look && (look.parts || look.materials || look.paint || o.userData.wornUrl === look.url)) {
                 model = o;
             }
         });

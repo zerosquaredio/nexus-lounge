@@ -436,7 +436,7 @@ export class People {
                         //  drawn as its pieces, not worn
                         parts.forEach(p => (p.userData = { kind: 'built', id: t.id }));
                     } else {
-                        this.v.wearing.wear(worn, !t.model ? t.model : t.figure ? { ...t.model, pose: t.figure.pose, colours: t.figure.colours } : { ...t.model, parts: t.parts, materials: t.materials, colours: (t.play && t.play.colour) || t.colour ? { [OwnColour]: tint } : undefined }, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
+                        this.v.wearing.wear(worn, !t.model ? t.model : t.figure ? { ...t.model, pose: t.figure.pose, colours: t.figure.colours } : { ...t.model, parts: t.parts, materials: t.materials, paint: t.play && t.play.paint && t.play.paint.on, colours: (t.play && t.play.colour) || t.colour ? { [OwnColour]: tint } : undefined }, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
                     }
                     //  a game it holds (H49): the set on its top
                     if (t.game) {

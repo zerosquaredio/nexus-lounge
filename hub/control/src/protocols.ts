@@ -199,7 +199,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  built thing's empty, sent to those in build mode)
         //  1.70: what's under a thing carried off, thrown or lying goes along (a
         //  built thing's rides), and is picked up with it (pickedWith)
-        version: '1.70',
+        //  1.71: what's drawn as a model painted in play, a material or all of it
+        //  (use's material, how and remove; a built thing's play.paint)
+        version: '1.71',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -360,6 +360,17 @@
           "type": "boolean",
           "description": "For use with an inflator: grow (true, the default) or shrink (1.7)."
         },
+        "material": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For use with a paint gun, on what's drawn as a model: which of its materials, by its place in the model file's list (1.71). Left out: all of it."
+        },
+        "how": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": ["paint", "plain"],
+          "description": "For use with a paint gun, on what's drawn as a model: paint, its pattern kept as light and dark (the default), or plain, a solid coat (1.71). With remove, the paint is taken off instead."
+        },
         "reacts": {
           "type": "array",
           "maxLength": 8,

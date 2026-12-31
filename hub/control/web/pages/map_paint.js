@@ -7,6 +7,9 @@
 var PaintsKept = 10, PaintsAt = 'hub-paint-colours';
 var PaintRound = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'white', 'black'];
 var paintBox = null, paintMix = null;
+//  how it paints: a solid coat, or a model's pattern kept; all of a model, or
+//  the part clicked
+var paintSolid = false, paintWhole = false;
 
 //  The colours last painted with, the newest first: this browser's own
 function paintsUsed() {
@@ -53,15 +56,15 @@ function paintGun() {
     return gun;
 }
 function paintNow(gun) { return (gun.play && gun.play.colour) || gun.colour || Colours.red; }
-//  What's aimed: a colour, only while one has the gun to paint with
+//  What's aimed: the gun's ({paint, and colour, pick or off}), only while one has it
 function aimed() {
-    if (useAim && useAim.colour && !paintGun()) { useAim = null; }
+    if (useAim && useAim.paint && !paintGun()) { useAim = null; }
     return useAim;
 }
 //  |c| put in the gun, and painting with it from now on
 function paintWith(c) {
     closePaint(true);
-    useAim = { colour: c };
+    useAim = { paint: true, colour: c };
     edit({ op: 'use', colour: c }, function (r) { if (!r.ok) { setStatus(String(r.said || '')); } });
     setStatus('Painting ' + paintName(c) + ': ' + pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
     if (state) { draw(); }
@@ -72,7 +75,39 @@ function paintItems(gun, from, at) {
     var item = function (c, name) { return { icon: '', fill: c, label: name, does: function () { paintWith(c); } }; };
     return PaintRound.map(function (n) { return item(Colours[n], n.charAt(0).toUpperCase() + n.slice(1)); })
         .concat(used.length ? [{ icon: '🕘', fill: used[0], label: 'The colours you used last', does: function () { showPaints(gun, at); } }] : [])
+        .concat(threeD ? [{ icon: '🎯', label: 'Eyedropper: take the colour of what you point at', does: function () {
+            useAim = { paint: true, pick: true };
+            setStatus(pointing('Click or tap what has the colour you want.', 'Point at the colour you want and press the trigger.'));
+            if (state) { draw(); }
+        } }] : [])
+        .concat([{ icon: '🖌', label: 'How it paints, and taking paint off', stays: true, does: function () { howWheel(gun, from, at); } }])
         .concat([{ icon: '🎨', label: 'Any colour: mix it, or type its code', does: function () { mixPaint(gun, at); } }]);
+}
+
+//  How it paints what's drawn as a model, and taking the paint off
+function howWheel(gun, from, at) {
+    var again = function (change) { return function () { change(); howWheel(gun, from, at); }; };
+    showWheel('How it paints', [{ from: 3, to: 6.4, items: [
+        { icon: paintSolid ? '⬛' : '▦', words: 'Coat', label: paintSolid ? 'A solid coat: the pattern covered' : 'A tint: the pattern shows through', state: paintSolid ? 'solid' : 'pattern kept', stays: true, does: again(function () { paintSolid = !paintSolid; }) },
+        { icon: paintWhole ? '🪑' : '🧩', words: 'Paints', label: paintWhole ? 'All of the thing you click' : 'The part you click, where a model has parts', state: paintWhole ? 'whole thing' : 'one part', stays: true, does: again(function () { paintWhole = !paintWhole; }) },
+        { icon: '🧽', words: 'Remove paint', label: 'Take the paint off: then click each thing', does: function () {
+            useAim = { paint: true, off: true };
+            setStatus('Taking paint off: ' + pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
+            if (state) { draw(); }
+        } },
+        { icon: '↩', words: 'Colours', label: 'Back to the colours', stays: true, does: function () { wheelOn(gun.id, from, at); } },
+    ] }], from, at, paintNow(gun));
+}
+//  What the eyedropper was pointed at: #rrggbb, or null where nothing's
+function pickedColour(c) {
+    if (c) { paintWith(c); } else { setStatus('There’s no colour to take there: try something else, or Escape.'); }
+}
+//  What of the thing |id| the gun paints, put in |m|: |material| of its model
+function paintAs(m, aim, material) {
+    if (aim.off) { m.remove = true; return; }
+    m.colour = aim.colour;
+    if (paintSolid) { m.how = 'plain'; }
+    if (!paintWhole && 'number' === typeof material) { m.material = material; }
 }
 
 //  ── On the page: a small window over the view, where the wheel was ─────

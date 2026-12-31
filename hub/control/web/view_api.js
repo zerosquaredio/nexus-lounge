@@ -30,8 +30,9 @@
 //  tools and takeTool, which hand has the dev tool; 1.19: its slate, Inspect's panel; 1.20: its keys, the
 //  keyboard; 1.21: withUnder, what goes along with a thing, being under it;
 //  1.22: a built thing's rides and pickedWith, in state; 1.23: fliesBy and
-//  moving, the view flying by itself while building)
-export const ViewApiVersion = '1.23';
+//  moving, the view flying by itself while building; 1.24: useOn's material,
+//  brushOn, and pickedColour, the eyedropper's)
+export const ViewApiVersion = '1.24';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -99,7 +100,9 @@ export const ViewCalls = {
         'moving', //  which way the viewer's keys and sticks say to go now
         'setYaw', //  which way the viewer faces
         'useAim',
-        'useOn',
+        'useOn', //  (the thing, and which of its model's materials)
+        'brushOn', //  the building bar's paint, on one
+        'pickedColour', //  what the eyedropper was pointed at
         'throwAim',
         'throwAt',
         'sitOn',

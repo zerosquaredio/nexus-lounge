@@ -11,6 +11,7 @@ import {
     type Reaction, ReactionsPerMinute, type ThingEvent, throwSpeed, ThrowsPerMinute, type Tool, ToolReach,
     Tools, TouchReach, Weight,
 } from './building_ops.ts';
+import type { Paint } from './building_materials.ts';
 import type { Riding } from './building_wholes.ts';
 import { cap, type Input, norm, replier, said, type T, title, unquote } from './building_text.ts';
 import { legAt, type Loose, type PlayLeg, ReachM } from './carrying.ts';
@@ -914,9 +915,16 @@ export class BuildingCarry {
         return 'any' === by || ('own' === by && this.b.deps.rights.mayBuild({ did }, home));
     }
 
+    //  Why not: to one of its builders, how it might be
+    private mayNotPaint(did: string, i: Instance, t: T): EditReply {
+        const builds = this.b.deps.rights.mayBuild({ did }, this.b.store.byId(i.id)?.place ?? i.place);
+        return replier(t)(builds ? 'tool.mayNot.colour.builder' : 'tool.mayNot.colour', { thing: cap(withArticle(title(i), 'the')) });
+    }
+
     //  Play changed |what| of |i| (its row made where there's none: it's at
     //  home, changed); events and the room told
-    private imposeOn(did: string, i: Instance, change: Record<string, unknown>): void {
+    //  (|told|: what's said to have changed, where that isn't |change|)
+    private imposeOn(did: string, i: Instance, change: Record<string, unknown>, told = change): void {
         const l = this.b.loose.get(i.id);
         const raw = this.b.store.byId(i.id)!;
         const base: Loose = l ?? { id: i.id, place: raw.place, at: raw.data.at as Point, facing: Number(raw.data.facing ?? 0), held: null, since: this.b.now() };
@@ -928,7 +936,7 @@ export class BuildingCarry {
         }
         this.b.loose.set({ ...base, play: { ...(base.play ?? {}), attrs } });
         const now = this.b.wholes.nowOf(i.id)!;
-        for (const [what, to] of Object.entries(change)) {
+        for (const [what, to] of Object.entries(told)) {
             this.event({ thing: i.id, event: 'changed', by: did, place: now.place, at: now.i.data.at as Point, what, to });
         }
         this.b.deps.changed?.();
@@ -966,7 +974,10 @@ export class BuildingCarry {
             let words = rest.trim();
             if ('paint' === tool) {
                 const m = /^(.*?)\s+(\S+)$/.exec(words);
-                if (m && colourOf(m[2]!)) {
+                if (m && 'off' === m[2]!.toLowerCase()) {
+                    op.remove = true;
+                    words = m[1]!;
+                } else if (m && colourOf(m[2]!)) {
                     op.colour = m[2]!;
                     words = m[1]!;
                 }
@@ -996,7 +1007,12 @@ export class BuildingCarry {
                 return r('tool.colour.unknown', { colour: op.colour, colours: Object.keys(Colours).join(', ') });
             }
             load(c);
-            return r('tool.loaded', { tool: cap(withArticle(title(this.b.kits.resolve(toolRaw!)), 'the')), colour: colourName(c) });
+            //  (one with no name by its code, not the nearest's)
+            const name = colourName(c);
+            return r('tool.loaded', { tool: cap(withArticle(title(this.b.kits.resolve(toolRaw!)), 'the')), colour: Colours[name] === c ? name : c });
+        }
+        if (op.how && !['paint', 'plain'].includes(op.how)) {
+            return r('tool.usage.paint');
         }
         const target = pick(op.thing, here.filter(i => i.id !== held!.id));
         if (!target) {
@@ -1016,18 +1032,39 @@ export class BuildingCarry {
         const theT = withArticle(title(target), 'the');
         const tell = (key: string, args: Record<string, string | number>) =>
             this.b.tellRoom(did, place.id, null, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), key, { who: this.b.nameOf(did), thing: theT, ...args }));
+        if ('paint' === tool && op.remove) {
+            if (!this.mayChange(did, target, 'colour')) {
+                return this.mayNotPaint(did, target, t);
+            }
+            const on = l?.play?.attrs;
+            if (undefined === on?.colour && undefined === on?.paint) {
+                return r('tool.unpainted', { thing: cap(theT) });
+            }
+            this.imposeOn(did, target, { colour: undefined, paint: undefined }, { paint: null });
+            tell('tool.room.cleaned', {});
+            return r('tool.cleaned', { thing: cap(theT) });
+        }
         if ('paint' === tool) {
             const c = colourOf(op.colour ?? String(this.b.loose.get(toolRaw!.id)?.play?.attrs?.colour ?? this.b.kits.resolve(toolRaw!).data.colour ?? ''));
             if (!c) {
                 return r('tool.colour.unknown', { colour: op.colour ?? '', colours: Object.keys(Colours).join(', ') });
             }
             if (!this.mayChange(did, target, 'colour')) {
-                return r('tool.mayNot.colour', { thing: cap(theT) });
+                return this.mayNotPaint(did, target, t);
             }
-            this.imposeOn(did, target, { colour: c });
+            //  what's drawn as a model: the material clicked, or all of it
+            const model = this.b.parts.modelOf(target);
+            const coat = { colour: c, how: 'plain' === op.how ? ('plain' as const) : ('paint' as const) };
+            const part = model && model.materials.length > 1 ? model.materials.find(m => m.m === op.material) : undefined;
+            if (part) {
+                const was = l?.play?.attrs?.paint as Paint | undefined;
+                this.imposeOn(did, target, { paint: { of: model!.sha256, on: { ...(was?.of === model!.sha256 ? was.on : {}), [part.m]: coat } } }, { colour: c });
+            } else {
+                this.imposeOn(did, target, { colour: c, paint: model ? { of: model.sha256, on: { all: coat } } : undefined }, { colour: c });
+            }
             load(c);
-            tell('tool.room.painted', { colour: colourName(c) });
-            return r('tool.painted', { thing: cap(theT), colour: colourName(c) });
+            tell(part ? 'tool.room.painted.part' : 'tool.room.painted', { colour: colourName(c) });
+            return r(part ? 'tool.painted.part' : 'tool.painted', { thing: part ? theT : cap(theT), colour: colourName(c) });
         }
         if ('inflate' === tool) {
             if (!this.mayChange(did, target, 'size')) {

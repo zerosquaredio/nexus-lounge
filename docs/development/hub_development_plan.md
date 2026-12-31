@@ -1541,11 +1541,16 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   all CC BY 4.0) on a trestle table in place of the shelf, whose ends they hung past. Mended
   with it: walking up to something on a table or a wall left one standing at its height, in
   the air. Later: new tools made at the models' sizes.
-- **Painting models, and an eyedropper** (2026-12-31, talked through with the user; not built).
+- **Painting models, and an eyedropper** (2026-12-31, talked through with the user; step 1
+  built, on the test hub).
   Paint on something drawn as a model shows on it: the part clicked (one of its materials),
-  tinted, its pattern kept, as an avatar's parts are; on the wheel, the whole thing, **Solid**
-  (the pattern covered, bumps and shine kept) and removing the paint. The **eyedropper** (the
-  user's idea) in steps: (1) the colour pointed at goes in the gun; (2) the surface's
+  tinted, its pattern kept, as an avatar's parts are; on the wheel's **How it paints**, the whole
+  thing, **Solid** (the pattern covered, bumps and shine kept) and removing the paint (typed:
+  `/paint THING off`). From the 2D map, the whole thing. Paint put on in play goes when a
+  builder changes the thing's colour or look. The build bar's Paint colours the part clicked
+  too, for good. Only what "Painted in play by" allows can be painted; a builder is told where
+  to set it. The **eyedropper** (the
+  user's idea) in steps: (1) the colour pointed at goes in the gun (built, in 3D and VR); (2) the surface's
   settings too (metal, roughness, glow, clearness); (3) its pictures, put on something else.
   For (3): a picture drawn to fit one model comes out scrambled on another, so it suits
   repeating ones (wood, brick, cloth); and it takes its maker's credit and licence along.

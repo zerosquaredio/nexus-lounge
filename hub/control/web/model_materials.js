@@ -64,8 +64,9 @@ export function changedMaterial(m, change) {
 }
 
 //  |whole| ({material: change}) and each part's own (|parts|, {part: {materials}})
-//  put on |model|, a copy as made: a part's own in place of the whole's
-export function applyMaterials(model, whole, parts) {
+//  put on |model|, a copy as made: a part's own in place of the whole's; and
+//  |paint| (a paint gun's, {material or all: {colour, how}}) over either
+export function applyMaterials(model, whole, parts, paint = null) {
     const made = new Map();
     model.traverse(o => {
         if (!o.isMesh || !o.material) {
@@ -75,7 +76,9 @@ export function applyMaterials(model, whole, parts) {
         const its = (parts && parts[n] && parts[n].materials) || {};
         const of = m => {
             const at = m && m.userData.hubMaterial;
-            const change = Number.isInteger(at) ? its[at] || (whole && whole[at]) : null;
+            const built = Number.isInteger(at) ? its[at] || (whole && whole[at]) : null;
+            const coat = paint && m ? paint[at] || paint.all : null;
+            const change = coat ? { ...built, ...coat } : built;
             if (!change) {
                 return m;
             }

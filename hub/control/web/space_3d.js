@@ -54,6 +54,7 @@ import {
     faces, label, LabelLayer, LabelSizes, NearLabelMetres, PersonLabelScale, tagAt, tagEye, Tags, tagScale,
 } from './space_labels.js';
 import { StandingPanels } from './space_panel.js';
+import { Painting } from './space_paint.js';
 import { People } from './space_people.js';
 import { RoomLight } from './space_light.js';
 import { RoomMaker } from './space_room.js';
@@ -227,6 +228,7 @@ class View3D {
         this.builder = new Builder(this);
         this.grab = new Grab(this);
         this.rides = new Rides(this);
+        this.painting = new Painting(this);
         this.fly = new Fly(this);
         this.vr = new Headset(this);
         this.benching = new Benching(this);
@@ -1246,6 +1248,11 @@ class View3D {
             this.overBoard.set.pick(-1);
             return;
         }
+        //  the eyedropper: the colour there, of whatever it is
+        if (here && this.map.useAim && this.map.useAim()?.pick) {
+            this.map.pickedColour(this.painting.colourOf(hits));
+            return;
+        }
         for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
@@ -1356,7 +1363,11 @@ class View3D {
             }
             //  a tool aimed (10d): this thing
             if ('built' === d.kind && here && this.map.useAim && this.map.useAim()) {
-                this.map.useOn(d.id);
+                if (this.map.useAim().colour) {
+                    this.painting.on(e, d.id, at => this.map.useOn(d.id, at));
+                } else {
+                    this.map.useOn(d.id);
+                }
                 return;
             }
             //  a thing that takes one somewhere: held or right-clicked, gone by
@@ -2652,6 +2663,7 @@ class View3D {
     stop() {
         this.stopped = true;
         this.fly.stop();
+        this.painting.stop();
         this.vr.stop();
         this.devTools.stop();
         this.panels.stop();

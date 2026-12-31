@@ -898,10 +898,11 @@ function updateIface() {
 //  a tool being aimed (10d): the next thing clicked, with its colour or
 //  which way to grow
 var useAim = null;
-function useOn(id) {
+//  (|material|: which of its model's was clicked, in 3D)
+function useOn(id, material) {
     var aim = aimed();
     //  (painting goes on till one stops)
-    useAim = aim && aim.colour ? aim : null;
+    useAim = aim && aim.paint ? aim : null;
     //  the tracer: in one's own view alone, nothing sent
     if (aim && aim.trace) {
         var on = view3d && view3d.trace ? view3d.trace(id) : false;
@@ -913,7 +914,12 @@ function useOn(id) {
         return;
     }
     var m = { op: 'use', thing: id.replace(/^built:/, '') };
-    if (aim && aim.colour) { m.colour = aim.colour; }
+    if (aim && aim.pick) {
+        var from = state && state.entities.get(id);
+        pickedColour(from && ((from.play && from.play.colour) || from.colour));
+        return;
+    }
+    if (aim && aim.paint) { paintAs(m, aim, material); }
     if (aim && false === aim.grow) { m.grow = false; }
     edit(m, function (r) {
         if (r.ok && m.colour) { paintUsed(m.colour); }
@@ -1389,7 +1395,7 @@ function updateObject() {
                     row.appendChild(ub);
                 };
                 if ('paint' === o.tool) {
-                    aimAt('Paint', 'With the colour in it: then click (or tap) each thing to paint', function () { return { colour: paintNow(o) }; });
+                    aimAt('Paint', 'With the colour in it: then click (or tap) each thing to paint', function () { return { paint: true, colour: paintNow(o) }; });
                     var pick = html('button', 'Colour…');
                     pick.type = 'button';
                     pick.title = 'Another colour, on its wheel';

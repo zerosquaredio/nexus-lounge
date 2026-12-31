@@ -91,6 +91,65 @@ function made() {
     return { building, model, edit, kept, thing: async () => (await edit({ op: 'make', kind: 'decoration', title: 'gate', at: { x: 1, z: 1 } })).ids![0]! };
 }
 
+describe('a paint gun on a model (1.71)', () => {
+    it('paints the part clicked or all of it, over what its builders set, and comes off', async () => {
+        const { building, model, edit, kept, thing } = made();
+        const id = await thing();
+        await edit({ op: 'facts', thing: id, materials: { 0: { colour: 'red', rough: 0.3 } } });
+        const built = kept();
+        const gun = (await edit({ op: 'make', kind: 'tool', tool: 'paint', title: 'gun', at: { x: 0, z: 1.5 } })).ids![0]!;
+        const e = () => building.entities().find(x => `built:${id}` === x.id)!;
+        const use = async (m: object) => (await edit({ op: 'use', thing: id, ...m })).code;
+        await edit({ op: 'take', thing: gun });
+        assert.equal(building.loose.heldBy(Ana)?.id, gun);
+        //  as built, no one paints it: a builder is told how it might be
+        assert.equal(await use({ colour: '#0000ff', material: 2 }), 'tool.mayNot.colour.builder');
+        assert.equal(await use({ remove: true }), 'tool.mayNot.colour.builder');
+        await edit({ op: 'facts', thing: id, changes: { colour: 'any' } });
+        assert.equal(await use({ remove: true }), 'tool.unpainted');
+        //  a part, then another, solid: the thing's own colour isn't changed
+        assert.equal(await use({ colour: '#0000ff', material: 2 }), 'tool.painted.part');
+        assert.equal(await use({ colour: '#00ff00', material: 0, how: 'plain' }), 'tool.painted.part');
+        const on = { 0: { colour: '#00ff00', how: 'plain' }, 2: { colour: '#0000ff', how: 'paint' } };
+        assert.deepEqual([e().play, kept()], [{ paint: { of: model.sha256, on } }, built]);
+        //  a material it hasn't, or none said: all of it
+        for (const m of [{}, { material: 1 }]) {
+            assert.equal(await use({ colour: '#ff0000', ...m }), 'tool.painted');
+            assert.deepEqual(e().play, { colour: '#ff0000', paint: { of: model.sha256, on: { all: { colour: '#ff0000', how: 'paint' } } } });
+        }
+        assert.equal(await use({ colour: '#ff0000', how: 'spray' }), 'tool.usage.paint');
+        assert.equal(await use({ remove: true }), 'tool.cleaned');
+        assert.deepEqual([e().play, kept()], [undefined, built]);
+        //  typed
+        await building.edit(Ana, { op: 'use', thing: id, colour: '#0000ff', material: 2 });
+        assert.match(await building.say(Ana, '/paint gate off'), /as it was/);
+        //  its builders' own change of it is over the paint's
+        await use({ colour: '#0000ff', material: 2 });
+        await edit({ op: 'facts', thing: id, solid: true });
+        assert.ok(e().play?.paint, 'another change leaves it');
+        await edit({ op: 'facts', thing: id, materials: { 2: { metal: 1 } } });
+        assert.equal(e().play, undefined);
+        //  another model since: none of it is kept from the last
+        await use({ colour: '#0000ff', material: 2 });
+        model.sha256 = 'b'.repeat(64);
+        await use({ colour: '#00ff00', material: 0 });
+        assert.deepEqual(e().play!.paint, { of: model.sha256, on: { 0: { colour: '#00ff00', how: 'paint' } } });
+    });
+
+    it('is drawn over a part changed by its builders, whose other changes stay', () => {
+        const mesh = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ map: new Texture(), roughness: 1 }));
+        mesh.material.userData.hubMaterial = 0;
+        const other = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ map: new Texture() }));
+        other.material.userData.hubMaterial = 1;
+        const model = new Group().add(mesh, other);
+        const was = other.material;
+        applyMaterials(model, { 0: { colour: '#ff0000', rough: 0.25 } }, null, { 0: { colour: '#0000ff', how: 'plain' } });
+        assert.deepEqual([mesh.material.color.getHexString(), mesh.material.roughness, mesh.material.map, other.material === was], ['0000ff', 0.25, null, true]);
+        applyMaterials(model, null, null, { all: { colour: '#00ff00', how: 'paint' } });
+        assert.deepEqual([other.material.userData.painted, !!other.material.map], ['#00ff00', true], 'its pattern kept');
+    });
+});
+
 describe("a thing's materials changed", () => {
     it('everywhere or on one part, each undone, back as made', async () => {
         const { edit, kept, thing } = made();

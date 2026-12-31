@@ -11,6 +11,8 @@ const HexRe = /^#[0-9a-f]{6}$/;
 //  darkest lifted, times the colour
 export function coloured(material, hex) {
     const own = material.clone();
+    //  (for the eyedropper: space_paint.js)
+    own.userData.painted = hex;
     const to = new Color(hex);
     const before = material.onBeforeCompile;
     const keyed = material.customProgramCacheKey;

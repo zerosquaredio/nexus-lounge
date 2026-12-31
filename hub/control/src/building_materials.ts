@@ -24,6 +24,13 @@ export interface MaterialChange {
 }
 export type MaterialChanges = Record<string, MaterialChange>;
 
+//  A paint gun's, over whatever its builders set: |on| each material by its
+//  place in the file of |of| (a model's sha256), or on all of it
+export interface Paint {
+    of: string;
+    on: Record<string, { colour: string; how: 'paint' | 'plain' }>;
+}
+
 //  As asked: each field in place of what it was, null as made; |ready|, one of
 //  the ready ones first, in place of all; null in place of the lot, as made
 export type MaterialAsk = { ready?: string; colour?: string | null; how?: string | null; metal?: number | null; rough?: number | null; clear?: number | null; glow?: string | null; bright?: number | null } | null;

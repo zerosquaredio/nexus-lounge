@@ -948,6 +948,12 @@ export class Builder {
                 this.v.map.selectMore(hit.o.userData.id);
                 return;
             }
+            //  the bar's brush: the part of its model clicked
+            if ('paint' === this.v.map.armed()) {
+                const id = hit.o.userData.id;
+                this.v.painting.on(e, id, at => this.v.map.brushOn(id, at));
+                return;
+            }
             //  the one selected already: the part of it clicked, while its
             //  panel shows its parts
             if (hit.o.userData.id === this.v.map.selected() && !this.v.map.armed() && this.v.map.pickPart(hit.o.userData.id, this.parts.at(hit.on, hit.o.userData.id))) {

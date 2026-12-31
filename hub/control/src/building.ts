@@ -49,6 +49,7 @@ import {
     type KitInfo, type LibraryEntry, type LibraryPick, Neutral, playsOf, type Reaction, Screens,
     cableOf, type ThingEvent, type Tilt, type UploadRoom, wakesOf,
 } from './building_ops.ts';
+import type { Paint } from './building_materials.ts';
 import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
 import { BuildingGroup } from './building_group.ts';
@@ -489,9 +490,10 @@ export class Building {
                 const ps = l.play?.attrs?.scale;
                 const pg = l.play?.attrs?.glow;
                 const ph = l.play?.attrs?.heights;
+                const paint = l.play?.attrs?.paint as Paint | undefined;
                 const heights = 'raised' === ph || 'true' === ph ? ph : undefined;
-                if ('string' === typeof pc || 'number' === typeof ps || 'boolean' === typeof pg || heights) {
-                    e.play = { ...('string' === typeof pc ? { colour: pc } : {}), ...('number' === typeof ps ? { scale: ps } : {}), ...('boolean' === typeof pg ? { glow: pg } : {}), ...(heights ? { heights } : {}) };
+                if ('string' === typeof pc || 'number' === typeof ps || 'boolean' === typeof pg || heights || paint) {
+                    e.play = { ...('string' === typeof pc ? { colour: pc } : {}), ...('number' === typeof ps ? { scale: ps } : {}), ...('boolean' === typeof pg ? { glow: pg } : {}), ...(heights ? { heights } : {}), ...(paint ? { paint } : {}) };
                     if ('string' === typeof pc && !l.held) {
                         e.said = this.sentence(lang, { ...i, place: place.id, data: { ...this.kits.resolve(now!.i).data, colour: pc } }, place, true);
                     }
@@ -1076,10 +1078,13 @@ export class Building {
             const differs = (k: string) => stableKey(raw.data[k]) !== stableKey(full[k]);
             if (differs('at') || differs('facing') || differs('tilt')) {
                 this.settle(thing.id);
-            } else if (l?.play?.attrs && (differs('colour') || differs('size'))) {
+            } else if (l?.play?.attrs && (differs('colour') || differs('size') || differs('look') || differs('parts'))) {
                 const attrs = { ...l.play.attrs };
                 if (differs('colour')) {
                     delete attrs.colour;
+                }
+                if (['colour', 'look', 'parts'].some(differs)) {
+                    delete attrs.paint;
                 }
                 if (differs('size')) {
                     delete attrs.scale;

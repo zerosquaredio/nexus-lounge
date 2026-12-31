@@ -158,6 +158,8 @@ const Done = new Set([
     'build.facts.changes',
     'tool.loaded',
     'tool.painted',
+    'tool.painted.part',
+    'tool.cleaned',
     'tool.grown',
     'tool.shrunk',
     'tool.grabbed',
