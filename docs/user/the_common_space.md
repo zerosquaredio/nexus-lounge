@@ -299,7 +299,7 @@ for the wheels (below) (a right-click on a thing in
 3D does the same; a controller's Y or triangle too). **<** and
 **>** turn you where you stand, **R** opens the face wheel, **M** turns
 your mic on or off, **Z** held talks, **Y** or **Enter** goes to the chat,
-**X** sits, **L** changes the labels, **T** held throws what you hold the way you face (the longer, the harder), **P** is first person,
+**X** sits, **L** changes the labels, **T** held throws what you hold the way you face (the longer, the harder), **P** is first person, **G** flies the view while you build in 3D,
 **V** full screen (view), **Escape** the Menu. Change any of them on **Controls**
 (on your profile); keys you've changed stay yours.
 
@@ -671,7 +671,7 @@ Typed: `/put lamp under desk`, `/put lamp out`, `/group as reading corner: desk,
 
 A thing's panel, wherever it's shown, has these too:
 
-- **Jump to it** walks you up to it and, in 3D, brings the view round to it.
+- **Jump to it** walks you up to it and, in 3D, flies the view to it (**G** for your own view again).
 - **Bring it to me** puts it on the floor in front of you.
 - Under **Size and place**, **Reset** puts one thing back: its **Place**, where it was when
   you opened the panel; its **Turn**, upright and facing north; or its **Size**, its
@@ -847,14 +847,16 @@ shows.
 ### In 3D
 
 The same **Build** button, along the top, with the same bar above the view
-and the same panel below it. While you build, the
-camera stops following you and goes round the room:
+and the same panel below it. You see the place as you do outside build mode, from
+behind your figure or in first person, and move and look round the same way:
 
-- Drag empty space (or press < and >, Page Up and Page Down) to go round
-  it; the wheel, − and +, or two fingers, to come nearer or go back;
-  right-drag, Shift-drag or two fingers to slide it.
-- **Back to me** in the build bar (or C) makes it go round you instead of the room's
-  middle, and back again.
+- **Fly** in the build bar (or **G**) takes the view off by itself, and your figure stays
+  where it is. The keys you move with fly it the way you look: **Space** goes up, **C**
+  down, **Shift** goes faster. The wheel goes ahead or back; Shift-drag, or right-drag
+  over empty space, slides it. By touch, two fingers fly it and slide it. Only you see
+  it. **Fly** or **G** again brings you back to your figure.
+- Drag to look round, from yourself or as you fly. A drag moves only a thing you've
+  chosen, so looking round moves nothing by accident.
 - Pick a kind in the bar, then click the floor where it goes. Click a
   thing to choose it: drag it to move it, drag the ring round its foot to
   turn it, and drag the arrow beside it to raise or lower it. Alt is
@@ -862,8 +864,8 @@ camera stops following you and goes round the room:
 - Drag a door along its wall, a named spot (a diamond) to move it, and
   the post at the room's corner to resize the room.
 - To walk, hold the floor where you want to go (or right-click it); your
-  keys still walk you, the way the camera looks. While you build, C goes
-  round you instead of taking you down where you can fly.
+  keys still walk you, the way you look. While you fly the view, holding the
+  floor still walks your figure there.
 
 Something the hub placed by its rules (from a typed command) has an
 orange ring and "placed roughly" while you build, until someone moves it

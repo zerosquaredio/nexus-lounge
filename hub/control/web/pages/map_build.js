@@ -1537,8 +1537,9 @@ function select(id, still) {
     fillPanel();
     if (state) { draw(); }
     //  a thing newly picked: its panel brought into sight where it opened
-    //  below the screen's edge (under the 2D map), only as far as needed
-    if (id && id !== was && !still) {
+    //  below the screen's edge (under the 2D map), only as far as needed; not
+    //  in 3D, where the next press may drag it: the view stays under the pointer
+    if (id && id !== was && !still && !threeD) {
         requestAnimationFrame(function () {
             if (buildPanel.hidden) { return; }
             var r = buildPanel.getBoundingClientRect(), vh = window.innerHeight;

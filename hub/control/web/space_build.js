@@ -8,7 +8,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { outlineOf, turnOf as wallTurn } from './room_shape.js';
 import {
-    BuildPitch, BuildPitchHigh, BuildPitchLow, lines, onTop, rad, unseen, WalkHelp, WallHeight,
+    lines, onTop, rad, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { label } from './space_labels.js';
 import { PartHandles } from './space_parts.js';
@@ -46,10 +46,10 @@ const sameLean = (a, b) => ['forward', 'side'].every(k => sameWay(a?.[k] || 0, b
 const hidden = o => !!o && (!o.visible || hidden(o.parent));
 
 const BuildHelp =
-    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold the right button on it to carry it, the mouse wheel then taking it farther or nearer. Right-click it, or press R, for its wheel: copy, turn, inspect, remove; the middle button, for what there is to add. A part of it chosen in its panel has arrows to move it, rings to turn it and a knob to size it. Hold or right-click the floor to walk there; keys walk too.';
+    'Building: move and look round as you always do; P first person. G flies the view by itself, your figure staying put: the same keys fly it, Space up, C down, Shift faster, the wheel ahead or back, right-drag or Shift-drag to slide; G again comes back to you. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold the right button on it to carry it, the mouse wheel then taking it farther or nearer. Right-click it, or press R, for its wheel: copy, turn, inspect, remove; the middle button, for what there is to add. A part of it chosen in its panel has arrows to move it, rings to turn it and a knob to size it. Hold or right-click the floor to walk there.';
 
 const BuildHelpTouch =
-    'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it; hold it for its wheel. A part chosen in its panel has arrows, rings and a knob to drag. Hold the floor to walk there.';
+    'Building: drag empty space to look round, two fingers to come nearer. Fly takes the view off by itself: two fingers then fly it ahead and slide it. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it; hold it for its wheel. A part chosen in its panel has arrows, rings and a knob to drag. Hold the floor to walk there.';
 
 export class Builder {
     //  |v|: the view it is a part of (space_3d.js)
@@ -73,28 +73,17 @@ export class Builder {
             this.v.press = null;
             this.v.drag = null;
             this.v.pinch = null;
-            if (on) {
-                //  from where one was looking, the whole room in sight
-                const size = Math.max(zone.layout.size.x, zone.layout.size.z);
-                this.v.build.dist = Math.min(80, Math.max(5, size * 0.7 + 2));
-                this.v.build.pitch = BuildPitch;
-                this.v.build.pan.set(0, 0, 0);
-                this.v.build.focus = 'room';
-            } else {
-                //  one faces where one looks again
-                this.v.setYaw(this.v.yaw);
-            }
-            //  the buttons that do nothing here (first person: the camera
-            //  goes round the room) or that fingers do (nearer and farther)
-            //  put away, so a phone's row of them fits
-            this.v.backButton.hidden = !on;
-            this.v.fpButton.hidden = on;
+            this.v.look.held = false;
+            //  (the camera stays as it was; space_fly.js, by itself)
+            this.v.fly.stop();
+            this.v.fly.show();
+            //  the buttons for what fingers do (nearer and farther) put away,
+            //  so a phone's row of them fits
             for (const b of this.v.zoomButtons) {
                 b.hidden = on && !!this.v.map.coarse;
             }
             this.v.stage.classList.toggle('building', on);
             this.v.help.textContent = on ? (this.v.map.coarse ? BuildHelpTouch : BuildHelp) : WalkHelp;
-            this.v.showFocus();
             if (!quiet) {
                 this.v.people.syncMovers();
                 const z = this.v.map.zone();
@@ -490,15 +479,16 @@ export class Builder {
         if (this.v.fingers.size >= 2) {
             this.cancelDrag();
             this.v.press = null;
-            this.v.pinch = this.span();
+            this.v.pinch = this.v.pinchFrom();
             return;
         }
         const mouse = 'mouse' === e.pointerType;
-        //  the right or middle button, or Shift: slide the camera (or, a
+        //  the right or middle button, or Shift: look round oneself, or slide
+        //  the camera as it flies (or, a
         //  right-click not moved, walk there as it's let go)
         if (mouse && (2 === e.button || 1 === e.button || e.shiftKey)) {
             e.preventDefault();
-            this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), slide: true, button: e.button, more: 0 === e.button, pan: this.v.build.pan.clone() };
+            this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), slide: true, button: e.button, more: 0 === e.button, at: this.v.fly.at.clone(), look: { yaw: this.v.look.yaw, pitch: this.v.look.pitch } };
             //  the right button on a thing: held and moved, it's carried
             if (2 === e.button) {
                 this.v.drag = this.carry(e);
@@ -509,7 +499,7 @@ export class Builder {
             return;
         }
         const hit = this.pick(e);
-        this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), hit, yaw: this.v.yaw, pitch: this.v.build.pitch };
+        this.v.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), hit, yaw: this.v.yaw, pitch: this.v.lookedUp() };
         const sel = this.v.map.selected();
         const t = sel && this.v.map.state().entities.get(sel);
         const mover = t && this.v.movers.get(t.id);
@@ -527,7 +517,8 @@ export class Builder {
             const from = 'thing' === kind ? group.at.get(hit.o.userData.id).p : group.middle;
             const level = this.onLevel(e, from.y);
             this.v.drag = { kind, id: 'thing' === kind ? hit.o.userData.id : null, group, from: from.clone(), grab: level ? level.sub(from) : new Vector3(), y0: e.clientY, facing: 0, moved: false };
-        } else if ('built' === hit.kind) {
+        } else if ('built' === hit.kind && hit.o.userData.id === sel) {
+            //  (one not selected isn't moved by a drag that looks round)
             const id = hit.o.userData.id;
             const m = this.v.movers.get(id);
             const p = m ? m.group.position.clone() : new Vector3();
@@ -556,7 +547,7 @@ export class Builder {
         }
     }
 
-    //  The camera round the thing |id|, near enough to see it well
+    //  The view flown to the thing |id|, near enough to see it well
     lookAt(id) {
         const m = this.v.movers.get(id);
         const t = this.v.map.state()?.entities.get(id);
@@ -564,11 +555,7 @@ export class Builder {
             return;
         }
         const size = t.size || this.v.map.kindSizes[t.kind] || { x: 0.5, y: 0.5, z: 0.5 };
-        this.v.build.focus = 'room';
-        this.v.showFocus();
-        //  (the room's middle is circled half a metre up: placeCamera)
-        this.v.build.pan.copy(m.group.position).add(new Vector3(0, size.y / 2 - 0.5, 0));
-        this.v.build.dist = Math.min(30, Math.max(3, Math.hypot(size.x, size.y, size.z) * 1.8));
+        this.v.fly.goTo(m.group.position.clone().add(new Vector3(0, size.y / 2, 0)), Math.min(30, Math.max(3, Math.hypot(size.x, size.y, size.z) * 1.8)));
     }
 
     //  What the right button takes hold of, to carry it (the owner's,
@@ -702,18 +689,10 @@ export class Builder {
         return at ? at.sub(d.grab).setY(0) : null;
     }
 
-    //  two fingers: how far apart, and their middle
-    span() {
-        const [a, b] = [...this.v.fingers.values()];
-        return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: this.v.build.dist, pan: this.v.build.pan.clone() };
-    }
-
-    //  slid by a pointer's move of |dx|, |dy| pixels, from |pan|
-    slide(pan, dx, dy) {
-        const k = this.v.build.dist * 0.0018;
-        const right = new Vector3(Math.cos(this.v.yaw), 0, Math.sin(this.v.yaw));
-        const ahead = new Vector3(Math.sin(this.v.yaw), 0, -Math.cos(this.v.yaw));
-        this.v.build.pan.copy(pan).addScaledVector(right, -dx * k).addScaledVector(ahead, dy * k);
+    //  Whether the camera is being turned by a drag of empty space
+    looking() {
+        const p = this.v.press;
+        return this.v.build.on && !!p && p.moved && !p.slide && !this.v.drag;
     }
 
     buildMove(e) {
@@ -721,9 +700,7 @@ export class Builder {
             this.v.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         }
         if (this.v.pinch && this.v.fingers.size >= 2) {
-            const now = this.span();
-            this.v.build.dist = Math.min(80, Math.max(2, (this.v.pinch.dist * this.v.pinch.d) / now.d));
-            this.slide(this.v.pinch.pan, now.x - this.v.pinch.x, now.y - this.v.pinch.y);
+            this.v.pinched();
             return;
         }
         const p = this.v.press;
@@ -743,15 +720,17 @@ export class Builder {
             return;
         }
         if (p.slide) {
-            this.slide(p.pan, dx, dy);
+            this.v.fly.on ? this.v.fly.slide(p.at, dx, dy) : this.v.lookBy(p.look, dx, dy);
             return;
         }
         const d = this.v.drag;
         const zone = this.v.map.zone();
         if (!d || !zone || !zone.layout) {
-            //  round the room
-            this.v.setYaw(p.yaw + dx * 0.006, true);
-            this.v.build.pitch = Math.min(BuildPitchHigh, Math.max(BuildPitchLow, p.pitch + dy * 0.005));
+            //  looking round, as outside build mode
+            this.v.yawTarget = null;
+            this.v.turnedAt = performance.now();
+            this.v.setYaw(p.yaw + dx * 0.006, this.v.fly.on);
+            this.v.lookUp(p.pitch - dy * 0.005);
             return;
         }
         d.moved = true;
@@ -869,6 +848,9 @@ export class Builder {
             return;
         }
         if (p.slide) {
+            if (p.moved && !this.v.fly.on) {
+                this.v.keepLook();
+            }
             //  the middle button, not moved: one's own wheel
             if (!p.moved && 1 === p.button) {
                 this.v.map.ownWheel(this.v.canvas, { x: e.clientX, y: e.clientY });
@@ -902,7 +884,7 @@ export class Builder {
             return;
         }
         if (p.moved) {
-            //  went round the room
+            //  looked round
             return;
         }
         this.tap(e, p.hit || { kind: null }, held);
@@ -1053,6 +1035,7 @@ export class Builder {
             this.v.pinch = null;
         }
         this.v.press = null;
+        this.v.look.held = false;
         this.cancelDrag();
     }
 

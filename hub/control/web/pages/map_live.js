@@ -137,7 +137,9 @@ window.hubPanes.map = { start: start, stop: stop };
 //  radians clockwise from north, before it is sent
 //  |viewStick|: the 3D view's own stick (a hand's, in a headset), as a
 //  controller's
-var viewStick = null, vrMoves = 'jumps', vrHeight = 0;
+//  |flown|: the 3D view flies by itself (space_fly.js): what one moves with
+//  moves that, and one stands still
+var flown = false, viewStick = null, vrMoves = 'jumps', vrHeight = 0;
 var viewYaw = null, threeD = false, view3d = null, drawn = [], viewUse = null, viewAim = null, moveHints = true;
 try { moveHints = 'off' !== localStorage.getItem('hub-move-hints'); } catch (err) { /* on */ }
 try { vrMoves = localStorage.getItem('hub-vr-moves') || 'jumps'; vrHeight = Number(localStorage.getItem('hub-vr-height')) || 0; } catch (err) { /* as it starts */ }
@@ -187,6 +189,9 @@ window.hubMap = {
     //  one walks by the view's own stick: |way| is { x: right, z: back,
     //  run }, each of -1 to 1; null once it's let go
     steerBy: function (way) { viewStick = way; steer(); },
+    //  the view flies by itself, or no longer; which way it's to go
+    fliesBy: function (on) { flown = !!on; steer(); },
+    moving: wanted,
     //  how one moves in a headset (space_vr.js): 'jumps' or
     //  'smooth' (kept on this device)
     vrMoves: function () { return vrMoves; },

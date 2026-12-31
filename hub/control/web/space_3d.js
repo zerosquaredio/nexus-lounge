@@ -34,10 +34,11 @@ import { outlineOf } from './room_shape.js';
 import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
 import { Grab } from './space_grab.js';
+import { Fly } from './space_fly.js';
 import { Rides } from './space_rides.js';
 import { ChessPlay } from './space_chess_play.js';
 import {
-    BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, drawsAt, flipFrame, IndoorSun,
+    DetailNames, drawsAt, flipFrame, IndoorSun,
     isAncestor, isLook, OutdoorSun, Over, PlainLight, ScreenSeen, unseen, WalkHelp, WallHeight,
 } from './space_common.js';
 import { Cables } from './space_cables.js';
@@ -226,6 +227,7 @@ class View3D {
         this.builder = new Builder(this);
         this.grab = new Grab(this);
         this.rides = new Rides(this);
+        this.fly = new Fly(this);
         this.vr = new Headset(this);
         this.benching = new Benching(this);
         //  E by a chessboard: looked at, or back (H49)
@@ -301,7 +303,7 @@ class View3D {
         //  dragged, a dragged thing kept where it was let go until the hub
         //  answers, the handles on the thing selected, the room's own
         //  (its spots, its corner), and the fingers down
-        this.build = { on: false, focus: 'room', pitch: BuildPitch, dist: 14, pan: new Vector3() };
+        this.build = { on: false };
         this.press = null;
         this.drag = null;
         this.settle = null;
@@ -363,9 +365,13 @@ class View3D {
         //  player sitting at it would, then from any angle (E)
         this.boardButton = button('Board', 'Look at the chessboard you stand by, from your side; drag to look from any angle (E)', () => this.chessPlay.toggleBoard());
         this.boardButton.hidden = true;
-        //  build mode: what the camera circles (C)
-        this.backButton = button('Back to me', 'Circle round yourself (C)', () => this.toggleFocus());
-        this.backButton.hidden = true;
+        //  build mode: the view by itself, or one's own (G; space_fly.js)
+        this.flyButton = button('Fly', 'Fly the view by itself, your figure staying where it is, or come back to it (G)', () => {
+            this.fly.toggle();
+            this.canvas.focus({ preventScroll: true });
+        });
+        this.flyButton.setAttribute('aria-pressed', 'false');
+        this.flyButton.hidden = true;
         this.shapeButton = button('Shape', 'Set its size, its front, how it leans, its seats and hand holds', () => this.builder.toggleShape());
         this.shapeButton.setAttribute('aria-pressed', 'false');
         this.shapeButton.hidden = true;
@@ -510,9 +516,8 @@ class View3D {
         //  moving: the map's keys on the canvas, but the arrows left and
         //  right turn, Page Up and Page Down look up and down
         const looks = { ArrowLeft: 'left', ArrowRight: 'right', PageUp: 'up', PageDown: 'down' };
-        //  (C, which goes down where one flies, circles in build mode)
         //  (over a chessboard, its keys are the board's: chessKey)
-        map.keysOn(this.canvas, code => code in looks || (this.build.on && 'KeyC' === code) || this.chessPlay.chessKey({ code }, false));
+        map.keysOn(this.canvas, code => code in looks || this.chessPlay.chessKey({ code }, false));
         this.on(this.canvas, 'keydown', e => {
             if (e.ctrlKey || e.metaKey || e.altKey) {
                 return;
@@ -531,15 +536,15 @@ class View3D {
             if (map.bound('throw', e.code) && !this.build.on) {
                 //  winding up a throw (10b): the longer held, the harder
                 this.charge = performance.now();
-            } else if ('KeyC' === e.code && this.build.on) {
-                this.toggleFocus();
-            } else if (map.bound('firstPerson', e.code) && !this.build.on) {
+            } else if (map.bound('fly', e.code) && this.build.on) {
+                this.fly.toggle();
+            } else if (map.bound('firstPerson', e.code) && !this.fly.on) {
                 this.toggleFirstPerson(this.fpButton);
             } else if (map.bound('fullscreen', e.code)) {
                 this.toggleFull();
             } else if ('Home' === e.code) {
                 e.preventDefault();
-                this.pitch = this.restPitch || 0;
+                this.lookUp(this.restPitch || 0);
             } else if ('Minus' === e.code || 'NumpadSubtract' === e.code) {
                 this.zoom(1);
             } else if ('Equal' === e.code || 'NumpadAdd' === e.code) {
@@ -778,8 +783,8 @@ class View3D {
             this.overBoard.dist = Math.min(3, Math.max(0.6, this.overBoard.dist * (way > 0 ? 1.12 : 1 / 1.12)));
             return;
         }
-        if (this.build.on) {
-            this.build.dist = Math.min(80, Math.max(2, this.build.dist * (way > 0 ? 1.15 : 1 / 1.15)));
+        if (this.fly.on) {
+            this.fly.nearer(-way);
             return;
         }
         if (this.firstPerson) {
@@ -791,6 +796,66 @@ class View3D {
 
     setPitch(pitch) {
         this.pitch = Math.min(MaxPitch, Math.max(-MaxPitch, pitch));
+    }
+
+    //  How far up the camera looks, one's own or flying by itself
+    lookUp(pitch) {
+        this.fly.on ? this.fly.look(pitch) : this.setPitch(pitch);
+    }
+
+    lookedUp() {
+        return this.fly.on ? this.fly.pitch : this.pitch;
+    }
+
+    //  Whether the camera's way isn't one's figure's: flying, or building in a
+    //  headset
+    apart() {
+        return this.build.on && (this.fly.on || this.vr.on);
+    }
+
+    //  Whether one looks from one's own eyes, one's figure not drawn
+    ownEyes() {
+        return this.firstPerson && !this.fly.on;
+    }
+
+    //  The free look: the camera round one without turning one, |dx|, |dy|
+    //  pixels from |from|; let go, it stays till one moves; or dropped
+    lookBy(from, dx, dy) {
+        this.look.held = true;
+        this.look.yaw = from.yaw + dx * 0.008;
+        this.look.pitch = Math.min(1.2, Math.max(-1.2, from.pitch - dy * 0.005));
+    }
+
+    keepLook() {
+        this.look.held = false;
+        this.look.kept = this.me ? { x: this.me.x, y: this.me.y || 0, z: this.me.z } : null;
+    }
+
+    dropLook() {
+        this.look = { yaw: 0, pitch: 0, held: false };
+    }
+
+    //  Two fingers: how far apart and their middle, and the camera as they
+    //  came down; then as they move, nearer or farther (ahead, in first person)
+    pinchFrom() {
+        const [a, b] = [...this.fingers.values()];
+        return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, behind: this.behind, ahead: this.ahead || 0, at: this.fly.at.clone() };
+    }
+
+    pinched() {
+        const { pinch } = this;
+        const now = this.pinchFrom();
+        const k = now.d / pinch.d;
+        if (this.fly.on) {
+            this.fly.spread(pinch.at, k);
+            this.fly.slide(this.fly.at.clone(), now.x - pinch.x, now.y - pinch.y);
+        } else if (this.firstPerson) {
+            //  spread: forward, three metres for each time as far apart;
+            //  pinched in: back, to the eyes at most
+            this.ahead = Math.min(FarAhead, Math.max(0, pinch.ahead + 3 * Math.log(k)));
+        } else {
+            this.behind = Math.min(FarBehind, Math.max(NearBehind, pinch.behind / k));
+        }
     }
 
     //  Drag to look round; a click or tap that didn't drag goes to what it
@@ -841,8 +906,7 @@ class View3D {
                 this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
                 if (this.fingers.size >= 2) {
                     down = null;
-                    const [a, b] = [...this.fingers.values()];
-                    this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, behind: this.behind, ahead: this.ahead || 0 };
+                    this.pinch = this.pinchFrom();
                     this.capture(e.pointerId);
                     return;
                 }
@@ -890,15 +954,7 @@ class View3D {
                 this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             }
             if (this.pinch && this.fingers.size >= 2) {
-                const [a, b] = [...this.fingers.values()];
-                const k = (Math.hypot(a.x - b.x, a.y - b.y) || 1) / this.pinch.d;
-                if (this.firstPerson) {
-                    //  spread: forward, three metres for each time as far apart;
-                    //  pinched in: back, to the eyes at most
-                    this.ahead = Math.min(FarAhead, Math.max(0, this.pinch.ahead + 3 * Math.log(k)));
-                } else {
-                    this.behind = Math.min(FarBehind, Math.max(NearBehind, this.pinch.behind / k));
-                }
+                this.pinched();
                 return;
             }
             if (!down) {
@@ -913,8 +969,7 @@ class View3D {
                 if (!down.swung) {
                     return;
                 }
-                this.look.yaw = down.free.yaw + dx * 0.008;
-                this.look.pitch = Math.min(1.2, Math.max(-1.2, down.free.pitch - dy * 0.005));
+                this.lookBy(down.free, dx, dy);
                 return;
             }
             if (Math.abs(dx) + Math.abs(dy) > 6) {
@@ -937,7 +992,7 @@ class View3D {
         });
         //  the button still held after a turn: the hub's late word of one's
         //  facing doesn't pull the camera meanwhile
-        this.turningByHand = () => !!(down && down.moved && !down.free);
+        this.turningByHand = () => !!(down && down.moved && !down.free) || this.builder.looking();
         const hold = this.map.holdMs || 450;
         this.on(this.canvas, 'pointerup', e => {
             //  (first, as build mode may have come on meanwhile)
@@ -963,13 +1018,13 @@ class View3D {
             if (was && was.free) {
                 //  let go: the camera stays where it was looked (the owner's,
                 //  2026-12-22), till one moves; then it goes back behind
-                this.look.held = false;
                 if (!was.swung) {
+                    this.look.held = false;
                     this.look.kept = was.kept;
                     this.map.ownWheel(this.canvas, { x: e.clientX, y: e.clientY });
                     return;
                 }
-                this.look.kept = this.me ? { x: this.me.x, y: this.me.y || 0, z: this.me.z } : null;
+                this.keepLook();
                 return;
             }
             if (was && !was.moved && !was.used) {
@@ -1018,8 +1073,8 @@ class View3D {
 
     setYaw(yaw, quiet = false) {
         //  sitting: not past SeatTurnRad either side of the seat's facing
-        //  (the camera goes round freely while building)
-        const seat = this.build && this.build.on ? null : this.seatFacing();
+        //  (the camera flies freely)
+        const seat = this.apart() ? null : this.seatFacing();
         const turning = null === seat ? null : this.seatTurning();
         if (null !== seat && turning[1] - turning[0] < 360) {
             const left = (turning[0] * Math.PI) / 180;
@@ -1802,21 +1857,8 @@ class View3D {
         //  are for building alone
         const undo = bar.querySelector('#build-undo');
         (undo ? undo.parentNode : bar).insertBefore(this.shapeButton, undo);
-        this.shapeButton.parentNode.insertBefore(this.backButton, this.shapeButton);
+        this.shapeButton.parentNode.insertBefore(this.flyButton, this.shapeButton);
         this.builder.showBuild();
-    }
-
-    toggleFocus() {
-        this.build.focus = 'room' === this.build.focus ? 'me' : 'room';
-        this.build.pan.set(0, 0, 0);
-        this.showFocus();
-    }
-
-    showFocus() {
-        const me = 'me' === this.build.focus;
-        this.backButton.textContent = me ? 'Room’s middle' : 'Back to me';
-        this.backButton.title = me ? 'Circle round the middle of the room (C)' : 'Circle round yourself (C)';
-        this.backButton.setAttribute('aria-label', this.backButton.title);
     }
 
     //  ── Each frame ────────────────────────────────────────────────────
@@ -1862,14 +1904,10 @@ class View3D {
                 }
             }
         }
-        if (this.build.on) {
-            //  round the room, saying nothing to the hub: one's figure
-            //  stays as it is (keys still walk, forward as the camera looks)
+        if (this.apart()) {
+            //  saying nothing to the hub: one's figure stays as it is
             if (turn) {
                 this.setYaw(this.yaw + turn * TurnSpeed * dt, true);
-            }
-            if (look) {
-                this.build.pitch = Math.min(BuildPitchHigh, Math.max(BuildPitchLow, this.build.pitch - look * PitchSpeed * dt));
             }
         } else if (turn) {
             this.yawTarget = null;
@@ -1888,8 +1926,8 @@ class View3D {
             this.followFacing();
             this.turnToTarget(dt);
         }
-        if (look && !this.build.on) {
-            this.setPitch(this.pitch + look * PitchSpeed * dt);
+        if (look) {
+            this.lookUp(this.lookedUp() + look * PitchSpeed * dt);
         }
 
         const zone = this.map.zone();
@@ -1914,7 +1952,7 @@ class View3D {
                         m.leaned = true;
                     }
                 } else {
-                    this.face(m, p, dt, id === this.map.you() && !this.build.on);
+                    this.face(m, p, dt, id === this.map.you() && !this.apart());
                 }
                 if (m.leaned && !(held && held.tilt)) {
                     //  (it leaned along with what it's under)
@@ -2217,6 +2255,9 @@ class View3D {
         if (!this.build.on && this.overBoard && this.chessPlay.overBoardCamera(me)) {
             return;
         }
+        if (this.fly.place(zone, dt)) {
+            return;
+        }
         //  a place with much to see up high is come into looking up, as far
         //  as it says (start.up); left again, level as before
         if (me && zone && this.pitchIn !== zone.id) {
@@ -2240,19 +2281,9 @@ class View3D {
             look.yaw = Math.abs(look.yaw * k) < 0.002 ? 0 : look.yaw * k;
             look.pitch = Math.abs(look.pitch * k) < 0.002 ? 0 : look.pitch * k;
         }
-        const yaw = this.build.on ? this.yaw : this.yaw + look.yaw;
-        const pitch = this.build.on ? this.pitch : Math.min(MaxPitch, Math.max(-MaxPitch, this.pitch + look.pitch));
+        const yaw = this.yaw + look.yaw;
+        const pitch = Math.min(MaxPitch, Math.max(-MaxPitch, this.pitch + look.pitch));
         const forward = new Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
-        if (this.build.on && zone && zone.layout) {
-            //  round what it circles, from above
-            const b = this.build;
-            const at = 'me' === b.focus && me ? new Vector3(me.x, (me.y || 0) + 0.8, me.z) : new Vector3(0, 0.5, 0);
-            at.add(b.pan);
-            const level = Math.cos(b.pitch) * b.dist;
-            this.camera.position.set(at.x - forward.x * level, Math.max(0.3, at.y + Math.sin(b.pitch) * b.dist), at.z - forward.z * level);
-            this.camera.lookAt(at);
-            return;
-        }
         if (me) {
             const y = me.y || 0;
             if (this.firstPerson) {
@@ -2621,6 +2652,7 @@ class View3D {
 
     stop() {
         this.stopped = true;
+        this.fly.stop();
         this.vr.stop();
         this.devTools.stop();
         this.panels.stop();
@@ -2646,7 +2678,7 @@ class View3D {
             document.exitFullscreen?.();
         }
         //  out of the page's build bar and menu
-        this.backButton?.remove();
+        this.flyButton?.remove();
         this.shapeButton?.remove();
         this.tools?.remove();
         this.help?.remove();

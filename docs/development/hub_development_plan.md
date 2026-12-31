@@ -1513,6 +1513,14 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   Shift and F1 to F6 are. 0 and 3 to 5 stay faces till they have a tool. Later: these
   two on the Controls page.
 
+- **The view while building** (the owner's, 2026-12-30: one's figure walked while the
+  view stayed in the middle of the room): one's own, as outside build mode, first person
+  too; **Fly** (G) takes it off by itself, one's figure staying put
+  ([space_fly.js](../../hub/control/web/space_fly.js); view API 1.23). **Built, on the
+  test hub.** A plain drag moves only what's selected, since much of what one sees at
+  eye level is things. Later: circling the selected thing as it flies; an own speed; a
+  controller's button for Fly.
+
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
 - **Places as orbs:** each place one may go to as a small globe with its picture,

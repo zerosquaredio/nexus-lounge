@@ -63,7 +63,7 @@ export class DevTools {
                 v.scene.add(h.tool);
             }
             const g = m.group;
-            h.tool.visible = g.visible && 'debug' !== v.detail && !(v.firstPerson && id === v.map.you());
+            h.tool.visible = g.visible && 'debug' !== v.detail && !(v.ownEyes() && id === v.map.you());
             if (!h.tool.visible) {
                 continue;
             }

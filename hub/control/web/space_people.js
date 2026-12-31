@@ -255,7 +255,7 @@ export class People {
             }
             const mine = p.person === this.v.map.you();
             //  first person: oneself isn't drawn
-            if (mine && this.v.firstPerson) {
+            if (mine && this.v.ownEyes()) {
                 return;
             }
             want.set(p.person, {

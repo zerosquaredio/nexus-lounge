@@ -275,7 +275,7 @@ export class Cables {
         const right = new Vector3(-ahead.z, 0, ahead.x);
         //  one's own port, seen from one's own eyes: from below them, not
         //  out of the picture's middle
-        const mine = this.v.firstPerson && g === this.v.movers.get(this.v.map.you())?.group;
+        const mine = this.v.ownEyes() && g === this.v.movers.get(this.v.map.you())?.group;
         if (mine && 'deck' !== plug && 'hand' !== plug) {
             const at = this.v.camera.position.clone().addScaledVector(right, 0.18);
             at.y -= 0.35;

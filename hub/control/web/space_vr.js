@@ -349,6 +349,7 @@ export class Headset {
         this.space = xr.getReferenceSpace();
         this.placed = null;
         this.was = { detail: v.detail, first: v.firstPerson, fov: v.camera.fov };
+        v.fly.stop();
         v.firstPerson = true;
         v.people.syncMovers();
         InHeadset.value = 1;

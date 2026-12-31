@@ -138,12 +138,6 @@ export const isAncestor = (a, b) => {
     return false;
 };
 
-export const BuildPitch = 0.8;
-
-export const BuildPitchLow = 0.12;
-
-export const BuildPitchHigh = 1.45;
-
 export const rad = deg => (deg * Math.PI) / 180;
 
 //  a handle's stuff, drawn over the thing it's on (seen through it)

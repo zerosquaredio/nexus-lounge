@@ -1206,10 +1206,11 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         const engine = new Throwing(world);
         building.deps.throws = { engine, shapes: { get: () => null, want: async () => {} }, model: () => null };
         await engine.ready();
+        //  (one clock for the walks too: where one throws from is where it lands)
+        let now = Date.now();
+        world.now = building.now = () => now;
         world.enter(Ana);
         world.go(Ana, 'north');
-        let now = Date.now();
-        building.now = () => now;
         await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'book', at: { x: 0, z: 2 } });
         await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 0.2, y: 0.1, z: 0.2 } });
         await building.say(Ana, '/carry book any');
@@ -1222,7 +1223,11 @@ describe('the edit API (space.edit v1, step 4a)', () => {
             await building.throwing.settled();
             now += 60_000;
             world.walk(Ana, e().at.x, e().at.z);
+            now += 20_000;
             await building.say(Ana, '/take book');
+            //  (from beside it: aiming from afar has only so long, less on a busy machine)
+            world.walk(Ana, 0, -0.6);
+            now += 20_000;
             quiet();
             assert.ok((await building.edit(Ana, { op: 'throw', at: { x: 0, z: -2 } })).ok);
             now = building.loose.get('i1')!.since + 1;
@@ -1230,6 +1235,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
             await building.throwing.settled();
             assert.ok(Math.abs(e().at.y! - 0.6) < 0.02 && !e().flight, `on the crate: ${JSON.stringify(e().at)}`);
             world.walk(Ana, 0, -0.8);
+            now += 20_000;
             await building.say(Ana, away);
             quiet();
             await building.throwing.settled();

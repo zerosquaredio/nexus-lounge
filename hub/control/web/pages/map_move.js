@@ -6,10 +6,10 @@
 //  at once. Keys move one while the map has focus; a change of way or
 //  speed is one message, holding sends nothing more
 var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'configure', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
-    'fullscreen', 'firstPerson', 'throw', 'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'];
+    'fullscreen', 'firstPerson', 'fly', 'throw', 'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'];
 var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
     up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], configure: ['KeyF'], turnLeft: ['Comma'], turnRight: ['Period'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'],
-    mic: ['KeyM'], chat: ['KeyY', 'Enter'], fullscreen: ['KeyV'], firstPerson: ['KeyP'], throw: ['KeyT'], wheel: ['KeyR'], neutral: ['Digit0'], happy: ['Digit1'], sad: ['Digit2'], angry: ['Digit3'],
+    mic: ['KeyM'], chat: ['KeyY', 'Enter'], fullscreen: ['KeyV'], firstPerson: ['KeyP'], fly: ['KeyG'], throw: ['KeyT'], wheel: ['KeyR'], neutral: ['Digit0'], happy: ['Digit1'], sad: ['Digit2'], angry: ['Digit3'],
     surprised: ['Digit4'], relaxed: ['Digit5'] };
 var Presets = {
     //  a standard controller (Xbox, PlayStation): the browser's own layout
@@ -70,7 +70,7 @@ function pads() {
 //  The way all the inputs together say, and whether running
 function wanted() {
     var k = function (a) { return Object.keys(pressed).some(function (c) { return pressed[c] && bound(a, c); }) ? 1 : 0; };
-    var fly = mayFly();
+    var fly = flown || mayFly();
     var v = { x: k('right') - k('left'), y: fly ? k('up') - k('down') : 0, z: k('back') - k('forward'), run: !!k('run') };
     pads().forEach(function (pad) {
         var x = axisOf(pad, padBinding(pad, 'moveX')), z = axisOf(pad, padBinding(pad, 'moveY'));
@@ -98,7 +98,7 @@ function steer() {
         if (!steerTimer) { steerTimer = setTimeout(function () { steerTimer = null; steer(); }, wait); }
         return;
     }
-    var v = turned(wanted());
+    var v = flown ? { x: 0, y: 0, z: 0, run: false } : turned(wanted());
     //  held on, looked at again: a wall come to, or its end
     clearTimeout(againTimer);
     if (Math.abs(v.x) + Math.abs(v.z) >= 0.1) {
@@ -112,9 +112,9 @@ function steer() {
     var way = Math.round(Math.atan2(v.z, v.x) / part) * part, rise = Math.round(Math.atan2(v.y, across) / part) * part;
     var q = function (n) { return Math.round(n * share * 1000) / 1000; };
     //  the 3D view has a forward of its own: one faces it while moving
-    //  any way (strafing, backing) (facing.md); not while building, when
-    //  its camera goes round the room (one faces the way one walks)
-    var facing = null === viewYaw || (building && building.on) ? null : roundFace(viewYaw * 180 / Math.PI);
+    //  any way (strafing, backing) (facing.md); not while the
+    //  view flies by itself, or builds in a headset (one faces the way one walks)
+    var facing = null === viewYaw || flown || (building && building.on && headset) ? null : roundFace(viewYaw * 180 / Math.PI);
     var moving = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) >= 0.1;
     var to = { x: q(Math.cos(rise) * Math.cos(way)), y: q(Math.sin(rise)), z: q(Math.cos(rise) * Math.sin(way)) };
     var key = moving ? [to.x, to.y, to.z, v.run, facing].join(',') : 'stop';
@@ -258,7 +258,7 @@ function keyDown(e) {
     e.preventDefault();
     if (!e.repeat) {
         //  Space: up where one may fly, else a jump
-        if (bound('jump', e.code) && !(mayFly() && bound('up', e.code))) { act('jump'); }
+        if (bound('jump', e.code) && !((flown || mayFly()) && bound('up', e.code))) { act('jump'); }
         if (bound('sit', e.code)) { act('sit'); }
         if (bound('configure', e.code)) { act('configure'); }
         if (bound('labels', e.code)) { nextLabels(); }
