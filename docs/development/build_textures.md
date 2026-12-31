@@ -1,0 +1,89 @@
+# Build: painting with textures
+
+The eyedropper's third step (hub plan, "Painting models, and an eyedropper"; the
+owner's idea, 2026-12-31): point at a surface, and paint its texture on something
+else. Steps 1 and 2, its colour and its finish, are live.
+
+Status: proposed 2026-12-31; nothing built.
+
+## 1. What the paint keeps
+
+Which texture, never the pixels the painter sees (the owner's, 2026-12-31): someone
+at Low paints with the full one. It's one of:
+
+- **a library picture**, by its name and number, as a room's floor and walls are kept;
+- **a model's material**, by the model's sha256 and the material's place in its file.
+
+It's kept as the coat is now, in the thing's `play.paint`, beside the colour and the
+finish: a texture goes on in its own colours, or tinted by the colour in the gun.
+
+## 2. Where the pictures come from
+
+- **The library's** are there already: 22 of them (wood, tiles, brick, concrete, marble,
+  cobbles, grating, carpet, plaster, planks, wallpaper), CC0, repeating, each with
+  how many metres one copy covers. Colour only, 512 a side.
+- **A model's:** the first time one is painted with, the hub takes that material's
+  pictures (colour, bumps, roughness and metal) out of the full file, in its worker
+  as it makes light copies, at up to 512, 1024 and 2048 a side. A viewer gets the
+  size its Detail asks for, and none of the rest of the model. They're counted in
+  the cache's limit, and go when the model does.
+- With the full file read there, the eyedropper's finish can be checked against it
+  too: now it's read from the copy the painter sees.
+
+## 3. How it fits
+
+Two things can go wrong, and they're separate:
+
+- **The thing painted** has a layout made for its own picture. So a texture isn't put
+  on by that layout: it's laid on from the thing's front, side and top, blended where
+  they meet, and moves and turns with it. A brick is as big on a ball as on a wall.
+  (On a copy of the same model, its own layout is used: it fits exactly.)
+- **The texture** may be a sheet of cut-out pieces made for one model (a sofa's arms,
+  back and feet side by side). Laid on anything else, it's a jumble. The hub can tell:
+  a repeating one is laid over its model more than once.
+
+How big it is comes from its model: how many metres of surface one copy covers there.
+A wheel's choice makes it larger or smaller.
+
+For a sheet that doesn't repeat, a **patch**: a square round the point clicked, no
+larger than the piece it's in, mirrored at its edges so that it carries on.
+Good for leather, rust or fur; poor for anything with a pattern or words.
+
+## 4. On the wheel
+
+- **Eyedropper takes** gets a third choice: colour, finish and texture.
+- **Textures:** the library's repeating ones and the last few used, as small pictures.
+- **How it paints** gets the size, and drops the texture as it does the finish.
+- The gun's middle shows the texture on a small ball before anything is painted.
+
+## 5. Whose it is
+
+- A texture carries its maker's credit and licence. Whatever wears one shows the credit
+  with its own, and says it was taken from that model (CC BY asks for both).
+- What may be copied: the library's models and pictures (CC0, public domain, CC BY),
+  and one's own uploads. Not people's avatars, others' uploads, or a member's node's
+  models, unless their owner lets others copy them. The eyedropper then takes the
+  colour and finish, and says why not the texture.
+
+## 6. What it costs to draw
+
+Laying on from three sides reads each picture three times. So: at Low, the colour
+picture alone, 512 a side; bumps and roughness from Medium; and at most eight
+different textures painted on in one place, the ninth refused. To be measured on a
+phone and the Quest before going live.
+
+## 7. Steps
+
+| Step | What | For |
+|---|---|---|
+| A | The library's textures: on the wheel, or taken from a room's floor or wall | Seeing whether it's fun, at little risk: no new files, no licence questions |
+| B | A model's repeating textures, taken out by the hub; credits | "Copy what I point at" |
+| C | Patches, for the sheets that don't repeat | Most models |
+| D | The same in Inspect, for builders, and in what's exported | Kept for good |
+
+## 8. For the owner to decide
+
+1. **Start with A?** Recommended: it settles the laying-on, the size and the speed.
+2. **Patches (C), or refuse** what doesn't repeat? Recommended: patches, after B.
+3. **Tinted by the gun's colour?** Recommended: its own colours when copied; choosing a
+   colour after tints it, as the finish stays now.
