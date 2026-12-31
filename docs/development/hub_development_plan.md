@@ -1542,7 +1542,7 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   with it: walking up to something on a table or a wall left one standing at its height, in
   the air. Later: new tools made at the models' sizes.
 - **Painting models, and an eyedropper** (2026-12-31, talked through with the user; step 1
-  built, on the test hub).
+  built, live 2026-12-31).
   Paint on something drawn as a model shows on it: the part clicked (one of its materials),
   tinted, its pattern kept, as an avatar's parts are; on the wheel's **How it paints**, the whole
   thing, **Solid** (the pattern covered, bumps and shine kept) and removing the paint (typed:

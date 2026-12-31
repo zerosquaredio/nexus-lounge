@@ -1031,13 +1031,23 @@ first (kept in this browser; it's there once there's one to go back to).
 **🎨** is any other: mix it, or type its code (`#d33b3b`, or
 `211, 59, 59`), then **Select**. Each thing you click is then painted,
 until you press Escape, open the wheel again or put the gun down. Typed:
-`/paint red` puts red in the gun. Paint shows on plain shapes; something
-drawn as a model takes the colour, but looks the same for now.
+`/paint red` puts red in the gun.
+
+**Painting a model:** in 3D, the part you click takes the colour (a
+chair's leather, not its legs) and keeps its pattern, tinted. **How it
+paints**, the brush on the wheel, changes that: **Coat** is the pattern
+kept or solid (the pattern covered), **Paints** is one part or the whole
+thing, and **Remove paint** takes the paint off what you click next
+(typed: `/paint chair off`). On the 2D map the whole thing is painted.
+Paint from the gun goes if a builder changes the thing's colour or look.
+
+**The eyedropper** (🎯 on the wheel, in 3D and VR): click a surface, and
+its colour is in the gun, ready to paint with.
 
 **Building with them:** in build mode the bar has **Paint** (pick a
 colour, then click things) and **Resize** (click to grow, Shift-click to
 shrink). These change a thing's own colour and size, as any building
-does. Typed by a builder without a tool in hand: `/paint ball blue`,
+does; on a model, Paint colours the part you click. Typed by a builder without a tool in hand: `/paint ball blue`,
 `/inflate ball`. Builders make tools from the bar too (Paint gun,
 Inflator, Grabber) or with `/make tool paint`.
 
