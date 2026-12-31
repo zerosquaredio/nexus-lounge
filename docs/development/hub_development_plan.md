@@ -1518,8 +1518,15 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   too; **Fly** (G) takes it off by itself, one's figure staying put
   ([space_fly.js](../../hub/control/web/space_fly.js); view API 1.23). **Built, live
   2026-12-31.** A plain drag moves only what's selected, since much of what one sees at
-  eye level is things. Later: circling the selected thing as it flies; an own speed; a
-  controller's button for Fly.
+  eye level is things. The speed suits the owner, who needs no circling round a thing
+  (2026-12-31). Later: a controller's button for Fly.
+- **What stands on a thing goes with it** (the owner's, 2026-12-31: the workshop's coffee
+  table moved, its mug stayed in the air). Proposed: something small set down on
+  a table, a desk or a shelf while building is put under it by itself, and said so; **Take
+  out** undoes that. Not on a rug, a floor or a platform, whose furniture stays. What was
+  placed before things could be under others is joined once, by hand: the mug to the
+  coffee table, the planes to the table, the radio, the laptop and the tracer to the wired desk;
+  other places to be looked through.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
