@@ -51,6 +51,8 @@ import {
 import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
 import { BuildingGroup } from './building_group.ts';
+import { BuildingRemoved } from './building_removed.ts';
+import { BuildingUnder, underOf } from './building_under.ts';
 import { BuildingUndo, type Undoing } from './building_undo.ts';
 import { BuildingKits } from './building_kits.ts';
 import { BuildingDrafts } from './building_drafts.ts';
@@ -218,6 +220,8 @@ export class Building {
     readonly figures = new BuildingFigures(this);
     readonly parts = new BuildingParts(this);
     readonly undoing = new BuildingUndo(this);
+    readonly under = new BuildingUnder(this);
+    readonly removed = new BuildingRemoved(this);
     readonly throwing = new BuildingThrows(this);
 
     deps: BuildingDeps;
@@ -566,6 +570,7 @@ export class Building {
             ...(d.text ? { text: d.text } : {}),
             at: d.at ?? point(0, 0),
             facing: d.facing ?? 0,
+            ...(underOf(i) ? { under: `built:${underOf(i)!.id}` } : {}),
             ...(d.rough ? { rough: true } : {}),
             ...(d.size ? { size: d.size } : {}),
             ...(d.front ? { front: d.front } : {}),
@@ -814,6 +819,10 @@ export class Building {
                 return this.carrying.carryEdit(did, 'use', 'deflate' === name ? `deflate ${rest}` : rest, input, real, t);
             }
         }
+        //  /take THING out: from under what it's under, which is building
+        if ('line' in input && 'take' === name && /\sout$/i.test(rest) && this.findThing(did, real.id, rest.replace(/\s+out$/i, ''))) {
+            name = 'put';
+        }
         //  picking up and putting down: anyone in the world (step 10a)
         if (CarryOps.includes(name)) {
             return this.carrying.carryEdit(did, name, rest, input, real, t);
@@ -991,21 +1000,38 @@ export class Building {
         return out;
     }
 
+    //  |data|, all of what |raw| is to be, saying so where it has none of what
+    //  its kit has
+    private saying(raw: Instance, data: Record<string, unknown>): Record<string, unknown> {
+        const kit = this.kits.kitOfType(raw.type);
+        const full = { ...data };
+        for (const k of kit ? Object.keys(this.kits.kitFields(kit, full.sized)) : []) {
+            if (!(k in full) && k in Neutral) {
+                full[k] = Neutral[k];
+            }
+        }
+        return full;
+    }
+
+    //  And as it's kept: what's its kit's left out
+    asKept(raw: Instance, data: Record<string, unknown>): Record<string, unknown> {
+        return this.kits.ownOf(raw.type, this.saying(raw, data));
+    }
+
+    //  Put where its builders say, wherever it was carried (§10.9)
+    settle(id: string): void {
+        if (this.sp === this.store) {
+            this.loose.forget(id);
+        }
+    }
+
     //  |thing| (as it is) now |data|: a kit's keeps only what differs from
     //  its kit, and what was taken away (its seats, its lean) as none, so
     //  the kit's doesn't show through; |wore|, what they wore, where it
     //  changed that too
     change(did: string, placeId: string, thing: Instance, data: Record<string, unknown>, note: string, wore?: Wearing): Instance {
         const raw = this.sp.byId(thing.id) ?? thing;
-        const kit = this.kits.kitOfType(raw.type);
-        const full = { ...data };
-        if (kit) {
-            for (const k of Object.keys(this.kits.kitFields(kit, full.sized))) {
-                if (!(k in full) && k in Neutral) {
-                    full[k] = Neutral[k];
-                }
-            }
-        }
+        const full = this.saying(raw, data);
         const after = this.sp.update(thing.id, placeId, this.kits.ownOf(raw.type, full), did, note);
         //  changed by its builders (§10.9): moved, turned or leaned, it's
         //  where they put it; its colour or size, play's change of that goes

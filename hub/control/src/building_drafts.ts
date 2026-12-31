@@ -3,6 +3,7 @@
 
 import { Building } from './building.ts';
 import { type BuiltEntity, Clear, type EditOp, type EditReply, isBuilt } from './building_ops.ts';
+import { rejoined } from './building_group.ts';
 import { changes, freshId, replier, said, short, type T, title } from './building_text.ts';
 import type { HubConfig } from './config.ts';
 import { afterPublish, type Clash, type DraftData, DraftSpace, mergeDraft, withSetting } from './drafts.ts';
@@ -181,6 +182,10 @@ export class BuildingDrafts {
             if (m.raw || m.places.length) {
                 store.importPlaces(this.b.deps.config, raws, did, note);
             }
+            const removed = m.apply.flatMap(a => (!a.mine && a.theirs ? [a.theirs] : []));
+            for (const p of new Set(removed.map(i => i.place))) {
+                this.b.removed.keep(did, p, removed.filter(i => i.place === p));
+            }
             for (const a of m.apply) {
                 if (!a.mine) {
                     store.removeId(a.id, did, note);
@@ -207,13 +212,17 @@ export class BuildingDrafts {
                 }
                 return list;
             };
+            //  (by the ids they had in the draft)
+            const made = new Map<string, string>();
+            const drafted = new Set(m.adds.map(a => a.id));
             for (const add of m.adds) {
                 const where = rename(add.place);
                 const shape = shapes.get(where) ?? place;
                 const spots = takenAt(where, shape);
                 let data = add.data;
                 const at = data.at as Point | undefined;
-                if (at && spots.some(p => Math.hypot(p.x - at.x, p.z - at.z) < Clear)) {
+                const under = (data.under as { id: string } | undefined)?.id;
+                if (at && !(under && (drafted.has(under) || store.byId(under))) && spots.some(p => Math.hypot(p.x - at.x, p.z - at.z) < Clear)) {
                     const spot = placeByRule(data.kind as Kind, shape.size, at, spots, (at.y ?? 0) > 1);
                     data = { ...data, at: spot.at, facing: spot.facing, rough: true };
                     moved.push(title(add));
@@ -221,7 +230,19 @@ export class BuildingDrafts {
                 if (data.at) {
                     spots.push(data.at as Point);
                 }
-                store.add(add.type, where, data, did, note);
+                made.set(add.id, store.add(add.type, where, data, did, note).id);
+            }
+            //  what's joined to one of those, by the id it has now; and all
+            //  that's under something, where that stands now
+            for (const id of [...made.values(), ...m.apply.filter(a => a.mine).map(a => a.id)]) {
+                const i = store.byId(id)!;
+                const data = rejoined(i.data, made);
+                if (data !== i.data) {
+                    store.update(id, i.place, data, did, note);
+                }
+            }
+            for (const p of new Set([place.id, ...m.places.map(x => rename(String(x.id)))])) {
+                this.b.under.mend(p, did, note);
             }
         });
         //  its kits are published with it (step 5c)

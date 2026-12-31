@@ -226,6 +226,20 @@ CREATE TABLE IF NOT EXISTS world_loose (
     play       TEXT
 );
 
+--  what builders took away lately (building_removed.ts), to bring back: when
+--  (ms), by whom, what the first of them was called, and each as it was
+--  kept. An older hub doesn't know it and leaves it be, so the schema's
+--  number is the same with it
+CREATE TABLE IF NOT EXISTS world_removed (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    place      TEXT NOT NULL,
+    at         INTEGER NOT NULL,
+    by         TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    things     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS world_removed_place ON world_removed (place, id);
+
 --  when each place was last reset (schema 40; build_building.md §10.4):
 --  ms, so a schedule of hours survives a restart
 CREATE TABLE IF NOT EXISTS world_reset (

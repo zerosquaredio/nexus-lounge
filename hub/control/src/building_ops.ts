@@ -27,6 +27,9 @@ export const Commands = [
     'remove',
     'clone',
     'group',
+    'put',
+    'removed',
+    'restore',
     'feature',
     'start',
     'dynamic',
@@ -106,7 +109,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-export const Changes = new Set(['make', 'clone', 'group', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'redo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
+export const Changes = new Set(['make', 'clone', 'group', 'put', 'under', 'restore', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'redo', 'set', 'keep', 'floor', 'walls', 'scene', 'sky', 'grid', 'tint', 'surface']);
 //  the commands about drafts themselves
 export const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
@@ -179,6 +182,9 @@ export const EditOps = [
     'surface',
     'library',
     'group',
+    'under',
+    'removed',
+    'restore',
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
@@ -299,6 +305,10 @@ export interface EditOp {
     swing?: { x: number; y?: number; z: number };
     //  for wear: what one wore left in its place
     swap?: boolean;
+    //  for remove: what's under it stays, standing where it is; for facts: it,
+    //  and all that's under it, so many times larger, evenly
+    keep?: boolean;
+    scale?: number;
     //  step 10a: for facts, who may carry it and where it may go; for
     //  items, what the place lets be carried out and in, and how many
     //  things from elsewhere it holds
@@ -678,6 +688,16 @@ export interface KitInfo {
     draft?: boolean;
 }
 
+//  Something taken away lately, to bring back (building_removed.ts): how many
+//  things went at once, when, and by whom
+export interface RemovedInfo {
+    id: string;
+    title: string;
+    count: number;
+    at: string;
+    by: string;
+}
+
 //  What an edit did: |ok| or refused, |code| the reason (a string key,
 //  stable), |said| the sentence in the builder's language, and the ids of
 //  what it made
@@ -700,6 +720,8 @@ export interface EditReply {
     taking?: { url: string; name: string };
     //  to kits: the kits one may make here
     kits?: KitInfo[];
+    //  to removed: what was taken away here lately, the newest first
+    removed?: RemovedInfo[];
     //  to gates: those waiting for one's yes, or one's own
     asks?: AskInfo[];
     //  to a change, in build mode: what may be taken back or done again now
@@ -815,7 +837,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'turn', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity'] as const) {
+    for (const k of ['facing', 'turn', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity', 'scale'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -825,7 +847,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'asFile', 'swap', 'out'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round', 'ownSize', 'asFile', 'swap', 'out', 'keep'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -1021,6 +1043,8 @@ export interface BuiltEntity {
     text?: string;
     at: Point;
     facing: number;
+    //  the thing here it's under (building_under.ts), whose moves it follows
+    under?: string;
     rough?: boolean;
     //  its facts and lean, where set (step 5b): see EditOp
     size?: { x: number; y: number; z: number };

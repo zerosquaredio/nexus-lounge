@@ -1,12 +1,12 @@
 # Build: things under things
 
-A design, agreed with the owner 2026-12-30. Nothing in it is built but
-step 1. It's the second step of the plan's "One tree of what's in a place" (H56).
+A design, agreed with the owner 2026-12-30. Built so far: step 1, and
+of step 2 the hub's part (§6). It's the second step of the plan's "One tree of what's in a place" (H56).
 
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); being built |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's first piece on the test hub that day |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -102,11 +102,14 @@ late. A change of the space protocol (1.68): older views ignore it.
   - *Rounding.* Sizes and places are kept to the centimetre. A 2 cm button on a
     model made ten times smaller, then larger again, would come back wrong. What's
     under another keeps its size and place from it unrounded.
-  - *Limits.* A thing can't be under 2 cm, nor larger than its place. If one of
+  - *Limits.* A thing's longest side can't be under 2 cm (a thin one's others may
+    be, in a whole made smaller), nor any larger than its place. If one of
     them would pass a limit, the whole resize stops there, rather than that one
     staying behind while the rest go on.
   - *Stretching* one way only (wider, not taller) would skew what leans or is turned
     under it. The whole is resized evenly; a stretch changes the top one alone.
+  An avatar standing under something keeps its height, which is its owner's to say,
+  and moves with the rest.
 - **Drafts and published versions:** they keep whole records, so `under` comes along.
   Going back to an older version may leave a thing under one that's gone: it's then
   under nothing, where it stands.
@@ -122,12 +125,21 @@ late. A change of the space protocol (1.68): older views ignore it.
 
 ## 6. In order
 
-1. The hub: `under`, moving, turning, leaning, resizing, copying, removing, undo,
+1. **Built 2026-12-30** ([building_under.ts](../../hub/control/src/building_under.ts),
+   [building_removed.ts](../../hub/control/src/building_removed.ts); space 1.68). The hub: `under`, moving, turning, leaning, resizing, copying, removing, undo,
    Recently removed, and the typed ways; tests of each, and of loops.
 2. The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
    **Group**, the empty one (seen only while building).
 3. Dragged and carried as one in the views.
 4. Play: picked up, sent home, thrown, through gates.
+
+Of piece 1, as built: typed `/put LAMP under DESK`, `/put LAMP out` (or `/take LAMP
+out`), `/remove DESK but keep what's on it`, `/removed` and `/restore NAME`. What was
+taken away is kept in a table of its own (`world_removed`), which older hub code
+leaves alone, so the schema's number stays 58. Joined things made in a draft (a
+terminal and its screen, too) now stay joined once it's published. Piece 2 has still
+to say, before a Remove on the page or in a headset, how many things go, and to show
+Recently removed.
 
 Each could go live by itself; until 4, a thing under another is picked up by itself
 if it may be, and the rest stays.

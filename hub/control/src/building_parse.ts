@@ -84,9 +84,7 @@ export class BuildingParse {
                 if (!thing) {
                     return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.inflate');
                 }
-                const box = (thing.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
-                const k = 'inflate' === name ? InflateStep : 1 / InflateStep;
-                return { op: 'facts', thing: thing.id, size: { x: cm(box.x * k), y: cm(box.y * k), z: cm(box.z * k) } };
+                return { op: 'facts', thing: thing.id, scale: 'inflate' === name ? InflateStep : 1 / InflateStep };
             }
             case 'model': {
                 //  /model THING NAME [N], or /model THING none (looks step c)
@@ -531,11 +529,14 @@ export class BuildingParse {
                 return found ? { op: 'set', thing: found.thing.id, text: found.rest } : r('build.usage.write');
             }
             case 'remove': {
-                const thing = this.b.findThing(did, place.id, rest);
+                //  /remove THING, or /remove THING but keep what's on it
+                const whole = this.b.findThing(did, place.id, rest);
+                const kept = whole ? null : /^(.+?),?\s+(?:but\s+)?keep(?:ing)?\s+(?:the rest|what['\u2019]?s (?:on|under) it)$/i.exec(rest);
+                const thing = whole ?? (kept && this.b.findThing(did, place.id, kept[1]!));
                 if (!thing) {
-                    return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.remove');
+                    return rest ? r('build.thing.unknown', { name: unquote(kept?.[1] ?? rest) }) : r('build.usage.remove');
                 }
-                return { op: 'remove', thing: thing.id };
+                return { op: 'remove', thing: thing.id, ...(kept ? { keep: true } : {}) };
             }
             case 'clone': {
                 const thing = this.b.findThing(did, place.id, rest);
@@ -544,6 +545,28 @@ export class BuildingParse {
                 }
                 return { op: 'clone', thing: thing.id };
             }
+            case 'put': {
+                //  /put THING under THING; /put THING out, /take THING out
+                const out = /^(.+?)\s+out$/i.exec(rest);
+                const lone = out && this.b.findThing(did, place.id, out[1]!);
+                if (lone) {
+                    return { op: 'under', things: [lone.id], out: true };
+                }
+                let unknown = '';
+                for (const m of rest.matchAll(/\s+(?:under|onto|on|into|in)\s+/gi)) {
+                    const [a, b] = [rest.slice(0, m.index), rest.slice(m.index + m[0].length)];
+                    const [thing, top] = [this.b.findThing(did, place.id, a), this.b.findThing(did, place.id, b)];
+                    if (thing && top) {
+                        return { op: 'under', things: [thing.id], to: top.id };
+                    }
+                    unknown ||= thing ? b : a;
+                }
+                return unknown ? r('build.thing.unknown', { name: unquote(unknown) }) : r('build.usage.put');
+            }
+            case 'removed':
+                return { op: 'removed' };
+            case 'restore':
+                return { op: 'restore', name: unquote(rest) };
             case 'group': {
                 //  /group copy: lamp, chair; /group turn 90: ...; /group move 2 m east: ...
                 const m = /^(copy|remove|turn|move)\b\s*([^:]*):\s*(.+)$/i.exec(rest);

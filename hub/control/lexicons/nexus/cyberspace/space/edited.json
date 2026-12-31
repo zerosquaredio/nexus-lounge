@@ -60,6 +60,13 @@
           "ref": "nexus.cyberspace.space.building#undoing",
           "description": "To a change, in build mode: what undo and redo would do now (1.54)."
         },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "unknown"
+          },
+          "description": "To removed: what was taken away here lately and is still gone, the newest first, each {id, title, count, at, by}: count, how many things went at once; at, when; by, the name of who took it away (1.68)."
+        },
         "asks": {
           "type": "array",
           "maxLength": 200,

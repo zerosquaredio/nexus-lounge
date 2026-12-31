@@ -12,6 +12,7 @@ import {
     proportioned, type Reaction, Screens, Shapes, Sides, type Tilt, type Tool, Tools, ToolTitles, Wakes,
     wakesOf, Weight,
 } from './building_ops.ts';
+import { evenly } from './building_under.ts';
 import {
     cap, cm, freshId, type Input, isReply, lean, nextTitle, norm, onWall, Opposite, replier, round, said, SatelliteWords,
     short, snap15, type T, title, unquote,
@@ -371,17 +372,18 @@ export class BuildingApply {
                 if (!thing) {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.clone');
                 }
-                const full = noRoom();
+                //  with all that's under it
+                const all = [thing, ...this.b.under.below(place.id, thing.id).map(i => this.b.resolve(i))];
+                const full = noRoom(all.length);
                 if (full) {
                     return full;
                 }
                 //  one that takes people somewhere: as facts' takes, by those
                 //  who build there too
-                const no = this.b.grouping.mayNotCopy(did, thing, t) ?? this.b.figures.full(place, 'figure' === thing.data.kind ? 1 : 0, t);
+                const no = all.map(i => this.b.grouping.mayNotCopy(did, i, t)).find(Boolean) ?? this.b.figures.full(place, all.filter(i => 'figure' === i.data.kind).length, t);
                 if (no) {
                     return no;
                 }
-                const { type, data: own } = this.b.grouping.copied(thing);
                 const was = (thing.data.at as Point | undefined) ?? here;
                 const facing = norm(op.facing ?? (thing.data.facing as number | undefined) ?? 0);
                 let at: Point;
@@ -398,13 +400,24 @@ export class BuildingApply {
                         at = beside(-1);
                     }
                 }
-                const name = nextTitle(title(thing), this.b.thingsIn(place.id).map(title));
-                const made = this.b.kits.resolve(this.b.sp.add(type, place.id, { ...own, title: name, at, facing, by: did }, did, `made ${name} (a copy of ${title(thing)})`));
-                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }] });
+                const fits = this.b.under.fitted(place, thing, { ...thing.data, at, facing });
+                if (!fits) {
+                    return r('build.group.fit');
+                }
+                const ids = this.b.grouping.copies(did, place, all, i => (i === thing ? { at: fits.at as Point, facing } : { at: i.data.at as Point, facing: Number(i.data.facing ?? 0) }));
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: ids[0]! }] }, ids.slice(1).map(id => ({ before: null, id })));
+                const made = this.b.kits.resolve(this.b.sp.byId(ids[0]!)!);
+                const name = title(made);
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
                 return r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
             }
+            case 'under':
+                return this.b.under.apply(did, op, place, t);
+            case 'removed':
+                return this.b.removed.list(place, t);
+            case 'restore':
+                return this.b.removed.restore(did, op.name ?? '', place, noRoom, t);
             case 'export':
                 return this.b.parts.exporting(did, thingOf(op.thing), t);
             case 'group':
@@ -450,6 +463,12 @@ export class BuildingApply {
                     data = forward || side ? { ...level, tilt: { forward, side } } : level;
                 }
                 const turnedToo = undefined !== op.toward || undefined !== op.facing;
+                //  what's under it goes along, and has to fit too
+                const fits = this.b.under.fitted(place, thing, data);
+                if (!fits) {
+                    return r('build.group.fit');
+                }
+                data = fits;
                 const note = moved ? 'moved' : turnedToo ? 'turned' : 'tilted';
                 const after = this.b.change(did, place.id, thing, data, `${note} ${title(thing)}`);
                 //  placed, turned or leaned by its builders: it's where they
@@ -474,7 +493,22 @@ export class BuildingApply {
                 }
                 const top = place.height ?? DefaultHeight;
                 const widest = Math.max(place.size.x, place.size.z);
-                const size = op.ownSize ? this.ownSize(did, thing, widest, top) : op.size;
+                const box0 = (thing.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+                const times = (k: number) => ({ x: box0.x * k, y: box0.y * k, z: box0.z * k });
+                if (undefined !== op.scale && !(op.scale > 0 && op.scale <= 1000)) {
+                    return r('build.usage.facts');
+                }
+                let size = op.ownSize ? this.ownSize(did, thing, widest, top) : undefined !== op.scale ? times(op.scale) : op.size;
+                //  larger or smaller evenly, all that's under it with it: until
+                //  one of them can't be any more
+                const grown = size && this.b.under.below(place.id, thing.id).length ? (op.scale ?? evenly(box0, size)) : null;
+                if (grown && 1 !== grown) {
+                    const k = this.b.under.limit(place, thing, grown, widest, top);
+                    if (Math.abs(k - 1) < 1e-6) {
+                        return r(grown > 1 ? 'build.under.largest' : 'build.under.smallest', { thing: the(thing) });
+                    }
+                    size = times(k);
+                }
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
@@ -502,7 +536,11 @@ export class BuildingApply {
                     if (x > widest || z > widest || y > top) {
                         return r('build.facts.big', { thing: the(thing) });
                     }
-                    data.size = { x: cm(Math.max(MinThing, x)), y: cm(Math.max(MinThing, y)), z: cm(Math.max(MinThing, z)) };
+                    //  (with others under it, or itself under another, exactly:
+                    //  rounding would open gaps between them)
+                    const exact = (n: number) => Math.round(n * 1e6) / 1e6;
+                    const whole = (grown && 1 !== grown) || (undefined !== op.scale && thing.data.under);
+                    data.size = whole ? { x: exact(x), y: exact(y), z: exact(z) } : { x: cm(Math.max(MinThing, x)), y: cm(Math.max(MinThing, y)), z: cm(Math.max(MinThing, z)) };
                 }
                 if (undefined !== op.front) {
                     const f = norm(op.front);
@@ -907,8 +945,13 @@ export class BuildingApply {
                     data.changes = next;
                 }
                 const given = [size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', undefined !== op.solid && 'solid', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.arcade && 'arcade', undefined !== op.casts && 'casts', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes', cable && 'cable', takes && 'where it takes people', undefined !== op.pose && 'pose', undefined !== op.copies && 'who may copy it', op.fit && 'how it is drawn', op.parts && 'parts', op.materials && 'materials'].filter(Boolean) as string[];
-                const after = this.b.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
-                const sz = after.data.size as { x: number; y: number; z: number } | undefined;
+                const fits = this.b.under.fitted(place, thing, data);
+                if (!fits) {
+                    return r('build.group.fit');
+                }
+                const after = this.b.change(did, place.id, thing, fits, `set ${given.join(', ')} of ${title(thing)}`);
+                const sized = after.data.size as { x: number; y: number; z: number } | undefined;
+                const sz = sized && { x: cm(sized.x), y: cm(sized.y), z: cm(sized.z) };
                 if ((op.parts || op.materials) && given.length === [op.parts, op.materials].filter(Boolean).length) {
                     return r('build.part.changed', { thing: the(after), what: this.b.parts.changed(op.parts ?? {}, op.materials ?? {}, after, t) });
                 }
@@ -1054,14 +1097,15 @@ export class BuildingApply {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.remove');
                 }
                 //  (as it's kept: a kit's follows its kit again once undone)
+                //  all that's under it goes too (as it's remembered), unless kept
                 const raw = this.b.sp.byId(thing.id) ?? thing;
+                const count = this.b.under.below(place.id, thing.id).length;
+                const kept = op.keep ? this.b.under.letGo(place.id, thing.id, did) : [];
                 this.b.sp.removeId(thing.id, did, `removed ${title(thing)}`);
-                if (this.b.sp === this.b.store) {
-                    this.b.loose.forget(thing.id);
-                }
-                this.b.undoing.remember(did, { place: place.id, things: [{ before: raw, id: thing.id }] });
+                this.b.settle(thing.id);
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: raw, id: thing.id }] }, kept);
                 this.b.deps.changed?.();
-                return r('build.removed', { thing: the(thing) });
+                return !count ? r('build.removed', { thing: the(thing) }) : r(op.keep ? 'build.removed.kept' : 'build.removed.whole', { thing: the(thing), count });
             }
             case 'feature': {
                 const fname = plainName(op.name ?? '');

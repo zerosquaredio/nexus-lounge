@@ -6,6 +6,7 @@
 import type { Building } from './building.ts';
 import { type EditOp, type EditReply, KindSizes } from './building_ops.ts';
 import { cap, nextTitle, norm, replier, type T, title } from './building_text.ts';
+import type { Under } from './building_under.ts';
 import { withArticle } from './placement.ts';
 import type { Point } from './space.ts';
 import type { Place } from './world.ts';
@@ -15,6 +16,26 @@ import type { Instance } from './world_store.ts';
 export const MaxGroup = 40;
 //  what's done with them
 export const GroupActs = ['move', 'copy', 'remove'] as const;
+
+//  |data| of a thing, what it's joined to (a terminal's screen, its server,
+//  what it's under) named by its new id where |ids| has one
+export function rejoined(data: Record<string, unknown>, ids: ReadonlyMap<string, string>): Record<string, unknown> {
+    const out = { ...data };
+    let any = false;
+    for (const k of ['casts', 'server']) {
+        const id = ids.get(String(data[k]));
+        if (id) {
+            out[k] = id;
+            any = true;
+        }
+    }
+    const under = data.under as Under | undefined;
+    if (under && ids.has(under.id)) {
+        out.under = { ...under, id: ids.get(under.id)! };
+        any = true;
+    }
+    return any ? out : data;
+}
 
 type Spot = { x: number; y: number; z: number };
 
@@ -44,11 +65,13 @@ export class BuildingGroup {
     //  |noRoom|: why so many more may not be made here, if they may not
     apply(did: string, op: EditOp, place: Place, noRoom: (more: number) => EditReply | null, t: T): EditReply {
         const r = replier(t);
-        const ids = [...new Set(op.things ?? [])];
+        const asked = [...new Set(op.things ?? [])];
         const act = (GroupActs as readonly string[]).includes(op.act ?? '') ? op.act! : null;
-        if (!act || !ids.length) {
+        if (!act || !asked.length) {
             return r('build.usage.group');
         }
+        //  what's under them comes too (building_under.ts)
+        const ids = [...new Set([...asked, ...asked.flatMap(id => this.b.under.below(place.id, id).map(i => i.id))])];
         if (ids.length > MaxGroup) {
             return r('build.group.many', { max: MaxGroup });
         }
@@ -66,7 +89,7 @@ export class BuildingGroup {
         if ('remove' === act) {
             for (const thing of things) {
                 this.b.sp.removeId(thing.id, did, `removed ${title(thing)}`);
-                this.settle(thing.id);
+                this.b.settle(thing.id);
             }
             return this.done(did, place, raw.map(before => ({ before, id: before.id })), r('build.group.removed', { count: things.length }));
         }
@@ -98,50 +121,51 @@ export class BuildingGroup {
             things.forEach((thing, n) => {
                 const { rough: _, ...exact } = raw[n]!.data;
                 this.b.sp.update(thing.id, place.id, { ...exact, at: to[n], facing: facing(thing) }, did, `moved ${title(thing)}`);
-                this.settle(thing.id);
+                if (asked.includes(thing.id)) {
+                    this.b.settle(thing.id);
+                }
             });
             const code = by && (by.x || by.z || by.y) ? 'build.group.moved' : 'build.group.turned';
             return this.done(did, place, raw.map(before => ({ before, id: before.id })), r(code, { count: things.length }));
         }
-        const names = [...here.values()].map(title);
+        const all = this.copies(did, place, things, (thing, n) => ({ at: to[n]!, facing: facing(thing) }));
+        this.b.last.set(did, all[all.length - 1]!);
+        return this.done(did, place, all.map(id => ({ before: null, id })), r('build.group.copied', { count: all.length }, all));
+    }
+
+    //  Another like each of |things|, where |stands| says, joined to each other
+    //  as what they copy is; their ids, in the same order
+    copies(did: string, place: Place, things: Instance[], stands: (thing: Instance, n: number) => { at: Point; facing: number }): string[] {
+        const names = this.b.thingsIn(place.id).map(title);
         const made = new Map<string, string>();
         for (const [n, thing] of things.entries()) {
             const name = nextTitle(title(thing), names);
             names.push(name);
             const { type, data } = this.copied(thing);
-            made.set(thing.id, this.b.sp.add(type, place.id, { ...data, title: name, at: to[n], facing: facing(thing), by: did }, did, `made ${name} (a copy of ${title(thing)})`).id);
+            made.set(thing.id, this.b.sp.add(type, place.id, { ...data, title: name, ...stands(thing, n), by: did }, did, `made ${name} (a copy of ${title(thing)})`).id);
         }
         //  what one of them was joined to is, in the copies, the copy of it: a
-        //  terminal's screen, and the server it's played from
+        //  terminal's screen, the server it's played from, what it's under
         for (const id of made.values()) {
             const raw = this.b.sp.byId(id)!;
-            const joined: Record<string, unknown> = {};
-            for (const k of ['casts', 'server']) {
-                const copy = made.get(String(raw.data[k]));
-                if (copy) {
-                    joined[k] = copy;
-                }
+            let data = rejoined(raw.data, made);
+            //  (still under the same one, if that whole has room for it)
+            const u = data.under as Under | undefined;
+            if (u && u.id === (raw.data.under as Under).id && !this.b.under.roomIn(place.id, u.id, 0)) {
+                const { under: _, ...free } = data;
+                data = free;
             }
-            if (Object.keys(joined).length) {
-                this.b.sp.update(id, place.id, { ...raw.data, ...joined }, did, `joined ${String(raw.data.title)}`);
+            if (data !== raw.data) {
+                this.b.sp.update(id, place.id, data, did, `joined ${String(raw.data.title)}`);
             }
         }
-        const all = [...made.values()];
-        this.b.last.set(did, all[all.length - 1]!);
-        return this.done(did, place, all.map(id => ({ before: null, id })), r('build.group.copied', { count: all.length }, all));
+        return [...made.values()];
     }
 
     private done(did: string, place: Place, things: { before: Instance | null; id: string }[], reply: EditReply): EditReply {
         this.b.undoing.remember(did, { place: place.id, things });
         this.b.deps.changed?.();
         return reply;
-    }
-
-    //  put where its builders say, wherever it was carried (§10.9)
-    private settle(id: string): void {
-        if (this.b.sp === this.b.store) {
-            this.b.loose.forget(id);
-        }
     }
 
     private spotOf(thing: Instance): Spot {
@@ -167,7 +191,7 @@ export class BuildingGroup {
     //  little as keeps every one inside the place; null if the group as it
     //  stands fits nowhere near. (One already past the walls' margin, a screen
     //  hung on one say, may be as far past it as it was)
-    private fitted(place: Place, was: Spot[], to: Spot[]): Point[] | null {
+    fitted(place: Place, was: Spot[], to: Spot[]): Point[] | null {
         const out = (p: Spot) => {
             const q = this.b.exactly(place, p);
             return { x: q.x - p.x, y: q.y - p.y, z: q.z - p.z };

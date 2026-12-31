@@ -134,7 +134,7 @@ export class BuildingFigures {
         if (!f) {
             return asked ? r('build.figure.not', { thing: the() }) : null;
         }
-        if (op.size || op.ownSize || undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.colour || undefined !== op.game || op.changes) {
+        if (op.size || op.ownSize || undefined !== op.scale || undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.colour || undefined !== op.game || op.changes) {
             return r('build.figure.asLook', { thing: the() });
         }
         if (!asked) {

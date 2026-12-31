@@ -1112,6 +1112,11 @@
           "maximum": 360,
           "description": "Degrees clockwise from north."
         },
+        "under": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The thing here it's under, by its id: it goes where that one goes (1.68). Its own at, facing and tilt are still where it stands in the place."
+        },
         "rough": {
           "type": "boolean",
           "description": "Placed by its kind's rules from text, not yet set by hand (decision 12e)."
