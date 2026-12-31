@@ -1551,7 +1551,8 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   too, for good. Only what "Painted in play by" allows can be painted; a builder is told where
   to set it. The **eyedropper** (the
   user's idea) in steps: (1) the colour pointed at goes in the gun (built, in 3D and VR); (2) the surface's
-  settings too (metal, roughness, glow, clearness); (3) its pictures, put on something else.
+  settings too (metal, roughness, glow, clearness): built, on the test hub; it stays in the
+  gun as other colours are chosen, till dropped on How it paints, and goes on plain shapes too; (3) its pictures, put on something else.
   For (3): a picture drawn to fit one model comes out scrambled on another, so it suits
   repeating ones (wood, brick, cloth); and it takes its maker's credit and licence along.
 

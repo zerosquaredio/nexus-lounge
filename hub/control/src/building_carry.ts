@@ -1054,13 +1054,13 @@ export class BuildingCarry {
             }
             //  what's drawn as a model: the material clicked, or all of it
             const model = this.b.parts.modelOf(target);
-            const coat = { colour: c, how: 'plain' === op.how ? ('plain' as const) : ('paint' as const) };
+            const coat = { colour: c, how: 'plain' === op.how ? ('plain' as const) : ('paint' as const), ...op.finish };
             const part = model && model.materials.length > 1 ? model.materials.find(m => m.m === op.material) : undefined;
             if (part) {
                 const was = l?.play?.attrs?.paint as Paint | undefined;
                 this.imposeOn(did, target, { paint: { of: model!.sha256, on: { ...(was?.of === model!.sha256 ? was.on : {}), [part.m]: coat } } }, { colour: c });
             } else {
-                this.imposeOn(did, target, { colour: c, paint: model ? { of: model.sha256, on: { all: coat } } : undefined }, { colour: c });
+                this.imposeOn(did, target, { colour: c, paint: model || op.finish ? { of: model?.sha256 ?? '', on: { all: coat } } : undefined }, { colour: c });
             }
             load(c);
             tell(part ? 'tool.room.painted.part' : 'tool.room.painted', { colour: colourName(c) });

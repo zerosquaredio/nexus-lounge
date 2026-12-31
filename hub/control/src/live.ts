@@ -1002,12 +1002,13 @@ export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [
                     const kept = parts as PartsData | undefined;
                     //  painted in play: only while it's the model painted
                     const { paint, ...play } = rest.play ?? {};
-                    const painted = paint && m && paint.of === m.sha256 ? paint : null;
+                    //  (of none, a plain shape's finish)
+                    const painted = paint && paint.of === (m ? m.sha256 : '') ? paint : null;
                     if (paint && !painted) {
                         Object.keys(play).length ? (rest.play = play) : delete rest.play;
                     }
-                    if (painted && !(kept && kept.of === m!.sha256)) {
-                        return { ...rest, model: s.looks!.forParts(m!) };
+                    if (painted && m && !(kept && kept.of === m.sha256)) {
+                        return { ...rest, model: s.looks!.forParts(m) };
                     }
                     if (kept && m && kept.of === m.sha256) {
                         return { ...rest, model: s.looks!.forParts(m), ...(Object.keys(kept.changed).length ? { parts: kept.changed } : {}), ...(kept.materials ? { materials: kept.materials } : {}) };

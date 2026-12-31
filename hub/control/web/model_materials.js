@@ -49,6 +49,9 @@ export function changedMaterial(m, change) {
         if (undefined !== change.bright) {
             own.emissiveIntensity = change.bright;
         }
+        if (change.evenly) {
+            own.emissiveMap = null;
+        }
     }
     if (undefined !== change.clear) {
         own.opacity = 1 - change.clear;
@@ -63,9 +66,24 @@ export function changedMaterial(m, change) {
     return own;
 }
 
+//  What a paint gun's |coat| makes of |m|, over what its builders changed:
+//  glowing in the paint's colour, all over
+export function coatOn(m, coat, built = null) {
+    const change = { ...built, ...coat };
+    if (coat.bright > 0) {
+        change.glow = coat.colour;
+        change.evenly = true;
+    }
+    //  (solid already: a leaf cut out by its picture stays so)
+    if (0 === coat.clear && !(built && built.clear) && !(m.transmission > 0 || m.opacity < 1 || m.userData.glass)) {
+        delete change.clear;
+    }
+    return change;
+}
+
 //  |whole| ({material: change}) and each part's own (|parts|, {part: {materials}})
 //  put on |model|, a copy as made: a part's own in place of the whole's; and
-//  |paint| (a paint gun's, {material or all: {colour, how}}) over either
+//  |paint| (a paint gun's, {material or all: {colour, how, and its finish}}) over either
 export function applyMaterials(model, whole, parts, paint = null) {
     const made = new Map();
     model.traverse(o => {
@@ -78,7 +96,7 @@ export function applyMaterials(model, whole, parts, paint = null) {
             const at = m && m.userData.hubMaterial;
             const built = Number.isInteger(at) ? its[at] || (whole && whole[at]) : null;
             const coat = paint && m ? paint[at] || paint.all : null;
-            const change = coat ? { ...built, ...coat } : built;
+            const change = coat ? coatOn(m, coat, built) : built;
             if (!change) {
                 return m;
             }

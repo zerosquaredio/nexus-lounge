@@ -19,7 +19,7 @@ import { LocalesDir, Strings } from '../src/strings.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 // @ts-expect-error: plain JS
-import { applyMaterials, changedMaterial } from '../web/model_materials.js';
+import { applyMaterials, changedMaterial, coatOn } from '../web/model_materials.js';
 // @ts-expect-error: plain JS
 import { plainMetal } from '../web/model_load.js';
 // @ts-expect-error: plain JS
@@ -84,11 +84,12 @@ function made() {
     const rights = new BuildRights({ store, config, inAny: (p, sets) => sets.some(s => 'person' === s.kind && s.did === p.did), isAdmin: () => false });
     const wood = { colour: '#ffffff', metal: 0, rough: 1, clear: 0 };
     const model: PartedModel = { sha256: 'a'.repeat(64), size: { x: 1, y: 1, z: 1 }, more: 0, materials: [{ m: 0, name: 'Wood', ...wood }, { m: 2, name: 'Wood Trim', ...wood }], parts: [{ n: 3, name: 'frame', of: [0] }, { n: 4, name: 'handle', of: [0, 2] }, { n: 5, name: 'bare' }] };
-    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), now: () => now, drafts: new Drafts(registry.db, () => now), partsOf: () => model, nameOf: () => '@ana' });
+    const shaped = { plain: false };
+    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), now: () => now, drafts: new Drafts(registry.db, () => now), partsOf: () => (shaped.plain ? null : model), nameOf: () => '@ana' });
     world.enter(Ana);
     const edit = (op: Record<string, unknown>): Promise<EditReply> => building.edit(Ana, op);
     const kept = () => building.entities()[0]!.parts as PartsData | undefined;
-    return { building, model, edit, kept, thing: async () => (await edit({ op: 'make', kind: 'decoration', title: 'gate', at: { x: 1, z: 1 } })).ids![0]! };
+    return { building, model, shaped, edit, kept, thing: async () => (await edit({ op: 'make', kind: 'decoration', title: 'gate', at: { x: 1, z: 1 } })).ids![0]! };
 }
 
 describe('a paint gun on a model (1.71)', () => {
@@ -134,6 +135,43 @@ describe('a paint gun on a model (1.71)', () => {
         model.sha256 = 'b'.repeat(64);
         await use({ colour: '#00ff00', material: 0 });
         assert.deepEqual(e().play!.paint, { of: model.sha256, on: { 0: { colour: '#00ff00', how: 'paint' } } });
+    });
+
+    it('takes a finish with the colour, on a plain shape too (1.72)', async () => {
+        const { building, model, edit, thing, shaped } = made();
+        const id = await thing();
+        await edit({ op: 'facts', thing: id, changes: { colour: 'any' } });
+        const gun = (await edit({ op: 'make', kind: 'tool', tool: 'paint', title: 'gun', at: { x: 0, z: 1.5 } })).ids![0]!;
+        const play = () => building.entities().find(x => `built:${id}` === x.id)!.play;
+        const use = async (m: object) => (await edit({ op: 'use', thing: id, colour: '#0000ff', ...m })).code;
+        await edit({ op: 'take', thing: gun });
+        //  (never quite clear)
+        assert.equal(await use({ material: 2, finish: { metal: 1, rough: 0.123, clear: 1, bright: 0 } }), 'tool.painted.part');
+        assert.deepEqual(play()!.paint, { of: model.sha256, on: { 2: { colour: '#0000ff', how: 'paint', metal: 1, rough: 0.12, clear: 0.9, bright: 0 } } });
+        //  painted again without one: its own
+        await use({ material: 2 });
+        assert.deepEqual(play()!.paint!.on, { 2: { colour: '#0000ff', how: 'paint' } });
+        const before = play();
+        for (const bad of [{}, [], 'chrome', { metal: 2 }, { rough: -1 }, { glow: 1 }, { bright: 'very' }]) {
+            await use({ finish: bad });
+            assert.deepEqual(play(), before, JSON.stringify(bad));
+        }
+        //  drawn as a plain shape: kept with no model's name, and only where said
+        shaped.plain = true;
+        await use({ finish: { metal: 1 } });
+        assert.deepEqual(play(), { colour: '#0000ff', paint: { of: '', on: { all: { colour: '#0000ff', how: 'paint', metal: 1 } } } });
+        await use({});
+        assert.deepEqual(play(), { colour: '#0000ff' });
+    });
+
+    it('draws a finish: glowing in the paint, and a picture cut out kept so', () => {
+        const bare = new MeshStandardMaterial({ roughness: 1, emissiveMap: new Texture(), alphaTest: 0.5 });
+        const neon = changedMaterial(bare, coatOn(bare, { colour: '#ff00ff', how: 'plain', metal: 1, rough: 0.1, clear: 0, bright: 2 }));
+        assert.deepEqual([neon.emissive.getHexString(), neon.emissiveIntensity, neon.emissiveMap, neon.metalness, neon.roughness, neon.alphaTest], ['ff00ff', 2, null, 1, 0.1, 0.5]);
+        const glass = changedMaterial(bare, coatOn(bare, { colour: '#ffffff', how: 'plain', clear: 0.75, bright: 0 }));
+        assert.deepEqual([glass.opacity, glass.transparent, glass.emissiveIntensity], [0.25, true, 0]);
+        //  and solid paint over glass is solid
+        assert.equal(changedMaterial(glass, coatOn(glass, { colour: '#ffffff', how: 'plain', clear: 0 })).opacity, 1);
     });
 
     it('is drawn over a part changed by its builders, whose other changes stay', () => {

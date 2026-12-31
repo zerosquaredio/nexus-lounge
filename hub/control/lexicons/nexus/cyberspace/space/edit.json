@@ -371,6 +371,10 @@
           "knownValues": ["paint", "plain"],
           "description": "For use with a paint gun, on what's drawn as a model: paint, its pattern kept as light and dark (the default), or plain, a solid coat (1.71). With remove, the paint is taken off instead."
         },
+        "finish": {
+          "type": "unknown",
+          "description": "For use with a paint gun: how what's painted takes the light, {metal, rough, clear (each 0 to 1), bright (0 to 5, glowing in the paint's colour)}, any of them left out as the thing has it (1.72)."
+        },
         "reacts": {
           "type": "array",
           "maxLength": 8,

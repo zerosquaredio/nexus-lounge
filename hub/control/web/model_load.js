@@ -69,7 +69,7 @@ export function freeMaterial(material, keepShared = false) {
 //  made again. With any real glass in view three.js draws everything else
 //  in the scene a second time, to be seen through it, with a second shader
 //  for each material: too much for a crowd (2026-12-25)
-const GlassClear = 0.75;
+export const GlassClear = 0.75;
 export function plainGlass(root, plain) {
     root.traverse(o => {
         for (const m of o.material ? [o.material].flat() : []) {

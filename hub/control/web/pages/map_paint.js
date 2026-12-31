@@ -10,6 +10,9 @@ var paintBox = null, paintMix = null;
 //  how it paints: a solid coat, or a model's pattern kept; all of a model, or
 //  the part clicked
 var paintSolid = false, paintWhole = false;
+//  the finish the eyedropper took ({metal, rough, clear, bright}), painted on
+//  with whatever colour, or null, each thing's own; and whether it takes one
+var paintFinish = null, paintTakes = true;
 
 //  The colours last painted with, the newest first: this browser's own
 function paintsUsed() {
@@ -65,8 +68,8 @@ function aimed() {
 function paintWith(c) {
     closePaint(true);
     useAim = { paint: true, colour: c };
-    edit({ op: 'use', colour: c }, function (r) { if (!r.ok) { setStatus(String(r.said || '')); } });
-    setStatus('Painting ' + paintName(c) + ': ' + pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
+    edit({ op: 'use', colour: c }, function (r) { if (!r.ok) { setStatus(String(r.said || '')); } }, true);
+    setStatus('Painting ' + paintName(c) + (paintFinish ? ', ' + finishWords(paintFinish) : '') + ': ' + pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
     if (state) { draw(); }
 }
 //  Its ring: the common colours, the last ones, and any other
@@ -75,9 +78,9 @@ function paintItems(gun, from, at) {
     var item = function (c, name) { return { icon: '', fill: c, label: name, does: function () { paintWith(c); } }; };
     return PaintRound.map(function (n) { return item(Colours[n], n.charAt(0).toUpperCase() + n.slice(1)); })
         .concat(used.length ? [{ icon: '🕘', fill: used[0], label: 'The colours you used last', does: function () { showPaints(gun, at); } }] : [])
-        .concat(threeD ? [{ icon: '🎯', label: 'Eyedropper: take the colour of what you point at', does: function () {
+        .concat(threeD ? [{ icon: '🎯', label: paintTakes ? 'Eyedropper: take the colour and finish of what you point at' : 'Eyedropper: take the colour of what you point at', does: function () {
             useAim = { paint: true, pick: true };
-            setStatus(pointing('Click or tap what has the colour you want.', 'Point at the colour you want and press the trigger.'));
+            setStatus(pointing('Click or tap what you want to copy.', 'Point at what you want to copy and press the trigger.'));
             if (state) { draw(); }
         } }] : [])
         .concat([{ icon: '🖌', label: 'How it paints, and taking paint off', stays: true, does: function () { howWheel(gun, from, at); } }])
@@ -90,16 +93,27 @@ function howWheel(gun, from, at) {
     showWheel('How it paints', [{ from: 3, to: 6.4, items: [
         { icon: paintSolid ? '⬛' : '▦', words: 'Coat', label: paintSolid ? 'A solid coat: the pattern covered' : 'A tint: the pattern shows through', state: paintSolid ? 'solid' : 'pattern kept', stays: true, does: again(function () { paintSolid = !paintSolid; }) },
         { icon: paintWhole ? '🪑' : '🧩', words: 'Paints', label: paintWhole ? 'All of the thing you click' : 'The part you click, where a model has parts', state: paintWhole ? 'whole thing' : 'one part', stays: true, does: again(function () { paintWhole = !paintWhole; }) },
+        { icon: '🎯', words: 'Eyedropper takes', label: paintTakes ? 'The eyedropper takes the colour, and the finish: metal, shine, glow, see-through' : 'The eyedropper takes the colour alone', state: paintTakes ? 'colour and finish' : 'colour only', stays: true, does: again(function () { paintTakes = !paintTakes; }) },
+    ].concat(paintFinish ? [
+        { icon: '✨', words: 'Finish', label: 'Painting with a copied finish: press to leave each thing’s own', state: finishWords(paintFinish), stays: true, does: again(function () { paintFinish = null; }) },
+    ] : [], [
         { icon: '🧽', words: 'Remove paint', label: 'Take the paint off: then click each thing', does: function () {
             useAim = { paint: true, off: true };
             setStatus('Taking paint off: ' + pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
             if (state) { draw(); }
         } },
         { icon: '↩', words: 'Colours', label: 'Back to the colours', stays: true, does: function () { wheelOn(gun.id, from, at); } },
-    ] }], from, at, paintNow(gun));
+    ]) }], from, at, paintNow(gun));
 }
-//  What the eyedropper was pointed at: #rrggbb, or null where nothing's
-function pickedColour(c) {
+//  A finish in words: "shiny metal", "matte", "shiny, see-through"
+function finishWords(f) {
+    var shine = f.rough < 0.35 ? 'shiny' : f.rough < 0.7 ? 'satin' : 'matte';
+    return [f.metal >= 0.5 ? shine + ' metal' : shine].concat(f.clear > 0.05 ? ['see-through'] : [], f.bright > 0 ? ['glowing'] : []).join(', ');
+}
+//  What the eyedropper was pointed at: #rrggbb, or null where nothing's, and
+//  its finish where the view says
+function pickedColour(c, finish) {
+    if (c && finish && paintTakes) { paintFinish = finish; }
     if (c) { paintWith(c); } else { setStatus('There’s no colour to take there: try something else, or Escape.'); }
 }
 //  What of the thing |id| the gun paints, put in |m|: |material| of its model
@@ -107,6 +121,7 @@ function paintAs(m, aim, material) {
     if (aim.off) { m.remove = true; return; }
     m.colour = aim.colour;
     if (paintSolid) { m.how = 'plain'; }
+    if (paintFinish) { m.finish = paintFinish; }
     if (!paintWhole && 'number' === typeof material) { m.material = material; }
 }
 

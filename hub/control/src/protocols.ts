@@ -201,7 +201,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  built thing's rides), and is picked up with it (pickedWith)
         //  1.71: what's drawn as a model painted in play, a material or all of it
         //  (use's material, how and remove; a built thing's play.paint)
-        version: '1.71',
+        //  1.72: with a finish (use's finish), on a plain shape too
+        version: '1.72',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

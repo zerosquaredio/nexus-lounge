@@ -5,7 +5,7 @@
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
 import type { FigureInfo, Fitting } from './building_figures.ts';
-import { type MaterialAsk, type MaterialChanges, materialsAsked, type Paint } from './building_materials.ts';
+import { type MaterialAsk, type Finish, finishAsked, type MaterialChanges, materialsAsked, type Paint } from './building_materials.ts';
 import { type PartAsk, type PartChange, type Parting, partsAsked, type PartsData } from './building_parts.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
@@ -341,6 +341,8 @@ export interface EditOp {
     //  (paint, its pattern kept; plain, a solid coat). |remove|: the paint off
     material?: number;
     how?: string;
+    //  and with what finish (metal, rough, clear, bright), else the thing's own
+    finish?: Finish;
     //  step 10e, for facts: its reactions (the whole list; empty, none),
     //  and how it flies: lift (0 to 0.95), drift (0 to 3 m/s)
     reacts?: Reaction[];
@@ -916,6 +918,13 @@ export function checkOp(raw: unknown): EditOp | string {
             return 'materials';
         }
         op.materials = materials;
+    }
+    if (undefined !== m.finish) {
+        const finish = finishAsked(m.finish);
+        if (!finish) {
+            return 'finish';
+        }
+        op.finish = finish;
     }
     if (undefined !== m.size) {
         const a = m.size as Record<string, unknown> | null;

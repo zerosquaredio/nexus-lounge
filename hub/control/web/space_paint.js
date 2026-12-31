@@ -1,11 +1,13 @@
 //  Painting in the 3D view: which of a model's materials is pointed at (the
 //  paint gun's, and the building bar's), and the eyedropper: the colour a
-//  surface is at a point, by itself, without the room's light on it.
+//  surface is at a point, by itself, without the room's light on it, and its
+//  finish there (metal, rough, clear, bright).
 
 import {
-    Color, DoubleSide, MeshBasicMaterial, OrthographicCamera, Vector3, WebGLRenderTarget,
+    Color, DoubleSide, MeshBasicMaterial, NoBlending, OrthographicCamera, Vector3, WebGLRenderTarget,
 } from '../vendor/three/build/three.module.js';
 import { coloured } from './look_colours.js';
+import { GlassClear } from './model_load.js';
 
 //  how much of a surface the eyedropper takes in (metres, half across), and
 //  how near before and behind it
@@ -13,6 +15,9 @@ const Across = 0.002;
 const Near = 0.02;
 //  how long to wait for a model's own file, its light copy worn till then (ms)
 const WaitMs = 8000;
+//  as rough as what has no roughness of its own (plain light) is taken to be
+const PlainRough = 0.8;
+const MostBright = 5;
 
 //  Drawn as itself: seen, and no label
 const drawn = hit => {
@@ -76,10 +81,10 @@ export class Painting {
         });
     }
 
-    //  The colour of the first of |hits| that shows, as #rrggbb; or null
-    colourOf(hits) {
+    //  The first of |hits| that shows: its {colour, finish} there; or null
+    taken(hits) {
         const hit = hits.find(h => drawn(h) && !this.own(h.object));
-        return hit ? this.colourAt(hit) : null;
+        return hit ? this.takenAt(hit) : null;
     }
 
     //  one's own figure, looked past
@@ -93,12 +98,12 @@ export class Painting {
         return false;
     }
 
-    colourAt(hit) {
+    takenAt(hit) {
         const m = materialOf(hit);
         const of = (map, colour, painted) => {
             const plain = new MeshBasicMaterial({ map: map || null, color: colour || 0xffffff, vertexColors: !!m.vertexColors, side: DoubleSide, toneMapped: false, fog: false });
             const probe = painted ? coloured(plain, painted) : plain;
-            const got = this.sample(hit, probe);
+            const got = this.sample(hit, probe).slice(0, 3);
             probe.dispose();
             plain.dispose();
             return got;
@@ -107,12 +112,43 @@ export class Painting {
         //  what glows by itself (a neon tube, dark when out): its glow
         const lit = m.emissive && m.emissiveIntensity > 0 && m.emissive.getHex() ? of(m.emissiveMap, m.emissive, null) : null;
         const best = lit && Math.max(...lit) > Math.max(...own) ? lit : own;
-        return `#${best.map(n => n.toString(16).padStart(2, '0')).join('')}`;
+        return {
+            colour: `#${best.map(n => n.toString(16).padStart(2, '0')).join('')}`,
+            finish: this.finishAt(hit, m, lit ? (m.emissiveIntensity * Math.max(...lit)) / Math.max(1, ...best) : 0),
+        };
+    }
+
+    //  How |m| takes the light at |hit|, as its file has it (glass and metal are
+    //  drawn more simply at lower detail: model_load.js), glowing |bright|
+    finishAt(hit, m, bright) {
+        //  a picture's red, green, blue and see-through there, 0 to 1, as they are
+        const told = map => {
+            const probe = new MeshBasicMaterial({ map, side: DoubleSide, toneMapped: false, fog: false, transparent: true, blending: NoBlending });
+            const got = this.sample(hit, probe, true).map(n => n / 255);
+            probe.dispose();
+            return got;
+        };
+        const f = { metal: 0, rough: PlainRough, clear: 0, bright };
+        if ('roughness' in m) {
+            f.metal = (m.userData.metal ?? m.metalness) * (m.metalnessMap ? told(m.metalnessMap)[2] : 1);
+            f.rough = m.roughness * (m.roughnessMap ? told(m.roughnessMap)[1] : 1);
+        }
+        const glass = m.userData.glass ? m.userData.glass.transmission : m.transmission;
+        if (glass > 0) {
+            f.clear = GlassClear * glass;
+        } else if (m.transparent) {
+            f.clear = 1 - m.opacity * (m.map ? told(m.map)[3] : 1);
+        }
+        for (const [k, most] of [['metal', 1], ['rough', 1], ['clear', 1], ['bright', MostBright]]) {
+            f[k] = Math.round(Math.max(0, Math.min(most, f[k])) * 100) / 100;
+        }
+        return f;
     }
 
     //  The mesh of |hit| alone, drawn as |probe| on a single dot from just off
-    //  the surface: its red, green and blue there
-    sample(hit, probe) {
+    //  the surface: its red, green, blue and how solid there, as a page's
+    //  colours are written, or |raw|, as the probe gives them
+    sample(hit, probe, raw = false) {
         const { renderer } = this.v;
         const mesh = hit.object;
         const shades = probe.onBeforeCompile;
@@ -120,10 +156,10 @@ export class Painting {
         //  a target's colours are kept linear: written as a page's are instead
         probe.onBeforeCompile = function (shader, r) {
             shades.call(this, shader, r);
-            shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>', 'gl_FragColor = sRGBTransferOETF(gl_FragColor);');
+            shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>', raw ? '' : 'gl_FragColor = sRGBTransferOETF(gl_FragColor);');
         };
         probe.customProgramCacheKey = function () {
-            return `${keyed.call(this)}|hub-probe`;
+            return `${keyed.call(this)}|hub-probe${raw ? '-raw' : ''}`;
         };
         const dot = (this.dot ||= new WebGLRenderTarget(1, 1));
         const eye = (this.eye ||= new OrthographicCamera(-Across, Across, Across, -Across, 0, 2 * Near));
@@ -160,7 +196,7 @@ export class Painting {
                 renderer.setClearColor(clear, alpha);
             }
         });
-        return [...out.slice(0, 3)];
+        return [...out];
     }
 
     stop() {

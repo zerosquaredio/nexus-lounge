@@ -28,8 +28,12 @@ export type MaterialChanges = Record<string, MaterialChange>;
 //  place in the file of |of| (a model's sha256), or on all of it
 export interface Paint {
     of: string;
-    on: Record<string, { colour: string; how: 'paint' | 'plain' }>;
+    on: Record<string, Coat>;
 }
+export type Coat = { colour: string; how: 'paint' | 'plain' } & Finish;
+//  How a surface takes the light, copied from another with the eyedropper; it
+//  glows, if it does, in the paint's own colour
+export type Finish = { metal?: number; rough?: number; clear?: number; bright?: number };
 
 //  As asked: each field in place of what it was, null as made; |ready|, one of
 //  the ready ones first, in place of all; null in place of the lot, as made
@@ -38,6 +42,8 @@ export type MaterialAsk = { ready?: string; colour?: string | null; how?: string
 export const MaxBright = 5;
 const Most = { metal: 1, rough: 1, clear: 1, bright: MaxBright } as const;
 const Numbers = ['metal', 'rough', 'clear', 'bright'] as const;
+//  (paint never leaves a thing so clear that it can't be seen to be cleaned)
+const ClearestPaint = 0.9;
 
 export const Ready: Record<string, MaterialChange> = {
     chrome: { colour: '#e6e8ec', how: 'plain', metal: 1, rough: 0.06 },
@@ -48,6 +54,24 @@ export const Ready: Record<string, MaterialChange> = {
     matte: { metal: 0, rough: 0.95 },
     glossy: { metal: 0, rough: 0.12 },
 };
+
+const within = (v: unknown, most: number): v is number => 'number' === typeof v && Number.isFinite(v) && v >= 0 && v <= most;
+
+//  |given| as a finish, or null
+export function finishAsked(given: unknown): Finish | null {
+    if (!given || 'object' !== typeof given || Array.isArray(given)) {
+        return null;
+    }
+    const all = Object.entries(given);
+    if (!all.length || !all.every(([k, v]) => (Numbers as readonly string[]).includes(k) && within(v, Most[k as keyof Finish]))) {
+        return null;
+    }
+    const f: Finish = Object.fromEntries(all.map(([k, v]) => [k, Math.round((v as number) * 100) / 100]));
+    if (undefined !== f.clear) {
+        f.clear = Math.min(f.clear, ClearestPaint);
+    }
+    return f;
+}
 
 const AskKeys = ['ready', 'colour', 'how', 'metal', 'rough', 'clear', 'glow', 'bright'];
 const MaxMaterials = 64;
@@ -74,7 +98,7 @@ export function materialsAsked(given: unknown, all = true): Record<string, Mater
             (!('ready' in a) || word(a.ready)) &&
             ['colour', 'glow', 'how'].every(k => !(k in a) || null === a[k] || word(a[k])) &&
             (null === (a.how ?? null) || (Hows as readonly unknown[]).includes(a.how)) &&
-            Numbers.every(k => !(k in a) || null === a[k] || ('number' === typeof a[k] && Number.isFinite(a[k]) && (a[k] as number) >= 0 && (a[k] as number) <= Most[k]))
+            Numbers.every(k => !(k in a) || null === a[k] || within(a[k], Most[k]))
         );
     };
     return entries.length && entries.length <= MaxMaterials && entries.every(good) ? (Object.fromEntries(entries) as Record<string, MaterialAsk>) : null;

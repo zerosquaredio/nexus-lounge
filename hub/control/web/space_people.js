@@ -6,6 +6,7 @@ import {
     EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry, SphereGeometry, Sprite,
     Vector3,
 } from '../vendor/three/build/three.module.js';
+import { changedMaterial, coatOn } from './model_materials.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
 import { piecesOf } from './partition.js';
 import { DoorNear, isAncestor, LookHeights, lookUrl, onTop, rad, SlotBoxes } from './space_common.js';
@@ -306,7 +307,10 @@ export class People {
                     const lit = t.play && 'boolean' === typeof t.play.glow ? t.play.glow : 'light' === t.kind;
                     const glows = lit && 'light' !== t.kind;
                     //  in a draft (step 3b): see-through, as it isn't real yet
-                    const stuff = this.v.stuff(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
+                    const bare = this.v.stuff(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
+                    //  and its finish, painted on in play (a model's: wear, below)
+                    const coat = !t.model && t.play && t.play.paint && t.play.paint.on.all;
+                    const stuff = coat ? changedMaterial(bare, coatOn(bare, { ...coat, how: undefined })) : bare;
                     const parts = [];
                     //  a partition (a wall within the place): its pieces at their
                     //  own size, whole but for its doorways and windows, along
