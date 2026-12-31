@@ -12,6 +12,7 @@ import {
 } from './space_common.js';
 import { label } from './space_labels.js';
 import { PartHandles } from './space_parts.js';
+import { standsAt, standsFrom } from './stands.js';
 
 const Grid = 0.25;
 //  how far one holds a thing off in play (building_ops.ts ToolReach), metres
@@ -33,6 +34,13 @@ const facingTo = (dx, dz) => ((((Math.atan2(dx, -dz) * 180) / Math.PI) % 360) + 
 
 //  what a press takes before the thing itself or the floor: its handles
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ|partMove|partTurn|partSize)$/;
+
+//  the drags of one thing that take along what's under it
+const TakesAlong = /^(thing|turn|lift|leanF|leanS)$/;
+//  whether two ways round, or two leans, in degrees, are the same as the hub
+//  says them (whole degrees)
+const sameWay = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180) < 0.6;
+const sameLean = (a, b) => ['forward', 'side'].every(k => sameWay(a?.[k] || 0, b?.[k] || 0));
 
 //  Whether |o| is put away, itself or with what it's in
 const hidden = o => !!o && (!o.visible || hidden(o.parent));
@@ -227,21 +235,21 @@ export class Builder {
         return ids.length > 1 ? ids : null;
     }
 
-    //  How far out the farthest of |ids| is from their middle, as the hub has
-    //  them, to the half metre
+    //  How far out the farthest of |ids|, and of what's under them, is from
+    //  their middle, as the hub has them, to the half metre
     reachOf(ids) {
-        const at = ids.map(id => this.v.map.state().entities.get(id)).filter(t => t && t.at).map(t => t.at);
+        const at = this.v.map.withUnder(ids).map(id => this.v.map.state().entities.get(id)).filter(t => t && t.at).map(t => t.at);
         const x = at.reduce((n, p) => n + p.x, 0) / (at.length || 1);
         const z = at.reduce((n, p) => n + p.z, 0) / (at.length || 1);
         return Math.ceil(Math.max(0, ...at.map(p => Math.hypot(p.x - x, p.z - z))) * 2) / 2;
     }
 
-    //  Where each of |ids| stands as drawn, and their middle: the mean of them,
-    //  as the hub turns them round (building_group.ts)
+    //  Where each of |ids|, and of what's under them, stands as drawn, and their
+    //  middle: the mean of them, as the hub turns them round (building_group.ts)
     middleOf(ids) {
         const at = new Map();
         const middle = new Vector3();
-        for (const id of ids) {
+        for (const id of this.v.map.withUnder(ids)) {
             const m = this.v.movers.get(id);
             if (m) {
                 const t = this.v.map.state().entities.get(id);
@@ -321,15 +329,62 @@ export class Builder {
         }
     }
 
-    //  Where a thing being dragged (or just let go, until the hub's answer
+    //  How the thing |id| stands as drawn (stands.js)
+    standOf(id, at = this.v.movers.get(id)?.group.position) {
+        const t = this.v.map.state().entities.get(id);
+        return at && t ? { at: { x: at.x, y: at.y, z: at.z }, facing: t.facing || 0, tilt: t.tilt } : null;
+    }
+
+    //  What's under the one thing drag |d| has, and where each stands from it,
+    //  as they were when it was taken (in build mode; in play, by itself)
+    alongWith(d) {
+        if (!d.along) {
+            d.along = new Map();
+            const top = !d.play && !d.group && TakesAlong.test(d.kind) ? this.standOf(d.id, d.from) : null;
+            for (const id of top ? this.v.map.withUnder([d.id]).slice(1) : []) {
+                const stand = this.standOf(id);
+                if (stand) {
+                    d.along.set(id, standsFrom(top, stand));
+                }
+            }
+        }
+        return d.along;
+    }
+
+    //  Where |id|, along with what drag |d| has, is just now; null if it
+    //  doesn't go along
+    alongAt(d, id) {
+        const from = this.alongWith(d).get(id);
+        const top = from && this.standOf(d.id, d.preview || d.from);
+        if (!top) {
+            return null;
+        }
+        const s = standsAt({ at: top.at, facing: d.preview?.facing ?? top.facing, tilt: d.tilt || top.tilt }, from);
+        return { ...s.at, facing: s.facing, tilt: s.tilt || { forward: 0, side: 0 } };
+    }
+
+    //  Drag |d| of one thing let go: it, and what goes along with it, drawn
+    //  where they were left until the hub's answer comes
+    settle(d) {
+        const all = new Map(d.preview ? [[d.id, d.preview]] : []);
+        for (const id of this.alongWith(d).keys()) {
+            const at = this.alongAt(d, id);
+            if (at) {
+                all.set(id, at);
+            }
+        }
+        this.v.settle = all.size ? { all, until: performance.now() + 2000 } : null;
+    }
+
+    //  Where a thing being dragged, or what goes along with it (or just let go, until the hub's answer
     //  comes) is drawn, in place of where the hub has it
     heldAt(id, p) {
         const d = this.v.drag;
-        if (d && d.all && d.moved && d.all.has(id)) {
-            return d.all.get(id);
-        }
-        if (d && d.id === id && d.moved && d.preview) {
-            return d.preview;
+        if (d && d.moved) {
+            const at = d.all?.get(id) || this.alongAt(d, id) || (d.id === id && d.preview);
+            if (at) {
+                return at;
+            }
         }
         const s = this.v.settle;
         if (s && (s.all ? s.all.has(id) : s.id === id)) {
@@ -346,8 +401,9 @@ export class Builder {
             }
             const arrived = Math.abs(p.x - q.x) < 0.02 && Math.abs(p.z - q.z) < 0.02 && Math.abs((p.y || 0) - (q.y || 0)) < 0.02;
             const m = this.v.movers.get(id);
-            const turned = undefined === q.facing || (m && 'number' === typeof m.item.facing && Math.abs(m.item.facing - q.facing) < 0.5);
-            if ((arrived && turned) || performance.now() > s.until) {
+            const turned = undefined === q.facing || (m && ('light' === m.item.kind || ('number' === typeof m.item.facing && sameWay(m.item.facing, q.facing))));
+            const leaned = !q.tilt || !m || sameLean(m.item.tilt, q.tilt);
+            if ((arrived && turned && leaned) || performance.now() > s.until) {
                 //  (of several, each as its own answer comes)
                 if (s.all) {
                     s.all.delete(id);
@@ -924,17 +980,16 @@ export class Builder {
             return;
         }
         const id = d.id ? d.id.replace(/^built:/, '') : null;
-        const until = performance.now() + 2000;
         if (d.group) {
             if (d.all && (d.deg || d.by.x || d.by.y || d.by.z)) {
-                this.v.settle = { all: d.all, until };
+                this.v.settle = { all: d.all, until: performance.now() + 2000 };
                 this.v.map.groupEdit({ act: 'move', by: d.by, turn: d.deg }, r => this.answered(r));
             }
             return;
         }
         if ('thing' === d.kind && d.preview) {
             const at = d.preview.y > 0.001 ? { x: d.preview.x, y: d.preview.y, z: d.preview.z } : { x: d.preview.x, z: d.preview.z };
-            this.v.settle = { id: d.id, preview: d.preview, until };
+            this.settle(d);
             this.v.map.select(d.id);
             const more = { ...(undefined !== d.shown ? { facing: d.shown } : {}), ...(d.tilt ? { tilt: d.tilt } : {}) };
             this.v.map.edit({ op: 'move', thing: id, at, ...more }, r => {
@@ -944,10 +999,10 @@ export class Builder {
                 }
             });
         } else if ('turn' === d.kind && d.preview) {
-            this.v.settle = { id: d.id, preview: d.preview, until };
+            this.settle(d);
             this.v.map.edit({ op: 'move', thing: id, facing: d.facing }, r => this.answered(r));
         } else if ('lift' === d.kind && d.preview) {
-            this.v.settle = { id: d.id, preview: d.preview, until };
+            this.settle(d);
             this.v.map.edit({ op: 'move', thing: id, at: { x: d.from.x, y: d.preview.y, z: d.from.z } }, r => this.answered(r));
         } else if ('door' === d.kind) {
             this.v.map.edit({ op: 'door', name: d.name, at: { x: d.o.position.x, z: d.o.position.z } }, r => this.answered(r, true));
@@ -1189,6 +1244,7 @@ export class Builder {
         const back = r => {
             //  refused: drawn again as the hub has it
             if (!(r && r.ok)) {
+                this.v.settle = null;
                 this.remake(d.id);
             }
         };
@@ -1206,6 +1262,7 @@ export class Builder {
         } else if ('front' === d.kind) {
             this.v.map.edit({ op: 'facts', thing: id, front: d.front }, back);
         } else if ('leanF' === d.kind || 'leanS' === d.kind) {
+            this.settle(d);
             this.v.map.edit({ op: 'move', thing: id, tilt: d.tilt }, back);
         }
     }

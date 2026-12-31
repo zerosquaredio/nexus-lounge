@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
 import { Building } from '../src/building.ts';
-import { evenly, MaxDepth, type Stand, standsAt, standsFrom, type Under } from '../src/building_under.ts';
+import { evenly, MaxDepth, type Under } from '../src/building_under.ts';
 import { stoodAs } from '../src/building_apply.ts';
 import { makeConfig } from '../src/config.ts';
 import { Drafts } from '../src/drafts.ts';
@@ -13,6 +13,7 @@ import { Registry } from '../src/registry.ts';
 import { LocalesDir, Strings } from '../src/strings.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
+import { type Stand, standsAt, standsFrom } from '../web/stands.js';
 
 const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const Ben = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';

@@ -797,7 +797,8 @@ class View3D {
     pointer() {
         let down = null;
         this.on(this.canvas, 'pointerdown', e => {
-            this.canvas.focus();
+            //  (the page staying where it is: what's pressed is under the pointer)
+            this.canvas.focus({ preventScroll: true });
             if (this.build.on) {
                 down = null;
                 this.builder.buildDown(e);
@@ -1898,11 +1899,22 @@ class View3D {
                 const held = this.builder.heldAt(id, p);
                 if (held) {
                     p = held;
-                    if (undefined !== held.facing) {
-                        m.group.rotation.y = turnOf(held.facing);
+                    //  (its own way, if not turned: one drawn anew has none yet)
+                    const faces = held.facing ?? m.item.facing;
+                    if ('number' === typeof faces) {
+                        m.group.rotation.y = turnOf(faces);
+                    }
+                    if (held.tilt) {
+                        this.builder.drawLean(id, held.tilt);
+                        m.leaned = true;
                     }
                 } else {
                     this.face(m, p, dt, id === this.map.you() && !this.build.on);
+                }
+                if (m.leaned && !(held && held.tilt)) {
+                    //  (it leaned along with what it's under)
+                    this.builder.drawLean(id, m.item.tilt);
+                    m.leaned = false;
                 }
                 if (m.item.seat && !held) {
                     p = this.people.seatedAt(m, p);

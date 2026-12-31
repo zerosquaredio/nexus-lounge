@@ -47,10 +47,14 @@ function partWay(has, n) {
 }
 
 //  ── What's in the place ──────────────────────────────────────────────
-function thingsHere(zone) {
+function builtIn(zone) {
     var all = [];
     state.entities.forEach(function (t) { if ('built' === t.type && t.zone === zone.id) { all.push(t); } });
-    return all.sort(function (a, b) { return titleOf(a).localeCompare(titleOf(b), undefined, { numeric: true, sensitivity: 'base' }); });
+    return all;
+}
+//  (by their names)
+function thingsHere(zone) {
+    return builtIn(zone).sort(function (a, b) { return titleOf(a).localeCompare(titleOf(b), undefined, { numeric: true, sensitivity: 'base' }); });
 }
 function titleOf(t) { return t.title || t.kind; }
 

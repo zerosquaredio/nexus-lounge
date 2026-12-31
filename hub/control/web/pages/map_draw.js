@@ -200,7 +200,7 @@ function drawAll() {
             //  keys and controllers (decision 11)
             //  in build mode, the map's own handlers take it (floor taps)
             if (building.on) { return; }
-            if (!touchy(e)) { svg.focus(); }
+            if (!touchy(e)) { svg.focus({ preventScroll: true }); }
             walkTo(e);
         });
         //  what of the place can't be walked into: its own buildings

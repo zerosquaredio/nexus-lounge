@@ -1,12 +1,12 @@
 # Build: things under things
 
 A design, agreed with the owner 2026-12-30. Built so far: step 1, and
-of step 2 the hub's part (§6). It's the second step of the plan's "One tree of what's in a place" (H56).
+of step 2 its first three pieces (§6). It's the second step of the plan's "One tree of what's in a place" (H56).
 
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's first piece on the test hub that day |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's pieces 1 and 2 live that day, piece 3 on the test hub |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -131,7 +131,9 @@ late. A change of the space protocol (1.68): older views ignore it.
 2. **Live 2026-12-30** ([map_under.js](../../hub/control/web/pages/map_under.js); space
    1.69). The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
    **Group**, the empty one (seen only while building).
-3. Dragged and carried as one in the views.
+3. **On the test hub 2026-12-30** ([stands.js](../../hub/control/web/stands.js); view API
+   1.21). Dragged, turned, raised, leaned and carried as one in the 3D view, in a headset
+   and on the flat map.
 4. Play: picked up, sent home, thrown, through gates.
 
 Of piece 1, as built: typed `/put LAMP under DESK`, `/put LAMP out` (or `/take LAMP
@@ -156,10 +158,24 @@ Of piece 2, as built:
 - Dragging in the tree is for a mouse; by touch, **Put under…**. Checked in Chrome
   and an emulated headset, not yet in Firefox or on the Quest.
 
+Of piece 3, as built:
+
+- The hub's reckoning of where a thing under another stands is now in `stands.js`,
+  used by the hub and by the view as it drags, so what's drawn on the way is what the
+  hub answers. (It rounds a lean to the whole degree.)
+- Several selected are turned about the middle of all of them and of what's under
+  them, as the hub does it.
+- Others in the place still see it moved once it's let go, as with any built thing.
+- Stretching one way in Shape leaves what's under it alone, so nothing moves on the way.
+- Put right on the way: the first press on a view partly scrolled off the page made
+  the page jump, and the drag end elsewhere; and a thing drawn anew while carried
+  faced the wrong way until turned.
+
 Each could go live by itself; until 4, a thing under another is picked up by itself
 if it may be, and the rest stays.
 
-**Later:** kits made of a whole, a whole exported as one file for Blender, a whole
+**Later:** what hangs between the building camera and what it circles (an arcade's
+screen, seen from behind, can fill the view) faded out; kits made of a whole, a whole exported as one file for Blender, a whole
 saved to one's node and brought out elsewhere (Resonite's inventory), parts given
 names of one's own (many models' parts are called things like `polySurface97`), and step 3.
 

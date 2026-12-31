@@ -5,6 +5,7 @@
 //  does, where it stands in the place, worked out from the first whenever
 //  something above it changes, so whatever asks where a thing is needn't know.
 
+import { leans, type Stand, standsAt, standsFrom, tilted } from '../web/stands.js';
 import type { Building } from './building.ts';
 import { type EditOp, type EditReply, isBuilt, KindSizes, MaxTitle, MinThing, type Tilt } from './building_ops.ts';
 import { cap, nextTitle, norm, replier, type T, title } from './building_text.ts';
@@ -23,8 +24,6 @@ export const MaxDepth = 8;
 const EmptySize = 0.2;
 
 type Vec = { x: number; y: number; z: number };
-//  a turn: nine numbers, row by row
-type Turn = number[];
 
 //  What a thing is under, and where it stands from it, never rounded: |at|
 //  metres in that one's own frame (x to its right, y up, z ahead), |facing|
@@ -36,69 +35,7 @@ export interface Under {
     tilt?: Tilt;
 }
 
-//  How a thing stands in its place
-export interface Stand {
-    at: Vec;
-    facing: number;
-    tilt?: Tilt;
-}
-
-const rad = (d: number): number => (d * Math.PI) / 180;
-const deg = (r: number): number => (r * 180) / Math.PI;
 const to = (n: number, places: number): number => Math.round(n * 10 ** places) / 10 ** places + 0;
-const leans = (t: Tilt | undefined): t is Tilt => !!t && !!(t.forward || t.side);
-
-//  Turned as views turn it (web/space_people.js): about up, then leaned
-//  forward, then to the side
-function turnOf(yaw: number, tilt?: Tilt): Turn {
-    const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
-    const [cx, sx] = [Math.cos(rad(tilt?.forward ?? 0)), Math.sin(rad(tilt?.forward ?? 0))];
-    const [cz, sz] = [Math.cos(rad(tilt?.side ?? 0)), Math.sin(rad(tilt?.side ?? 0))];
-    return [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx, cx * sz, cx * cz, -sx, -sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx];
-}
-const back = (m: Turn): Turn => [m[0]!, m[3]!, m[6]!, m[1]!, m[4]!, m[7]!, m[2]!, m[5]!, m[8]!];
-const times = (a: Turn, b: Turn): Turn => [0, 1, 2].flatMap(r => [0, 1, 2].map(c => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!));
-const turned = (m: Turn, v: Vec): Vec => ({
-    x: m[0]! * v.x + m[1]! * v.y + m[2]! * v.z,
-    y: m[3]! * v.x + m[4]! * v.y + m[5]! * v.z,
-    z: m[6]! * v.x + m[7]! * v.y + m[8]! * v.z,
-});
-//  The way round and the lean |m| is
-function readTurn(m: Turn): { yaw: number; tilt: Tilt } {
-    const s = Math.max(-1, Math.min(1, -m[5]!));
-    if (Math.abs(s) > 0.999999) {
-        //  straight down or up: the lean to the side is part of the way round
-        return { yaw: Math.atan2(-m[6]!, m[0]!), tilt: { forward: deg(Math.asin(s)), side: 0 } };
-    }
-    return { yaw: Math.atan2(m[2]!, m[8]!), tilt: { forward: deg(Math.asin(s)), side: deg(Math.atan2(m[3]!, m[4]!)) } };
-}
-const yawOf = (facing: number): number => Math.PI - rad(facing);
-const tilted = (tilt: Tilt | undefined): { tilt?: Tilt } => (tilt && (Math.abs(tilt.forward) > 1e-9 || Math.abs(tilt.side) > 1e-9) ? { tilt } : {});
-
-//  Where |thing| stands from |top|
-export function standsFrom(top: Stand, thing: Stand): Omit<Under, 'id'> {
-    const m = back(turnOf(yawOf(top.facing), top.tilt));
-    const v = turned(m, { x: thing.at.x - top.at.x, y: thing.at.y - top.at.y, z: thing.at.z - top.at.z });
-    //  (a model faces +z, so its right is -x)
-    const at = { x: -v.x, y: v.y, z: v.z };
-    if (!leans(top.tilt)) {
-        return { at, facing: thing.facing - top.facing, ...tilted(thing.tilt) };
-    }
-    const q = readTurn(times(m, turnOf(yawOf(thing.facing), thing.tilt)));
-    return { at, facing: -deg(q.yaw), ...tilted(q.tilt) };
-}
-
-//  Where what stands |u| from |top| is in the place
-export function standsAt(top: Stand, u: Omit<Under, 'id'>): Stand {
-    const m = turnOf(yawOf(top.facing), top.tilt);
-    const v = turned(m, { x: -u.at.x, y: u.at.y, z: u.at.z });
-    const at = { x: top.at.x + v.x, y: top.at.y + v.y, z: top.at.z + v.z };
-    if (!leans(top.tilt)) {
-        return { at, facing: top.facing + u.facing, ...tilted(u.tilt) };
-    }
-    const q = readTurn(times(m, turnOf(-rad(u.facing), u.tilt)));
-    return { at, facing: 180 - deg(q.yaw), ...tilted(q.tilt) };
-}
 
 const boxOf = (i: Instance): Vec => (i.data.size as Vec | undefined) ?? KindSizes[String(i.data.kind)] ?? KindSizes.decoration!;
 const standOf = (i: Instance): Stand => {

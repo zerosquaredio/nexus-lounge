@@ -389,8 +389,10 @@ function drawPlaced(zone) {
     });
     //  things builders made (building.ts): a small square, the way it
     //  faces, its title; walked up to or faced as anything else
+    var along = draggedNow(), round = turningNow();
     state.entities.forEach(function (t) {
         if ('built' !== t.type || t.zone !== zone.id) { return; }
+        t = turnedAlong(t, round);
         //  in someone's hands (10a): drawn with them, as they walk
         var by = null;
         if (t.heldBy) {
@@ -406,7 +408,7 @@ function drawPlaced(zone) {
             byAt = heldOut(t.id) || { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
         }
         var q = byAt ? project(zone, byAt) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (isPicked(t.id) ? ' sel' : ''), 'data-built': t.id });
-        if (dragging && 'thing' === dragging.kind && (dragging.id === t.id || (isPicked(t.id) && isPicked(dragging.id))) && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+        if (along.indexOf(t.id) >= 0) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
         //  its footprint, where its size is set (5b), turned as it faces
         if (by && !t.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
         placed[t.id] = { q: q, m: byAt || flown || t.at };

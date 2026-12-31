@@ -1335,7 +1335,7 @@ function buildThing(node, t, zone) {
         e.preventDefault();
         e.stopPropagation();
         dragging = { kind: 'thing', id: t.id, sel: '[data-built="' + t.id + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey, more: e.shiftKey, t0: Date.now(), touch: touchy(e) };
-        svg.focus();
+        svg.focus({ preventScroll: true });
     });
     node.addEventListener('click', function (e) { e.stopPropagation(); });
     node.addEventListener('contextmenu', function (e) {
@@ -1368,7 +1368,7 @@ function buildDrag(node, kind, name, zone) {
         e.preventDefault();
         e.stopPropagation();
         dragging = { kind: kind, name: name, sel: '[data-' + kind + '="' + name + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey, t0: Date.now() };
-        svg.focus();
+        svg.focus({ preventScroll: true });
     });
     node.addEventListener('click', function (e) { e.stopPropagation(); });
     //  a door held (or right-clicked) is gone through, as outside build mode
@@ -1413,8 +1413,8 @@ function dragTo(e) {
         return;
     }
     if (!dragging.moved) { return; }
-    //  (one of several selected: all of them)
-    var with_ = 'thing' === dragging.kind && isPicked(dragging.id) ? picked().map(function (id) { return '[data-built="' + id + '"]'; }) : [dragging.sel];
+    //  (one of several selected: all of them; and what's under them)
+    var with_ = 'thing' === dragging.kind ? draggedNow().map(function (id) { return '[data-built="' + id + '"]'; }) : [dragging.sel];
     with_.forEach(function (sel) {
         var g = svg.querySelector(sel);
         if (g) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
@@ -1491,7 +1491,7 @@ svg.addEventListener('pointerup', function (e) {
     floorDown = null;
     var zone = state && shownZone();
     if (!d || !building.on || !zone || !zone.layout || Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 12) { return; }
-    if (!touchy(e)) { svg.focus(); }
+    if (!touchy(e)) { svg.focus({ preventScroll: true }); }
     if (Date.now() - d.t >= HoldMs) { walkHere(e, zone); } else { buildFloor(e, zone); }
 });
 svg.addEventListener('contextmenu', function (e) {

@@ -210,6 +210,7 @@ window.hubMap = {
     armed: function () { return armed; },
     selected: function () { return selected; },
     picked: picked,
+    withUnder: withUnder,
     picking: function () { return picking; },
     selectMore: selectMore,
     groupEdit: groupEdit,

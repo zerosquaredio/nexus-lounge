@@ -24,7 +24,7 @@ function overIt(id) {
 }
 //  All those of |ids|, and what's under them
 function withUnder(ids) {
-    var first = state.entities.get(ids[0]), zone = first && state.entities.get(first.zone), kids = zone ? underTree(thingsHere(zone)).kids : {}, out = [];
+    var first = state.entities.get(ids[0]), zone = first && state.entities.get(first.zone), kids = zone ? underTree(builtIn(zone)).kids : {}, out = [];
     var add = function (id) {
         if (out.indexOf(id) >= 0) { return; }
         out.push(id);
@@ -32,6 +32,22 @@ function withUnder(ids) {
     };
     ids.forEach(add);
     return out;
+}
+//  What goes along with what's being dragged or turned on the flat map, as it
+//  goes: those dragged and all under them; and how |t| stands while what it's
+//  under is turned (|going|: turningNow)
+function draggedNow() { return dragging && 'thing' === dragging.kind && dragging.moved ? withUnder(isPicked(dragging.id) ? picked() : [dragging.id]) : []; }
+function turningNow() {
+    var top = turning && state.entities.get(turning.id);
+    return top && top.at && turning.facing !== turning.from ? { at: top.at, by: turning.facing - turning.from, ids: withUnder([top.id]).slice(1) } : null;
+}
+function turnedAlong(t, going) {
+    if (!going || !t.at || going.ids.indexOf(t.id) < 0) { return t; }
+    var a = going.by * Math.PI / 180, x = t.at.x - going.at.x, z = t.at.z - going.at.z;
+    return Object.assign({}, t, {
+        at: { x: going.at.x + x * Math.cos(a) - z * Math.sin(a), y: t.at.y || 0, z: going.at.z + x * Math.sin(a) + z * Math.cos(a) },
+        facing: (t.facing || 0) + ('light' === t.kind ? 0 : going.by)
+    });
 }
 function plainIds(ids) { return ids.map(function (id) { return id.replace(/^built:/, ''); }); }
 function namesOf(ids) { return 1 === ids.length ? '“' + titleOf(state.entities.get(ids[0]) || { kind: 'it' }) + '”' : ids.length + ' things'; }
