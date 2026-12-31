@@ -6,7 +6,7 @@ step 1. It's the second step of the plan's "One tree of what's in a place" (H56)
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | On the test hub, 2026-12-30 |
-| 2 | Things under things (this page) | Proposed |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); not built |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -46,7 +46,10 @@ may hold. Doors, gates and named spots stay out of it.
 Outside build mode a thing may be picked up if its builder says so. Proposed:
 
 - one that may be picked up **itself** comes off what it's under: a cup from a tray.
-  **Send home**, and the room's reset, put it back under it;
+  **Send home**, and the room's reset, put it back under it. Its place under the tray
+  is its home and stays written down while it's away; where it is meanwhile is kept
+  apart, as carried and dropped things are now (`world_loose`). If the tray has moved,
+  home is where the tray is now;
 - one that may not is part of the whole: grab the lamp and, if the desk may be
   picked up, the desk comes with it;
 - a whole that's thrown flies and lands as one, by the box round all of it.
@@ -83,7 +86,27 @@ late. A change of the space protocol (1.68): older views ignore it.
 
 ## 5. What has to be careful
 
-- **Undo and Redo:** one step for all of it, as for groups.
+- **Undo and Redo:** one step for all of it, as for groups: every thing back where
+  it was, under what it was under, or none of it.
+- **Undo that lasts.** Today's Undo has two gaps that matter more when one press
+  can remove 40 things. It's kept in the hub's memory, so a restart (each update is
+  one) empties it; and it's refused once anyone else has changed anything in the
+  place. So a removed whole is also kept on disk, as **Recently removed** in the
+  place: its builders can put it back after a restart, or after others' changes,
+  since putting back what's gone overwrites nobody's work. Proposed: the last 20
+  per place, for 30 days.
+- **Asking first:** removing one with others under it says how many go.
+- **Resizing without gaps.** One multiplier for all: each one's size, and how far it
+  stands from the one above. Three things would open gaps, or push things into
+  each other:
+  - *Rounding.* Sizes and places are kept to the centimetre. A 2 cm button on a
+    model made ten times smaller, then larger again, would come back wrong. What's
+    under another keeps its size and place from it unrounded.
+  - *Limits.* A thing can't be under 2 cm, nor larger than its place. If one of
+    them would pass a limit, the whole resize stops there, rather than that one
+    staying behind while the rest go on.
+  - *Stretching* one way only (wider, not taller) would skew what leans or is turned
+    under it. The whole is resized evenly; a stretch changes the top one alone.
 - **Drafts and published versions:** they keep whole records, so `under` comes along.
   Going back to an older version may leave a thing under one that's gone: it's then
   under nothing, where it stands.
@@ -99,8 +122,8 @@ late. A change of the space protocol (1.68): older views ignore it.
 
 ## 6. In order
 
-1. The hub: `under`, moving, turning, leaning, resizing, copying, removing, undo, and
-   the typed ways; tests of each, and of loops.
+1. The hub: `under`, moving, turning, leaning, resizing, copying, removing, undo,
+   Recently removed, and the typed ways; tests of each, and of loops.
 2. The tree on the page and in a headset: dragging, **Put under…**, **Take out**,
    **Group**, the empty one (seen only while building).
 3. Dragged and carried as one in the views.
@@ -113,10 +136,11 @@ if it may be, and the rest stays.
 saved to one's node and brought out elsewhere (Resonite's inventory), parts given
 names of one's own (many models' parts are called things like `polySurface97`), and step 3.
 
-## 7. To decide
+## 7. Decided (the owner, 2026-12-30)
 
-1. **Removing the top one removes all of it**, with keeping the rest as the other choice?
-   Proposed yes, as Resonite's Destroy does.
-2. **A cup that may be picked up comes off its tray**, rather than taking the tray along?
-   Proposed yes.
-3. **Making the top one larger makes all of it larger?** Proposed yes, as Resonite does.
+1. **Removing the top one removes all of it**, with keeping the rest as the other
+   choice: yes, so long as it can surely be undone (§5, "Undo that lasts").
+2. **A cup that may be picked up comes off its tray:** yes. A thing whose reset place is
+   on another belongs under that one (§3).
+3. **Making the top one larger makes all of it larger:** yes, keeping its proportions
+   (§5, "Resizing without gaps").
