@@ -1540,9 +1540,15 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   tools get models (a paint sprayer, a ray gun as the inflator, a sci-fi rifle as the grabber;
   all CC BY 4.0) on a trestle table in place of the shelf, whose ends they hung past. Mended
   with it: walking up to something on a table or a wall left one standing at its height, in
-  the air. Later: painting something drawn as a model showing on it (now only plain shapes
-  and an "own colour" part do); new tools made at the models' sizes; a pick of colour from a
-  thing pointed at.
+  the air. Later: new tools made at the models' sizes.
+- **Painting models, and an eyedropper** (2026-12-31, talked through with the user; not built).
+  Paint on something drawn as a model shows on it: the part clicked (one of its materials),
+  tinted, its pattern kept, as an avatar's parts are; on the wheel, the whole thing, **Solid**
+  (the pattern covered, bumps and shine kept) and removing the paint. The **eyedropper** (the
+  user's idea) in steps: (1) the colour pointed at goes in the gun; (2) the surface's
+  settings too (metal, roughness, glow, clearness); (3) its pictures, put on something else.
+  For (3): a picture drawn to fit one model comes out scrambled on another, so it suits
+  repeating ones (wood, brick, cloth); and it takes its maker's credit and licence along.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 
