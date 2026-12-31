@@ -311,6 +311,9 @@ export class People {
                     //  and its finish, painted on in play (a model's: wear, below)
                     const coat = !t.model && t.play && t.play.paint && t.play.paint.on.all;
                     const stuff = coat ? changedMaterial(bare, coatOn(bare, { ...coat, how: undefined })) : bare;
+                    if (coat) {
+                        this.v.laying.lay(stuff, coat, group);
+                    }
                     const parts = [];
                     //  a partition (a wall within the place): its pieces at their
                     //  own size, whole but for its doorways and windows, along

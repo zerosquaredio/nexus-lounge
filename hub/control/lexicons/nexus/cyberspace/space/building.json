@@ -164,7 +164,10 @@
             "properties": {
               "n": { "type": "integer", "minimum": 1 },
               "words": { "type": "string", "maxLength": 80 },
-              "mine": { "type": "boolean", "description": "Their own upload, still waiting for a curator (1.12)." }
+              "mine": { "type": "boolean", "description": "Their own upload, still waiting for a curator (1.12)." },
+              "url": { "type": "string", "maxLength": 200, "description": "A picture's file (1.73)." },
+              "colour": { "type": "string", "maxLength": 7, "description": "A picture's colour, taken all together, #rrggbb (1.73)." },
+              "metres": { "type": "unknown", "description": "A picture's: how many metres one copy covers (1.73)." }
             }
           }
         }

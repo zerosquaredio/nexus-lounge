@@ -11,7 +11,7 @@ import {
     type Reaction, ReactionsPerMinute, type ThingEvent, throwSpeed, ThrowsPerMinute, type Tool, ToolReach,
     Tools, TouchReach, Weight,
 } from './building_ops.ts';
-import type { Paint } from './building_materials.ts';
+import { type Coat, MaxTextures, type Paint } from './building_materials.ts';
 import type { Riding } from './building_wholes.ts';
 import { cap, type Input, norm, replier, said, type T, title, unquote } from './building_text.ts';
 import { legAt, type Loose, type PlayLeg, ReachM } from './carrying.ts';
@@ -27,6 +27,8 @@ import type { Instance } from './world_store.ts';
 
 //  how high above their feet one can put a thing (metres)
 const ReachUp = 2.2;
+//  what a texture is known as where its library says no colour
+const PlainTexture = '#a09a90';
 //  a thing let go of moving at least so fast is thrown (m/s)
 const SwingLeast = 1.8;
 
@@ -921,6 +923,21 @@ export class BuildingCarry {
         return replier(t)(builds ? 'tool.mayNot.colour.builder' : 'tool.mayNot.colour', { thing: cap(withArticle(title(i), 'the')) });
     }
 
+    //  Whether one more texture may be painted on in |placeId|: one that's on
+    //  something there already may always
+    private mayLay(placeId: string, laid: { name: string; n: number }): boolean {
+        const on = new Set<string>([`${laid.name} ${laid.n}`]);
+        for (const i of this.b.thingsNowIn(placeId)) {
+            const paint = this.b.loose.get(i.id)?.play?.attrs?.paint as Paint | undefined;
+            for (const { texture } of Object.values(paint?.on ?? {})) {
+                if (texture) {
+                    on.add(`${texture.name} ${texture.n}`);
+                }
+            }
+        }
+        return on.size <= MaxTextures;
+    }
+
     //  Play changed |what| of |i| (its row made where there's none: it's at
     //  home, changed); events and the room told
     //  (|told|: what's said to have changed, where that isn't |change|)
@@ -974,7 +991,13 @@ export class BuildingCarry {
             let words = rest.trim();
             if ('paint' === tool) {
                 const m = /^(.*?)\s+(\S+)$/.exec(words);
-                if (m && 'off' === m[2]!.toLowerCase()) {
+                //  "with wood 2": a texture, where there's one of the name
+                const w = /^(.+?)\s+with\s+(.+?)(?:\s+(\d{1,4}))?$/i.exec(words);
+                const laid = w && this.b.kits.pictures(did).find(l => l.name === w[2]!.toLowerCase());
+                if (w && laid) {
+                    op.texture = { name: laid.name, ...(w[3] ? { n: Number(w[3]) } : {}) };
+                    words = w[1]!;
+                } else if (m && 'off' === m[2]!.toLowerCase()) {
                     op.remove = true;
                     words = m[1]!;
                 } else if (m && colourOf(m[2]!)) {
@@ -1045,24 +1068,40 @@ export class BuildingCarry {
             return r('tool.cleaned', { thing: cap(theT) });
         }
         if ('paint' === tool) {
-            const c = colourOf(op.colour ?? String(this.b.loose.get(toolRaw!.id)?.play?.attrs?.colour ?? this.b.kits.resolve(toolRaw!).data.colour ?? ''));
+            const laid = op.texture ? (this.b.deps.library?.(op.texture.name, op.texture.n, 'picture', did) ?? null) : null;
+            if (op.texture && !laid) {
+                const list = this.b.kits.pictures(did).map(l => l.name).join(', ');
+                return list ? r('tool.texture.unknown', { name: `${op.texture.name}${op.texture.n ? ` ${op.texture.n}` : ''}`, list }) : r('tool.texture.none');
+            }
+            //  a texture in its own colours: known elsewhere by all of them together
+            const c = laid && !op.colour ? (laid.colour ?? PlainTexture) : colourOf(op.colour ?? String(this.b.loose.get(toolRaw!.id)?.play?.attrs?.colour ?? this.b.kits.resolve(toolRaw!).data.colour ?? ''));
             if (!c) {
                 return r('tool.colour.unknown', { colour: op.colour ?? '', colours: Object.keys(Colours).join(', ') });
             }
             if (!this.mayChange(did, target, 'colour')) {
                 return this.mayNotPaint(did, target, t);
             }
+            if (laid && !this.mayLay(place.id, laid)) {
+                return r('tool.texture.many', { max: MaxTextures });
+            }
             //  what's drawn as a model: the material clicked, or all of it
             const model = this.b.parts.modelOf(target);
-            const coat = { colour: c, how: 'plain' === op.how ? ('plain' as const) : ('paint' as const), ...op.finish };
+            const texture = laid && { name: laid.name, n: laid.n, ...(op.texture!.scale ? { scale: op.texture!.scale } : {}) };
+            const coat: Coat = { colour: c, how: texture || 'plain' === op.how ? 'plain' : 'paint', ...op.finish, ...(texture ? { texture, ...(op.colour ? { tint: true as const } : {}) } : {}) };
             const part = model && model.materials.length > 1 ? model.materials.find(m => m.m === op.material) : undefined;
             if (part) {
                 const was = l?.play?.attrs?.paint as Paint | undefined;
                 this.imposeOn(did, target, { paint: { of: model!.sha256, on: { ...(was?.of === model!.sha256 ? was.on : {}), [part.m]: coat } } }, { colour: c });
             } else {
-                this.imposeOn(did, target, { colour: c, paint: model || op.finish ? { of: model?.sha256 ?? '', on: { all: coat } } : undefined }, { colour: c });
+                this.imposeOn(did, target, { colour: c, paint: model || op.finish || texture ? { of: model?.sha256 ?? '', on: { all: coat } } : undefined }, { colour: c });
             }
-            load(c);
+            if (!laid || op.colour) {
+                load(c);
+            }
+            if (laid) {
+                tell(part ? 'tool.room.covered.part' : 'tool.room.covered', { texture: laid.words });
+                return r(part ? 'tool.covered.part' : 'tool.covered', { thing: part ? theT : cap(theT), texture: laid.words });
+            }
             tell(part ? 'tool.room.painted.part' : 'tool.room.painted', { colour: colourName(c) });
             return r(part ? 'tool.painted.part' : 'tool.painted', { thing: part ? theT : cap(theT), colour: colourName(c) });
         }

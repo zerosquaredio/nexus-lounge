@@ -55,6 +55,7 @@ import {
 } from './space_labels.js';
 import { StandingPanels } from './space_panel.js';
 import { Painting } from './space_paint.js';
+import { Textures } from './space_textures.js';
 import { People } from './space_people.js';
 import { RoomLight } from './space_light.js';
 import { RoomMaker } from './space_room.js';
@@ -229,6 +230,7 @@ class View3D {
         this.grab = new Grab(this);
         this.rides = new Rides(this);
         this.painting = new Painting(this);
+        this.laying = new Textures(this);
         this.fly = new Fly(this);
         this.vr = new Headset(this);
         this.benching = new Benching(this);
@@ -1251,7 +1253,7 @@ class View3D {
         //  the eyedropper: the colour there, of whatever it is
         if (here && this.map.useAim && this.map.useAim()?.pick) {
             const taken = this.painting.taken(hits);
-            this.map.pickedColour(taken && taken.colour, taken && taken.finish);
+            this.map.pickedColour(taken && taken.colour, taken && taken.finish, taken && taken.texture);
             return;
         }
         for (const hit of hits) {
@@ -1364,7 +1366,7 @@ class View3D {
             }
             //  a tool aimed (10d): this thing
             if ('built' === d.kind && here && this.map.useAim && this.map.useAim()) {
-                if (this.map.useAim().colour) {
+                if (this.map.useAim().paint && !this.map.useAim().off) {
                     this.painting.on(e, d.id, at => this.map.useOn(d.id, at));
                 } else {
                     this.map.useOn(d.id);
@@ -2665,6 +2667,7 @@ class View3D {
         this.stopped = true;
         this.fly.stop();
         this.painting.stop();
+        this.laying.stop();
         this.vr.stop();
         this.devTools.stop();
         this.panels.stop();

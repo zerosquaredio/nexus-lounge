@@ -116,8 +116,9 @@ export class RoomMaker {
     }
 
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
-    //  a tile)
-    tile(mesh, look, across, up, side = DoubleSide) {
+    //  a tile); |named|, what the library calls it ({name, n}), for the
+    //  eyedropper
+    tile(mesh, look, across, up, side = DoubleSide, named = null) {
         const url = 'debug' === this.v.detail ? null : lookUrl(look);
         if (!url) {
             return;
@@ -125,6 +126,9 @@ export class RoomMaker {
         //  lit as the room is (Standard and Full: shaded, its shadows on
         //  it), plain in the 3D Light view as before
         const material = 'low' === this.v.detail ? new MeshBasicMaterial({ side }) : this.v.stuff({ side, roughness: 0.9 });
+        if (named && named.name) {
+            material.userData.laid = { name: named.name, n: named.n, scale: 1 };
+        }
         //  a library picture says how many metres one copy covers
         const metres = (look && look.metres) || 1;
         this.v.textures.load(url, t => {
@@ -197,7 +201,7 @@ export class RoomMaker {
         floor.userData.kind = 'floor';
         room.add(floor);
         shell.push(floor);
-        this.tile(floor, looks.floor, sx, sz);
+        this.tile(floor, looks.floor, sx, sz, DoubleSide, zone.floor);
         const grid = square ? [] : gridIn(outline, 0.01, 1);
         for (let x = -hx; square && x <= hx + 1e-6; x += 1) {
             grid.push(x, 0.01, -hz, x, 0.01, hz);
@@ -245,7 +249,7 @@ export class RoomMaker {
             const m = new Mesh(new SphereGeometry(r, 64, 32), isLook(looks.wall) ? pane.clone() : pane);
             room.add(m);
             shell.push(m);
-            this.tile(m, looks.wall, 2 * Math.PI * r, Math.PI * r, BackSide);
+            this.tile(m, looks.wall, 2 * Math.PI * r, Math.PI * r, BackSide, zone.walls);
             const ring = (y, rr) => {
                 for (let i = 0; i < 96; i++) {
                     const a = (i / 96) * Math.PI * 2;
@@ -271,7 +275,7 @@ export class RoomMaker {
             const m = new Mesh(strip.geometry, isLook(looks.wall) ? pane.clone() : pane);
             room.add(m);
             shell.push(m);
-            this.tile(m, looks.wall, strip.across, wall, FrontSide);
+            this.tile(m, looks.wall, strip.across, wall, FrontSide, zone.walls);
             //  its top, the joins between walls, and a line up every 2 m
             const pts = outline.points;
             pts.forEach((p, i) => {
@@ -301,7 +305,7 @@ export class RoomMaker {
             //  a wall of its own is seen from inside only: from outside (the
             //  camera behind someone by a wall, or building from above) one
             //  sees through it into the room
-            this.tile(m, looks.wall, w, wall, FrontSide);
+            this.tile(m, looks.wall, w, wall, FrontSide, zone.walls);
         }
         for (const y of square ? [wall] : []) {
             edges.push(-hx, y, -hz, hx, y, -hz, hx, y, -hz, hx, y, hz, hx, y, hz, -hx, y, hz, -hx, y, hz, -hx, y, -hz);

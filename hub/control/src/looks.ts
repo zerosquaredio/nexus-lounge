@@ -924,8 +924,8 @@ export function libraryOf(
     blocked?: (sha256: string) => boolean,
     order?: () => string[]
 ): {
-    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[]; size?: { x: number; y: number; z: number }; foot?: { x: number; y: number; z: number } } | null;
-    libraryList: (did?: string) => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string; mine?: boolean }[] }[];
+    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[]; size?: { x: number; y: number; z: number }; foot?: { x: number; y: number; z: number }; colour?: string } | null;
+    libraryList: (did?: string) => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string; mine?: boolean; url?: string; colour?: string; metres?: number }[] }[];
 } {
     //  a name's models, or its pictures (a floor's, a wall's): a name is one
     //  or the other, by what it suits
@@ -961,7 +961,7 @@ export function libraryOf(
                 }
                 sizes.set(v.sha256, size);
             }
-            return { name: l.name, n: v.n, words: v.words, suits: l.suits, ...size };
+            return { name: l.name, n: v.n, words: v.words, suits: l.suits, ...size, ...('picture' === v.kind && v.colour ? { colour: v.colour } : {}) };
         },
         libraryList: did => {
             const first = order ? order() : [];
@@ -977,7 +977,7 @@ export function libraryOf(
                     suits: l.suits,
                     kind: kindOf(l),
                     default: l.default,
-                    variants: l.variants.filter(v => offered(v, did) && kindOf(l) === v.kind).map(v => ({ n: v.n, words: v.words, ...('reviewed' !== v.status ? { mine: true } : {}) })),
+                    variants: l.variants.filter(v => offered(v, did) && kindOf(l) === v.kind).map(v => ({ n: v.n, words: v.words, ...('reviewed' !== v.status ? { mine: true } : {}), ...('picture' === v.kind ? { url: assetUrl(v.sha256), ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}) } : {}) })),
                 }))
                 .filter(l => l.variants.length);
         },

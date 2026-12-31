@@ -30,7 +30,13 @@ export interface Paint {
     of: string;
     on: Record<string, Coat>;
 }
-export type Coat = { colour: string; how: 'paint' | 'plain' } & Finish;
+export type Coat = { colour: string; how: 'paint' | 'plain'; texture?: PaintTexture; tint?: true } & Finish;
+//  A library picture painted on (build_textures.md): which, and how large (1:
+//  as the library says); in its own colours, or with |tint| the coat's too
+export type PaintTexture = { name: string; n: number; scale?: number };
+//  how many different ones may be painted on in one place: each is drawn from
+//  three sides
+export const MaxTextures = 8;
 //  How a surface takes the light, copied from another with the eyedropper; it
 //  glows, if it does, in the paint's own colour
 export type Finish = { metal?: number; rough?: number; clear?: number; bright?: number };
@@ -71,6 +77,21 @@ export function finishAsked(given: unknown): Finish | null {
         f.clear = Math.min(f.clear, ClearestPaint);
     }
     return f;
+}
+
+//  |given| as a texture asked for (its number, the default without one), or null
+export function textureAsked(given: unknown): { name: string; n?: number; scale?: number } | null {
+    if (!given || 'object' !== typeof given || Array.isArray(given)) {
+        return null;
+    }
+    const { name, n, scale, ...rest } = given as Record<string, unknown>;
+    if ('string' !== typeof name || !name.trim() || name.length > 40 || Object.keys(rest).length || (undefined !== n && !(Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000))) {
+        return null;
+    }
+    if (undefined !== scale && !(within(scale, 4) && scale >= 0.25)) {
+        return null;
+    }
+    return { name: name.trim().toLowerCase(), ...(undefined !== n ? { n: n as number } : {}), ...(undefined !== scale && 1 !== scale ? { scale: Math.round(scale * 100) / 100 } : {}) };
 }
 
 const AskKeys = ['ready', 'colour', 'how', 'metal', 'rough', 'clear', 'glow', 'bright'];

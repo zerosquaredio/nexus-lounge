@@ -1620,6 +1620,7 @@ function aboveGate(zone, at) {
 var byLine = byId('space-by');
 function showBy() {
     if (!byLine) { return; }
+    if ((aimed() || {}).paint) { byLine.textContent = paintSaid; byLine.hidden = false; return; }
     var mine = state && standing(), zone = shownZone(), near = mine && zone && mine.place === zone.id && mine.near;
     var over = !near && mine && zone && mine.place === zone.id && aboveGate(zone, mine.at);
     if (over) {

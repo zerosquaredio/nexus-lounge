@@ -159,6 +159,8 @@ const Done = new Set([
     'tool.loaded',
     'tool.painted',
     'tool.painted.part',
+    'tool.covered',
+    'tool.covered.part',
     'tool.cleaned',
     'tool.grown',
     'tool.shrunk',

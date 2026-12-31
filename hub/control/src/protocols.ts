@@ -202,7 +202,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.71: what's drawn as a model painted in play, a material or all of it
         //  (use's material, how and remove; a built thing's play.paint)
         //  1.72: with a finish (use's finish), on a plain shape too
-        version: '1.72',
+        //  1.73: with a library picture laid on (use's texture; library's
+        //  suits paint, answered with the pictures)
+        version: '1.73',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

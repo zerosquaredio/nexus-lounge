@@ -66,6 +66,15 @@ export class BuildingKits {
             : said('build.library.none', t('build.library.none'));
     }
 
+    //  The library's pictures one paints with: those that repeat, as they say
+    //  how many metres a copy covers (a view through a gate doesn't)
+    pictures(did: string): LibraryEntry[] {
+        return (this.b.deps.libraryList?.(did) ?? []).filter(l => 'picture' === l.kind).flatMap(l => {
+            const variants = l.variants.filter(v => v.metres);
+            return variants.length ? [{ ...l, variants }] : [];
+        });
+    }
+
     //  For space.building: the library, where the hub has one (with
     //  |did|'s own uploads still waiting), and what they may upload
     libraryField(did: string): { library?: LibraryEntry[]; uploads?: UploadRoom } {

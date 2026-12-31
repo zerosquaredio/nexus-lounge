@@ -4,7 +4,7 @@ The eyedropper's third step (hub plan, "Painting models, and an eyedropper"; the
 owner's idea, 2026-12-31): point at a surface, and paint its texture on something
 else. Steps 1 and 2, its colour and its finish, are live.
 
-Status: proposed 2026-12-31; nothing built.
+Status: agreed 2026-12-31 (§8 as recommended). Step A built, on the test hub; the rest not.
 
 ## 1. What the paint keeps
 
@@ -51,6 +51,11 @@ Good for leather, rust or fur; poor for anything with a pattern or words.
 
 ## 4. On the wheel
 
+As built in A: **How it paints** has **Textures** (small pictures to pick from; in a
+headset, a panel of their colours and names), **Texture size** (25% to 400%) and what the
+eyedropper takes. The small ball in the gun's middle isn't built. Typed: `/paint ball with
+wood 2`.
+
 - **Eyedropper takes** gets a third choice: colour, finish and texture.
 - **Textures:** the library's repeating ones and the last few used, as small pictures.
 - **How it paints** gets the size, and drops the texture as it does the finish.
@@ -70,7 +75,8 @@ Good for leather, rust or fur; poor for anything with a pattern or words.
 Laying on from three sides reads each picture three times. So: at Low, the colour
 picture alone, 512 a side; bumps and roughness from Medium; and at most eight
 different textures painted on in one place, the ninth refused. To be measured on a
-phone and the Quest before going live.
+phone and the Quest before going live. (On the owner's PC, at four times the dots, no
+difference could be measured, 2026-12-31; a phone and the Quest are still to be tried.)
 
 ## 7. Steps
 

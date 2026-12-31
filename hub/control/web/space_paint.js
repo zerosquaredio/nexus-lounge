@@ -1,7 +1,7 @@
 //  Painting in the 3D view: which of a model's materials is pointed at (the
 //  paint gun's, and the building bar's), and the eyedropper: the colour a
 //  surface is at a point, by itself, without the room's light on it, and its
-//  finish there (metal, rough, clear, bright).
+//  finish there (metal, rough, clear, bright); or the library's texture on it.
 
 import {
     Color, DoubleSide, MeshBasicMaterial, NoBlending, OrthographicCamera, Vector3, WebGLRenderTarget,
@@ -81,7 +81,7 @@ export class Painting {
         });
     }
 
-    //  The first of |hits| that shows: its {colour, finish} there; or null
+    //  The first of |hits| that shows: its {colour, finish, texture} there; or null
     taken(hits) {
         const hit = hits.find(h => drawn(h) && !this.own(h.object));
         return hit ? this.takenAt(hit) : null;
@@ -108,12 +108,15 @@ export class Painting {
             plain.dispose();
             return got;
         };
-        const own = of(m.map, m.color, m.userData.painted);
+        //  a library picture's by its name (painted on, or a room's floor or walls)
+        const { laid } = m.userData;
+        const own = of(m.map, laid && laid.colour ? new Color(laid.colour) : m.color, m.userData.painted);
         //  what glows by itself (a neon tube, dark when out): its glow
         const lit = m.emissive && m.emissiveIntensity > 0 && m.emissive.getHex() ? of(m.emissiveMap, m.emissive, null) : null;
         const best = lit && Math.max(...lit) > Math.max(...own) ? lit : own;
         return {
             colour: `#${best.map(n => n.toString(16).padStart(2, '0')).join('')}`,
+            ...(laid ? { texture: laid } : {}),
             finish: this.finishAt(hit, m, lit ? (m.emissiveIntensity * Math.max(...lit)) / Math.max(1, ...best) : 0),
         };
     }

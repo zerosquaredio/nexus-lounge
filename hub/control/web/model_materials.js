@@ -69,13 +69,14 @@ export function changedMaterial(m, change) {
 //  What a paint gun's |coat| makes of |m|, over what its builders changed:
 //  glowing in the paint's colour, all over
 export function coatOn(m, coat, built = null) {
-    const change = { ...built, ...coat };
+    //  a texture is of what it's of, not the metal or glass it's laid on
+    const change = { ...built, ...(coat.texture ? { metal: 0, rough: 0.85, clear: 0, bright: 0 } : {}), ...coat };
     if (coat.bright > 0) {
         change.glow = coat.colour;
         change.evenly = true;
     }
     //  (solid already: a leaf cut out by its picture stays so)
-    if (0 === coat.clear && !(built && built.clear) && !(m.transmission > 0 || m.opacity < 1 || m.userData.glass)) {
+    if (0 === change.clear && !(built && built.clear) && !(m.transmission > 0 || m.opacity < 1 || m.userData.glass)) {
         delete change.clear;
     }
     return change;
@@ -83,8 +84,9 @@ export function coatOn(m, coat, built = null) {
 
 //  |whole| ({material: change}) and each part's own (|parts|, {part: {materials}})
 //  put on |model|, a copy as made: a part's own in place of the whole's; and
-//  |paint| (a paint gun's, {material or all: {colour, how, and its finish}}) over either
-export function applyMaterials(model, whole, parts, paint = null) {
+//  |paint| (a paint gun's, {material or all: {colour, how, and its finish}}) over either:
+//  its textures by |lay| (space_textures.js), where there's one
+export function applyMaterials(model, whole, parts, paint = null, lay = null) {
     const made = new Map();
     model.traverse(o => {
         if (!o.isMesh || !o.material) {
@@ -102,7 +104,11 @@ export function applyMaterials(model, whole, parts, paint = null) {
             }
             const key = `${m.uuid} ${JSON.stringify(change)}`;
             if (!made.has(key)) {
-                made.set(key, changedMaterial(m, change));
+                const own = changedMaterial(m, change);
+                if (lay && coat && coat.texture) {
+                    lay(own, coat, model);
+                }
+                made.set(key, own);
             }
             return made.get(key);
         };

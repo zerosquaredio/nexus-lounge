@@ -519,7 +519,7 @@ export class Wearing {
         if (look && look.parts) {
             applyParts(model, look.parts);
         }
-        if (look && (look.parts || look.materials || look.paint) && applyMaterials(model, look.materials, look.parts, look.paint)) {
+        if (look && (look.parts || look.materials || look.paint) && applyMaterials(model, look.materials, look.parts, look.paint, (m, coat, root) => this.v.laying.lay(m, coat, root))) {
             plainGlass(model, !this.v.draws().glass);
             plainMetal(model, !this.v.draws().lit);
         }

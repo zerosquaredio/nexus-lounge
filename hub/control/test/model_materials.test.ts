@@ -164,6 +164,46 @@ describe('a paint gun on a model (1.71)', () => {
         assert.deepEqual(play(), { colour: '#0000ff' });
     });
 
+    it("lays the library's textures on, eight different ones in a place (1.73)", async () => {
+        const { building, model, edit, thing } = made();
+        const id = await thing();
+        await edit({ op: 'facts', thing: id, changes: { colour: 'any' } });
+        const gun = (await edit({ op: 'make', kind: 'tool', tool: 'paint', title: 'gun', at: { x: 0, z: 1.5 } })).ids![0]!;
+        await edit({ op: 'take', thing: gun });
+        const play = () => building.entities().find(x => `built:${id}` === x.id)!.play;
+        const use = async (m: object) => (await edit({ op: 'use', thing: id, ...m })).code;
+        assert.equal(await use({ texture: { name: 'wood' } }), 'tool.texture.none');
+        const variants = Array.from({ length: 10 }, (_, i) => ({ n: i + 1, words: `oak ${i + 1}`, url: '/assets/x', colour: '#9b7b5d', metres: 2 }));
+        building.deps.libraryList = () => [
+            { name: 'wood', about: 'wood', suits: ['floor'], kind: 'picture', default: 1, variants },
+            { name: 'a view', about: 'through a gate', suits: ['wall'], kind: 'picture', default: 1, variants: [{ n: 1, words: 'a street' }] },
+        ];
+        building.deps.library = (name, n = 1, kind) => ('wood' === name && 'picture' === kind && variants[n - 1] ? { name, n, words: `oak ${n}`, suits: ['floor'], colour: '#9b7b5d' } : null);
+        assert.deepEqual((await edit({ op: 'library', suits: 'paint' })).library!.map(l => l.name), ['wood'], 'only what repeats');
+        //  in its own colours; or tinted, on a part, and another size
+        assert.equal(await use({ texture: { name: 'Wood', n: 2 } }), 'tool.covered');
+        assert.deepEqual(play(), { colour: '#9b7b5d', paint: { of: model.sha256, on: { all: { colour: '#9b7b5d', how: 'plain', texture: { name: 'wood', n: 2 } } } } });
+        assert.equal(await use({ texture: { name: 'wood', n: 1, scale: 2 }, colour: 'blue', material: 2 }), 'tool.covered.part');
+        assert.deepEqual(play()!.paint!.on[2], { colour: '#3b7dd8', how: 'plain', texture: { name: 'wood', n: 1, scale: 2 }, tint: true });
+        assert.equal(await use({ texture: { name: 'fur' } }), 'tool.texture.unknown');
+        const before = play();
+        for (const bad of [{}, 'wood', { name: '' }, { name: 'wood', n: 0 }, { name: 'wood', scale: 9 }, { name: 'wood', url: 'https://example.com' }]) {
+            await use({ texture: bad });
+            assert.deepEqual(play(), before, JSON.stringify(bad));
+        }
+        //  typed
+        assert.match(await building.say(Ana, '/paint gate with wood 3'), /covered in oak 3/);
+        assert.match(await building.say(Ana, '/paint gate red'), /is red now/);
+        //  a ninth, on something else, once eight are on others
+        for (let i = 0; i < 8; i++) {
+            const { ids } = await edit({ op: 'make', kind: 'decoration', title: `box ${i}`, at: { x: i - 4, z: -2 } });
+            await edit({ op: 'facts', thing: ids![0], changes: { colour: 'any' } });
+            assert.equal(await use({ thing: ids![0], texture: { name: 'wood', n: i + 1 } }), 'tool.covered');
+        }
+        assert.equal(await use({ texture: { name: 'wood', n: 9 } }), 'tool.texture.many');
+        assert.equal(await use({ texture: { name: 'wood', n: 8 } }), 'tool.covered', 'one there already may');
+    });
+
     it('draws a finish: glowing in the paint, and a picture cut out kept so', () => {
         const bare = new MeshStandardMaterial({ roughness: 1, emissiveMap: new Texture(), alphaTest: 0.5 });
         const neon = changedMaterial(bare, coatOn(bare, { colour: '#ff00ff', how: 'plain', metal: 1, rough: 0.1, clear: 0, bright: 2 }));

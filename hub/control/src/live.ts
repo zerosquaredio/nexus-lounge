@@ -30,6 +30,7 @@
 
 import { Limiter } from './limiter.ts';
 import type { BuildingState } from './building.ts';
+import type { Paint } from './building_materials.ts';
 import type { BuiltEntity, EditReply } from './building_ops.ts';
 import type { PartsData } from './building_parts.ts';
 import { boardActedThrough, notThroughBoard, throughBoard } from './through_board.ts';
@@ -634,6 +635,16 @@ function filledWith(s: Pick<LiveSources, 'looks'>, fill: GateFill): GateFill & {
     return { ...fill, ...(image ? { image } : {}) };
 }
 
+//  A thing's paint with its textures' files: one the library has no more
+//  leaves its colour
+function laidOut(s: Pick<LiveSources, 'looks'>, paint: Paint): Paint {
+    const on = Object.entries(paint.on).map(([m, { texture, ...coat }]) => {
+        const picture = texture && s.looks?.libraryLook(texture.name, texture.n, 'picture');
+        return [m, picture ? { ...coat, texture: { ...texture, url: picture.url, metres: picture.metres ?? 1, ...(picture.credit ? { credit: picture.credit } : {}) } } : coat];
+    });
+    return { of: paint.of, on: Object.fromEntries(on) as Paint['on'] };
+}
+
 //  A board's room's furniture, each piece in its own model (checked as a
 //  board's look: looks.ts ownLook), drawn as made; a piece whose model
 //  isn't kept yet, or failed, left out
@@ -1004,6 +1015,9 @@ export function buildState(s: LiveSources, visits: Visit[] = [], uses: Use[] = [
                     const { paint, ...play } = rest.play ?? {};
                     //  (of none, a plain shape's finish)
                     const painted = paint && paint.of === (m ? m.sha256 : '') ? paint : null;
+                    if (painted && rest.play) {
+                        rest.play = { ...play, paint: laidOut(s, painted) };
+                    }
                     if (paint && !painted) {
                         Object.keys(play).length ? (rest.play = play) : delete rest.play;
                     }

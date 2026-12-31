@@ -95,6 +95,9 @@ ${RoomSoundCss}
 .paint-box { position: absolute; z-index: 41; box-sizing: border-box; max-height: calc(100% - 8px); overflow: auto; padding: .5rem; display: flex; flex-direction: column; gap: .4rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: .5rem; }
 .paint-box .swatch { flex: none; width: 5rem; height: 2.2rem; padding: 0; border: 1px solid var(--line); border-radius: .35rem; }
 .paint-box .swatch:hover, .paint-box .swatch:focus-visible { outline: 2px solid var(--fg); }
+.paint-box.textures { display: grid; grid-template-columns: repeat(auto-fill, 4rem); width: 23rem; max-width: calc(100% - 8px); }
+.paint-box.textures .swatch { width: 4rem; height: 4rem; }
+.paint-box.textures button:not(.swatch) { grid-column: 1 / -1; }
 .paint-box.mixer { width: 15rem; max-width: calc(100% - 8px); }
 .paint-box .square { position: relative; flex: none; height: 9rem; border-radius: .35rem; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); }
 .paint-box .dot { position: absolute; width: .9rem; height: .9rem; box-sizing: border-box; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; }
@@ -512,6 +515,8 @@ ${WorldCss}
 .space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
 .space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
+/* (on a phone held upright, above the drawer's tab) */
+@media (orientation: portrait) { .world.drawn:not(.windowed) .space-3d .by { bottom: calc(max(.6rem, env(safe-area-inset-bottom)) + 2.6rem); max-width: calc(100% - 1rem); box-sizing: border-box; } }
 /* a game at an arcade's terminal (web/arcade_play.js), over the whole page */
 .game-view { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #000; }
 /* (hidden, not gone: its frame keeps its size, and the game its place) */

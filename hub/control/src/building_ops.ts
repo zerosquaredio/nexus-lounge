@@ -5,7 +5,7 @@
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
 import type { FigureInfo, Fitting } from './building_figures.ts';
-import { type MaterialAsk, type Finish, finishAsked, type MaterialChanges, materialsAsked, type Paint } from './building_materials.ts';
+import { type MaterialAsk, type Finish, finishAsked, type MaterialChanges, materialsAsked, type Paint, textureAsked } from './building_materials.ts';
 import { type PartAsk, type PartChange, type Parting, partsAsked, type PartsData } from './building_parts.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
@@ -343,6 +343,9 @@ export interface EditOp {
     how?: string;
     //  and with what finish (metal, rough, clear, bright), else the thing's own
     finish?: Finish;
+    //  and a picture of the library's laid on it: in its own colours, or tinted
+    //  where |colour| is said too (building_materials.ts)
+    texture?: { name: string; n?: number; scale?: number };
     //  step 10e, for facts: its reactions (the whole list; empty, none),
     //  and how it flies: lift (0 to 0.95), drift (0 to 3 m/s)
     reacts?: Reaction[];
@@ -586,6 +589,8 @@ export interface LibraryPick {
     size?: { x: number; y: number; z: number };
     //  and where its foot is in its file (asFile)
     foot?: { x: number; y: number; z: number };
+    //  a picture's: its colour, taken all together
+    colour?: string;
 }
 //  the library as the build panel shows it
 export interface LibraryEntry {
@@ -596,7 +601,9 @@ export interface LibraryEntry {
     kind: 'model' | 'picture';
     default: number;
     //  mine: the builder's own upload, waiting for a curator
-    variants: { n: number; words: string; mine?: boolean }[];
+    //  and a picture's file, its colour taken all together, and how many
+    //  metres one copy of it covers
+    variants: { n: number; words: string; mine?: boolean; url?: string; colour?: string; metres?: number }[];
 }
 //  A builder's room to upload their own looks (decision 5): whether each
 //  waits for a curator, and their quota and what they've used, in bytes
@@ -734,6 +741,8 @@ export interface EditReply {
     asks?: AskInfo[];
     //  to a change, in build mode: what may be taken back or done again now
     undoing?: Undoing;
+    //  to library, asked what one may paint with (suits: paint): its pictures
+    library?: LibraryEntry[];
 }
 
 //  What to change of how a standing avatar is drawn: its height (metres;
@@ -925,6 +934,13 @@ export function checkOp(raw: unknown): EditOp | string {
             return 'finish';
         }
         op.finish = finish;
+    }
+    if (undefined !== m.texture) {
+        const texture = textureAsked(m.texture);
+        if (!texture) {
+            return 'texture';
+        }
+        op.texture = texture;
     }
     if (undefined !== m.size) {
         const a = m.size as Record<string, unknown> | null;

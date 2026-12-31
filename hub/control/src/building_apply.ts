@@ -219,6 +219,11 @@ export class BuildingApply {
         const asking = 'line' in input ? ('floor' === name || 'walls' === name || 'scene' === name) && /\?\s*$/.test(rest) : 'library' === input.op.op;
         if (asking) {
             const ask = 'line' in input ? { suits: 'floor' === name ? 'floor' : 'scene' === name ? 'room' : 'wall', name: unquote(rest.replace(/\?\s*$/, '')).trim().toLowerCase() } : { suits: input.op.suits ?? '', name: (input.op.name ?? '').trim().toLowerCase() };
+            //  what a paint gun may lay on: any picture there is
+            if ('paint' === ask.suits) {
+                const library = this.b.kits.pictures(did);
+                return { ...(library.length ? said('build.library.names', t('build.library.names', { what: ask.suits, list: library.map(l => l.name).join(', ') })) : said('build.library.none', t('build.library.none'))), library };
+            }
             return this.b.kits.librarySaid(did, ask.suits, ask.name, t);
         }
         const builds = this.b.deps.rights.mayBuild(me, place.id);
