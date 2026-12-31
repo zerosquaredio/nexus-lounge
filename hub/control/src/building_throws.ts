@@ -10,6 +10,7 @@ import { isEmpty } from './building_under.ts';
 import { turnOfStand } from './building_wholes.ts';
 import { legAt, type Loose } from './carrying.ts';
 import type { Vec } from './physics.ts';
+import type { Stand } from '../web/stands.js';
 import type { ModelShape, ModelShapes } from './shapes.ts';
 import { point, type Point } from './space.ts';
 import { about, type Body, type Lies, type Solid, type Throwing, type Thrown, times, type Turn, turned, turnFacing, upOf } from './throwing.ts';
@@ -73,6 +74,12 @@ export class BuildingThrows {
         void Promise.all([t.engine.ready(), t.shapes.want(this.files(placeId))]).then(() => t.engine.warm(placeId, () => this.solids(placeId)));
     }
 
+    //  The shapes in |placeId| read, for when something's put on another
+    //  there while building (building_rests.ts)
+    read(placeId: string): void {
+        void this.b.deps.throws?.shapes.want(this.files(placeId));
+    }
+
     //  the files of the models in |placeId|
     private files(placeId: string): string[] {
         return this.things(placeId, true).flatMap(({ i }) => this.b.deps.throws!.model(i.data) ?? []);
@@ -120,6 +127,38 @@ export class BuildingThrows {
         const k = Math.min((c * box.x + s * box.z) / (shape.size.x || 1), box.y / (shape.size.y || 1), (s * box.x + c * box.z) / (shape.size.z || 1));
         const [x, y, z] = [shape.size.x * k, shape.size.y * k, shape.size.z * k];
         return { box, worn: { shape, sha256: sha256!, scale: k, turn: about('y', -front), size: { x: c * x + s * z, y, z: s * x + c * z } } };
+    }
+
+    //  How high the tops (and undersides) of |i|, which stands as |stand|
+    //  says, are at |spot|: of its model's shape where that's known, else of
+    //  its size box
+    topsOf(i: Instance, stand: Stand, spot: { x: number; z: number }): number[] {
+        const own = this.b.deps.throws ? this.drawn(i, 1) : null;
+        if (own?.worn) {
+            const { shape, scale, turn: front } = own.worn;
+            const lean = stand.tilt ? times(about('x', rad(stand.tilt.forward)), about('z', rad(stand.tilt.side))) : null;
+            const facing = turnFacing(stand.facing);
+            const whole = times(lean ? times(facing, lean) : facing, front);
+            const v = (n: number) => {
+                const p = turned(whole, { x: shape.verts[n * 3]! * scale, y: shape.verts[n * 3 + 1]! * scale, z: shape.verts[n * 3 + 2]! * scale });
+                return { x: p.x + stand.at.x - spot.x, y: p.y + stand.at.y, z: p.z + stand.at.z - spot.z };
+            };
+            const out: number[] = [];
+            for (let k = 0; k + 2 < shape.tris.length; k += 3) {
+                const [a, b, c] = [v(shape.tris[k]!), v(shape.tris[k + 1]!), v(shape.tris[k + 2]!)];
+                const [ab, bc, ca] = [a.x * b.z - a.z * b.x, b.x * c.z - b.z * c.x, c.x * a.z - c.z * a.x];
+                const all = ab + bc + ca;
+                if (all && ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0))) {
+                    out.push((a.y * bc + b.y * ca + c.y * ab) / all);
+                }
+            }
+            return out;
+        }
+        //  (a leaning box has no top to stand on)
+        const box = (i.data.size as Vec | undefined) ?? KindSizes[String(i.data.kind)] ?? KindSizes.decoration!;
+        //  (turnFacing's way back is turnFacing the other way)
+        const p = turned(turnFacing(-stand.facing), { x: spot.x - stand.at.x, y: 0, z: spot.z - stand.at.z });
+        return !stand.tilt && Math.abs(p.x) <= box.x / 2 && Math.abs(p.z) <= box.z / 2 ? [stand.at.y + box.y] : [];
     }
 
     //  What a thrown thing meets in |placeId|; or |but|, one settling there

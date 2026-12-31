@@ -231,6 +231,7 @@ export class BuildingApply {
             //  where edits would go: the draft open here, the place itself,
             //  or a new draft if there's room for one
             const full = drafting || builds || !this.b.deps.drafts ? null : this.b.drafts.draftsFull(did, t);
+            this.b.throwing.read(place.id);
             const mode = drafting ? 'draft' : builds ? 'live' : !this.b.deps.drafts ? null : full ? 'full' : 'draft';
             return mode ? { ...reply, build: { mode, ...(full ? { why: full.said } : {}) } } : reply;
         }
@@ -359,10 +360,10 @@ export class BuildingApply {
                           did,
                           `made ${name} (${kind})`
                       );
-                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }] });
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }] }, [], true);
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
-                return r('build.made', { thing: cap(withArticle(name, 'a')), id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
+                return this.b.rests.said(r('build.made', { thing: cap(withArticle(name, 'a')), id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]), place.id, [made.id], new Map(), t);
             }
             case 'clone': {
                 //  another like it (build_arcade_parts.md, step 2): all that was
@@ -405,12 +406,13 @@ export class BuildingApply {
                     return r('build.group.fit');
                 }
                 const ids = this.b.grouping.copies(did, place, all, i => (i === thing ? { at: fits.at as Point, facing } : { at: i.data.at as Point, facing: Number(i.data.facing ?? 0) }));
-                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: ids[0]! }] }, ids.slice(1).map(id => ({ before: null, id })));
+                const over = this.b.rests.unders(place.id, [ids[0]!]);
+                this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: ids[0]! }] }, ids.slice(1).map(id => ({ before: null, id })), true);
                 const made = this.b.kits.resolve(this.b.sp.byId(ids[0]!)!);
                 const name = title(made);
                 this.b.last.set(did, made.id);
                 this.b.deps.changed?.();
-                return r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]);
+                return this.b.rests.said(r('build.cloned', { thing: the(thing), copy: name, id: made.id, where: this.b.whereIn(lang, made, place, t) }, [made.id]), place.id, [made.id], over, t);
             }
             case 'under':
                 return this.b.under.apply(did, op, place, t);
@@ -470,6 +472,7 @@ export class BuildingApply {
                 }
                 data = fits;
                 const note = moved ? 'moved' : turnedToo ? 'turned' : 'tilted';
+                const over = this.b.rests.unders(place.id, [thing.id]);
                 const after = this.b.change(did, place.id, thing, data, `${note} ${title(thing)}`);
                 //  placed, turned or leaned by its builders: it's where they
                 //  put it, even where it was already (§10.9)
@@ -481,7 +484,7 @@ export class BuildingApply {
                     return tl ? r('build.tilted', { thing: the(after), forward: tl.forward, side: tl.side }) : r('build.level', { thing: the(after) });
                 }
                 return moved
-                    ? r('build.moved', { thing: the(after), where: this.b.whereIn(lang, after, place, t) })
+                    ? this.b.rests.said(r('build.moved', { thing: the(after), where: this.b.whereIn(lang, after, place, t) }), place.id, [thing.id], over, t)
                     : r('build.turned', { thing: the(after), faces: this.b.facesIn(after, place, t) });
             }
             case 'facts': {

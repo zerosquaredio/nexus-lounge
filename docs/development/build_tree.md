@@ -6,7 +6,7 @@ of step 2 its first three pieces (§6). It's the second step of the plan's "One 
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's four pieces live that day |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's four pieces live that day; the fifth on the test hub, 2026-12-31 |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -197,6 +197,23 @@ Of piece 4, as built:
 screen, seen from behind, can fill the view) faded out; kits made of a whole, a whole exported as one file for Blender, a whole
 saved to one's node and brought out elsewhere (Resonite's inventory), parts given
 names of one's own (many models' parts are called things like `polySurface97`), and step 3.
+
+Piece 5, as built (2026-12-31, on the test hub): **what a thing is put on, it goes under**
+(`src/building_rests.ts`).
+
+- **When:** a builder makes, moves or copies something, alone or with others. Not when it's
+  only turned or resized, nor in play. It's part of the same step, so one Undo takes both back.
+- **On what:** its foot within 6 cm of a top under its middle. The top is that of the
+  model's own shape where the hub has read it (a chair's seat, not its back), else of its
+  size box. Not a sign, a light, a tool, an avatar or a partition; nothing lower than 15 cm (a rug)
+  or wider than 3 m both ways (a stage); nor something it's half as long again as.
+- **Put elsewhere,** it comes out from under what it stood on. One put under something by
+  hand, without standing on it, stays under it; so does one in a group, unless what it's
+  put on is in that group too.
+- **Taken out by hand,** it's left out (`apart` in its data) until it has stood elsewhere.
+- **In the 3D view,** something carried, or raised by its arrow, is set down on a top within
+  15 cm beneath or above it (6 cm by a hand in VR); Alt leaves it exactly where it is. The
+  grid's steps of 25 cm would leave it hanging over most tables.
 
 ## 7. Decided (the owner, 2026-12-30)
 

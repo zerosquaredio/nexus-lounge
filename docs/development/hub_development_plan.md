@@ -1521,12 +1521,14 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   eye level is things. The speed suits the owner, who needs no circling round a thing
   (2026-12-31). Later: a controller's button for Fly.
 - **What stands on a thing goes with it** (the owner's, 2026-12-31: the workshop's coffee
-  table moved, its mug stayed in the air). Proposed: something small set down on
-  a table, a desk or a shelf while building is put under it by itself, and said so; **Take
-  out** undoes that. Not on a rug, a floor or a platform, whose furniture stays. What was
-  placed before things could be under others is joined once, by hand: the mug to the
-  coffee table, the planes to the table, the radio, the laptop and the tracer to the wired desk;
-  other places to be looked through.
+  table moved, its mug stayed in the air). **On the test hub, 2026-12-31**
+  ([build_tree.md](build_tree.md) §6, piece 5): something set down on a table, a desk or a
+  shelf while building goes under it by itself, and is said to; put elsewhere, it comes
+  off again. What was placed before that was joined by hand in the live workshop, 2026-12-31:
+  the mug, the planes, the radio, the laptop and the tracer. Left there: the three tools on
+  the tool rack. No other place has anything standing on another built thing. Later:
+  several things carried at once set down on a top too (now they keep the grid's heights),
+  and what's inflated in play.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 

@@ -22,7 +22,7 @@ export const GroupActs = ['move', 'copy', 'remove', 'join'] as const;
 export function rejoined(data: Record<string, unknown>, ids: ReadonlyMap<string, string>): Record<string, unknown> {
     const out = { ...data };
     let any = false;
-    for (const k of ['casts', 'server']) {
+    for (const k of ['casts', 'server', 'apart']) {
         const id = ids.get(String(data[k]));
         if (id) {
             out[k] = id;
@@ -130,11 +130,11 @@ export class BuildingGroup {
                 }
             });
             const code = by && (by.x || by.z || by.y) ? 'build.group.moved' : 'build.group.turned';
-            return this.done(did, place, raw.map(before => ({ before, id: before.id })), r(code, { count: things.length }));
+            return this.done(did, place, raw.map(before => ({ before, id: before.id })), r(code, { count: things.length }), t);
         }
         const all = this.copies(did, place, things, (thing, n) => ({ at: to[n]!, facing: facing(thing) }));
         this.b.last.set(did, all[all.length - 1]!);
-        return this.done(did, place, all.map(id => ({ before: null, id })), r('build.group.copied', { count: all.length }, all));
+        return this.done(did, place, all.map(id => ({ before: null, id })), r('build.group.copied', { count: all.length }, all), t);
     }
 
     //  Another like each of |things|, where |stands| says, joined to each other
@@ -166,8 +166,14 @@ export class BuildingGroup {
         return [...made.values()];
     }
 
-    private done(did: string, place: Place, things: { before: Instance | null; id: string }[], reply: EditReply): EditReply {
-        this.b.undoing.remember(did, { place: place.id, things });
+    //  |placed|: put where they are now, on whatever is there
+    private done(did: string, place: Place, things: { before: Instance | null; id: string }[], reply: EditReply, placed?: T): EditReply {
+        const ids = things.map(x => x.id);
+        const was = placed && this.b.rests.unders(place.id, ids);
+        this.b.undoing.remember(did, { place: place.id, things }, [], !!placed);
+        if (was) {
+            reply = this.b.rests.said(reply, place.id, ids, was, placed);
+        }
         this.b.deps.changed?.();
         return reply;
     }

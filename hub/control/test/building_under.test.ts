@@ -38,6 +38,10 @@ async function made() {
         const r = await b.edit(Ana, { op: 'make', kind: 'decoration', title, at });
         assert.ok(r.ok, r.said);
         await b.edit(Ana, { op: 'facts', thing: r.ids![0], size });
+        //  (what it stands on it goes under by itself: building_rests.test.ts)
+        if (store.byId(r.ids![0]!)?.data.under) {
+            await b.edit(Ana, { op: 'under', thing: r.ids![0], out: true });
+        }
         return r.ids![0]!;
     };
     const at = (id: string) => store.byId(id)?.data.at as Vec;

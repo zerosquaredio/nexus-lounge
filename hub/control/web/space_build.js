@@ -3,7 +3,7 @@
 
 import {
     BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Group, LineBasicMaterial,
-    LineSegments, Mesh, MeshBasicMaterial, OctahedronGeometry, Plane, RingGeometry, SphereGeometry, Vector2,
+    LineSegments, Mesh, MeshBasicMaterial, OctahedronGeometry, Plane, Raycaster, RingGeometry, SphereGeometry, Vector2,
     Vector3,
 } from '../vendor/three/build/three.module.js';
 import { outlineOf, turnOf as wallTurn } from './room_shape.js';
@@ -25,6 +25,11 @@ const LeanStep = 5;
 const LeanMost = 90;
 const NearLevel = 0.08;
 const HardlyMoved = 0.02;
+//  this near the top of something beneath it, set down on it: by the pointer,
+//  whose steps are coarse, and by a hand; looked for no more often than this
+const SetsDown = 0.15;
+const SetsDownByHand = 0.06;
+const TopMs = 60;
 
 const snapTo = (v, fine) => (fine ? Math.round(v * 100) / 100 : Math.round(v / Grid) * Grid);
 
@@ -605,7 +610,11 @@ export class Builder {
         }
         const p = outlineOf(zone.layout.size).inside({ x: snap(at.x), z: snap(at.z) });
         let y = snap(Math.max(this.v.low || 0, Math.min(this.v.ceiling || WallHeight, at.y)));
-        if (d.built) {
+        //  (while building: set down on what's close beneath it)
+        const top = d.play || d.group || e.altKey ? null : this.topNear(d, p.x, at.y, p.z, e.ray ? SetsDownByHand : SetsDown);
+        if (null !== top) {
+            y = top;
+        } else if (d.built) {
             //  (by a hand: on the floor, or as high as it was, when near that)
             y = [d.from.y, 0].find(n => Math.abs(y - n) < NearLevel) ?? y;
         }
@@ -614,6 +623,31 @@ export class Builder {
             return;
         }
         d.preview = { x: p.x, y, z: p.z, ...(undefined !== d.shown ? { facing: d.shown } : {}) };
+    }
+
+    //  The top of something built no more than |by| above or below |y| at
+    //  |x|, |z|, for what drag |d| has to be set down on; null if there's none
+    topNear(d, x, y, z, by) {
+        const now = performance.now();
+        const was = d.top;
+        if (was && was.x === x && was.z === z && was.y === y) {
+            return was.top;
+        }
+        if (was && now - was.t < TopMs) {
+            return null !== was.top && Math.abs(was.top - y) <= by ? was.top : null;
+        }
+        this.down ??= new Raycaster();
+        this.down.camera = this.v.camera;
+        this.down.set(new Vector3(x, y + by, z), new Vector3(0, -1, 0));
+        this.down.far = 2 * by;
+        const along = this.alongWith(d);
+        const near = [...this.v.movers].filter(([id, m]) => {
+            const s = m.item.size;
+            return id !== d.id && !along.has(id) && 'built' === m.group.userData.kind && 'figure' !== m.item.kind && (!s || Math.hypot(m.group.position.x - x, m.group.position.z - z) <= Math.hypot(s.x, s.y, s.z));
+        });
+        const hit = this.down.intersectObjects(near.map(([, m]) => m.group), true).find(h => h.object.isMesh && h.face && !unseen(h, 'built') && Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).y) > 0.7);
+        d.top = { x, y, z, t: now, top: hit ? Math.round(hit.point.y * 100) / 100 : null };
+        return d.top.top;
     }
 
     //  A hand's hold: what it holds turned |deg| further
@@ -776,7 +810,7 @@ export class Builder {
                 this.groupTo(d, { x: 0, y: snapTo(y - d.from.y, fine), z: 0 }, 0);
                 return;
             }
-            d.preview = { x: d.from.x, y: snapTo(y, fine), z: d.from.z };
+            d.preview = { x: d.from.x, y: (fine ? null : this.topNear(d, d.from.x, y, d.from.z, SetsDown)) ?? snapTo(y, fine), z: d.from.z };
         } else if ('gate' === d.kind) {
             //  along any wall
             const at = this.grabbed(e, d);

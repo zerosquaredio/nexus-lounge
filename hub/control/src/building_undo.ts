@@ -61,15 +61,18 @@ export class BuildingUndo {
     //  A change just made by |did|, to be taken back; what they had taken back
     //  here before it can't be done again. What's under the things changed goes
     //  along (building_under.ts), one change with them; |along|: others changed
-    //  with it already
-    remember(did: string, change: Change, along: Was<Instance>[] = []): void {
+    //  with it already; |placed|: they were put where they are now, so go
+    //  under what they stand on there (building_rests.ts), as part of it
+    remember(did: string, change: Change, along: Was<Instance>[] = [], placed = false): void {
         const scope = this.scopeOf(this.b.sp);
         //  (said of what was asked for, not of all that went along with it)
         const what = this.whatOf(change);
+        const put = placed ? (change.things ?? []) : [];
         if (change.things) {
             change = { ...change, things: [...change.things, ...along] };
             change = { ...change, things: [...change.things!, ...this.b.under.follow(did, change)] };
         }
+        this.b.rests.follow(did, change.place, put);
         if (this.b.sp === this.b.store) {
             this.b.removed.keep(did, change.place, (change.things ?? []).flatMap(x => (x.before && !this.b.sp.byId(x.id) ? [x.before] : [])));
         }

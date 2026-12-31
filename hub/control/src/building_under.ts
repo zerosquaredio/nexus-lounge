@@ -69,7 +69,7 @@ export class BuildingUnder {
         this.b = b;
     }
 
-    private rawsIn(place: string): Instance[] {
+    rawsIn(place: string): Instance[] {
         return this.b.sp.instances(place).filter(isBuilt);
     }
 
@@ -299,11 +299,12 @@ export class BuildingUnder {
         this.keep(this.work(now, new Map(), true), did, note);
     }
 
-    private release(list: Instance[], did: string, note: string): Was<Instance>[] {
+    release(list: Instance[], did: string, note: string, apart?: Map<string, string | null>): Was<Instance>[] {
         this.b.wholes.leave(list);
         return list.map(raw => {
             const { under: _, ...data } = raw.data;
-            this.b.sp.update(raw.id, raw.place, data, did, note);
+            const from = apart?.get(raw.id);
+            this.b.sp.update(raw.id, raw.place, from ? { ...data, apart: from } : data, did, note);
             return { before: raw, id: raw.id };
         });
     }
@@ -334,7 +335,9 @@ export class BuildingUnder {
             if (!from.length) {
                 return r('build.under.not', { thing: named(ids[0]!) });
             }
-            const was = this.release(from.map(id => by.get(id)!), did, 'taken out');
+            //  (and not put back under it for standing on it: building_rests.ts)
+            const apart = new Map(from.map(id => [id, this.b.rests.apartFrom(place.id, by.get(id)!)]));
+            const was = this.release(from.map(id => by.get(id)!), did, 'taken out', apart);
             this.b.undoing.remember(did, { place: place.id, things: was });
             this.b.deps.changed?.();
             return 1 === from.length ? r('build.under.out', { thing: named(from[0]!) }) : r('build.under.out.many', { count: from.length });
@@ -350,60 +353,75 @@ export class BuildingUnder {
         if (!put.length) {
             return r('build.under.already', { thing: named(ids[0]!), top: lower(top) });
         }
-        const no = this.tooMany(place, raws, put, over, 0, t);
+        const no = this.tooMany(place.id, raws, put, over, 0);
         if (no) {
-            return no;
+            return r(no.code, { max: no.max });
         }
-        this.b.undoing.remember(did, { place: place.id, things: this.putUnder(did, place, put.map(id => by.get(id)!), by.get(top)!) });
+        this.b.undoing.remember(did, { place: place.id, things: this.putUnder(did, place.id, put.map(id => by.get(id)!), by.get(top)!) });
         this.b.deps.changed?.();
         return 1 === put.length ? r('build.under.put', { thing: named(put[0]!), top: lower(top) }) : r('build.under.put.many', { count: put.length, top: lower(top) });
     }
 
     //  Why |put|, and what's under each, can't go under the first of |over|
     //  (what that is under after it), |more| new ones in between; null if they can
-    private tooMany(place: Place, raws: Instance[], put: string[], over: string[], more: number, t: T): EditReply | null {
-        const r = replier(t);
+    private tooMany(place: string, raws: Instance[], put: string[], over: string[], more: number): { code: string; max: number } | null {
         const root = over.at(-1);
-        const whole = new Set((root ? [root, ...put] : put).flatMap(id => [id, ...this.below(place.id, id, raws).map(i => i.id)]));
+        const whole = new Set((root ? [root, ...put] : put).flatMap(id => [id, ...this.below(place, id, raws).map(i => i.id)]));
         if (whole.size + more > MaxWhole) {
-            return r('build.under.many', { max: MaxWhole });
+            return { code: 'build.under.many', max: MaxWhole };
         }
-        return over.length + more + Math.max(...put.map(id => this.levels(raws, id))) > MaxDepth ? r('build.under.deep', { max: MaxDepth }) : null;
+        return over.length + more + Math.max(...put.map(id => this.levels(raws, id))) > MaxDepth ? { code: 'build.under.deep', max: MaxDepth } : null;
+    }
+
+    //  Whether |id| may go under |top|: neither round in a ring, nor too many
+    mayGo(place: string, id: string, top: string): boolean {
+        const raws = this.rawsIn(place);
+        const over = [top, ...this.above(raws, top)];
+        return !over.includes(id) && !this.tooMany(place, raws, [id], over, 0);
     }
 
     //  How |raw| stands here now: one carried here and lying where it was put
     //  (or along with what was), there
-    private standsNow(place: Place, raw: Instance): Stand {
+    private standsNow(place: string, raw: Instance): Stand {
+        return this.liesNow(place, raw) ?? standOf(this.b.resolve(raw));
+    }
+
+    //  The same; null for one in someone's hands, in the air or elsewhere
+    liesNow(place: string, raw: Instance): Stand | null {
         const { wholes } = this.b;
         const l = this.b.sp === this.b.store ? wholes.rowOf(raw.id) : null;
-        const now = l && !l.held && !legAt(l, this.b.now()) ? wholes.nowOf(raw.id) : null;
-        return standOf(now?.place === place.id ? this.b.resolve(now.i) : this.b.resolve(raw));
+        if (!l) {
+            return standOf(this.b.resolve(raw));
+        }
+        const now = l.held || legAt(l, this.b.now()) ? null : wholes.nowOf(raw.id);
+        return now?.place === place ? standOf(this.b.resolve(now.i)) : null;
     }
 
     //  Each of |put| kept as under |top|, standing where it stands
-    private putUnder(did: string, place: Place, put: Instance[], top: Instance): Was<Instance>[] {
+    putUnder(did: string, place: string, put: Instance[], top: Instance): Was<Instance>[] {
         const on = this.b.resolve(top);
         const topNow = this.standsNow(place, top);
         return put.map((raw): [Instance, Stand] => [raw, this.standsNow(place, raw)]).map(([raw, now]) => {
             const i = this.b.resolve(raw);
             const from = standsFrom(topNow, now);
-            const { tilt: _, ...rest } = i.data;
+            const { apart: _a, ...own } = i.data;
+            const { tilt: _, ...rest } = own;
             //  its place is from where the other belongs, wherever that is now
             const home = sameStand(topNow, standOf(on)) ? now : standsAt(standOf(on), from);
             const data = {
                 ...(sameStand(home, standOf(i))
-                    ? i.data
+                    ? own
                     : { ...rest, at: { x: to(home.at.x, 4), y: to(home.at.y, 4), z: to(home.at.z, 4) }, facing: norm(home.facing), ...(leans(home.tilt) ? { tilt: home.tilt } : {}) }),
                 under: { id: top.id, ...from } satisfies Under,
             };
             if (this.b.sp === this.b.store) {
                 //  (that's its place now)
                 const l = this.b.loose.get(raw.id);
-                if (l && !l.held && !legAt(l, this.b.now()) && l.place === place.id) {
+                if (l && !l.held && !legAt(l, this.b.now()) && l.place === place) {
                     this.b.loose.forget(raw.id);
                 }
             }
-            this.b.sp.update(raw.id, place.id, this.b.asKept(raw, data), did, `put ${title(i)} under ${title(on)}`);
+            this.b.sp.update(raw.id, place, this.b.asKept(raw, data), did, `put ${title(i)} under ${title(on)}`);
             return { before: raw, id: raw.id };
         });
     }
@@ -427,17 +445,17 @@ export class BuildingUnder {
         const put = ids.filter(id => !this.above(raws, id).some(a => ids.includes(a)));
         const tops = new Set(put.map(id => underOf(by.get(id)!)?.id));
         const top = 1 === tops.size ? by.get([...tops][0] ?? '') : undefined;
-        const no = this.tooMany(place, raws, put, top ? [top.id, ...this.above(raws, top.id)] : [], 1, t);
+        const no = this.tooMany(place.id, raws, put, top ? [top.id, ...this.above(raws, top.id)] : [], 1);
         if (no) {
-            return no;
+            return r(no.code, { max: no.max });
         }
-        const spots = put.map(id => this.standsNow(place, by.get(id)!).at);
+        const spots = put.map(id => this.standsNow(place.id, by.get(id)!).at);
         const mean = (k: 'x' | 'z') => to(spots.reduce((n, p) => n + p[k], 0) / spots.length, 2);
         const at = { x: mean('x'), y: to(Math.min(...spots.map(p => p.y)), 2), z: mean('z') };
         const size = { x: EmptySize, y: EmptySize, z: EmptySize };
         const under = top && { under: { id: top.id, ...standsFrom(standOf(this.b.resolve(top)), { at, facing: 0 }) } satisfies Under };
         const made = this.b.sp.add('kind:decoration', place.id, { kind: 'decoration', title: name, empty: true, size, at, facing: 0, ...under, by: did }, did, `made ${name}, to put things together under`);
-        const was = this.putUnder(did, place, put.map(id => by.get(id)!), made);
+        const was = this.putUnder(did, place.id, put.map(id => by.get(id)!), made);
         this.b.undoing.remember(did, { place: place.id, things: [{ before: null, id: made.id }, ...was] });
         this.b.last.set(did, made.id);
         this.b.deps.changed?.();

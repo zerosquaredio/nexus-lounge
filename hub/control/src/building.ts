@@ -53,6 +53,7 @@ import { BuildingApply } from './building_apply.ts';
 import { BuildingParse } from './building_parse.ts';
 import { BuildingGroup } from './building_group.ts';
 import { BuildingRemoved } from './building_removed.ts';
+import { BuildingRests } from './building_rests.ts';
 import { BuildingUnder, isEmpty, underOf } from './building_under.ts';
 import { BuildingUndo, type Undoing } from './building_undo.ts';
 import { BuildingKits } from './building_kits.ts';
@@ -222,6 +223,7 @@ export class Building {
     readonly parts = new BuildingParts(this);
     readonly undoing = new BuildingUndo(this);
     readonly under = new BuildingUnder(this);
+    readonly rests = new BuildingRests(this);
     readonly removed = new BuildingRemoved(this);
     readonly throwing = new BuildingThrows(this);
     //  what's carried and thrown with all under it
@@ -1085,7 +1087,7 @@ export class Building {
                 this.loose.set({ ...l, play: { ...l.play, attrs } });
             }
         }
-        this.undoing.remember(did, { place: placeId, things: [{ before: raw, id: thing.id }], ...(wore ? { wore } : {}) });
+        this.undoing.remember(did, { place: placeId, things: [{ before: raw, id: thing.id }], ...(wore ? { wore } : {}) }, [], stableKey(raw.data.at) !== stableKey(full.at));
         this.last.set(did, thing.id);
         this.deps.changed?.();
         return this.kits.resolve(after);
