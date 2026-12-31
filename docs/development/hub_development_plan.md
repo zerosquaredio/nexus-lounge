@@ -1530,7 +1530,7 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   several things carried at once set down on a top too (now they keep the grid's heights),
   and what's inflated in play.
 - **The paint gun's colours, and models for the hand-held tools** (2026-12-31, the user's idea;
-  built on the test hub, not live yet). Holding the paint gun, its wheel has the colour in it in
+  live the same day). Holding the paint gun, its wheel has the colour in it in
   the middle, the common colours round that, the last ten used (this browser's own list) and
   any other: mixed in a small window, or typed as `#d33b3b` or `211, 59, 59`. In a headset the
   list and the mixer are panels by the hand. A colour chosen is the gun's own until it goes

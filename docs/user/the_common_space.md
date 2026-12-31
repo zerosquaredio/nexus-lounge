@@ -1015,13 +1015,24 @@ stop it, and it doesn't knock things over. A paper plane glides, and in
 a weightless or round place a thing flies as before, past the furniture.
 
 **Tools:** a paint gun, an inflator and a grabber are things you pick
-up. Holding one, its panel has **Paint…** (choose a colour), **Grow…**
+up. Holding one, its panel has **Paint** and **Colour…**, **Grow…**
 and **Shrink…**, or **Grab…**: then click the thing. Typed: `/paint ball
 red`, `/inflate ball`, `/deflate ball`, `/grab ball` (then `/throw` to
 launch it, `/drop` to let it go). A thing can only be painted or resized
 if its builders allow it (its panel's **Painted in play by** and
 **Resized in play by**, or `/changes ball colour any, size any`). A
 reset puts it back as it was.
+
+**The paint gun's colours:** holding it, press the middle button (R, or
+**Colour…** in its panel; B or Y in a headset). The middle of the wheel is
+the colour in the gun, which everyone sees in its cup; round it are the
+common colours. **🕘** lists the last ten you painted with, the newest
+first (kept in this browser; it's there once there's one to go back to).
+**🎨** is any other: mix it, or type its code (`#d33b3b`, or
+`211, 59, 59`), then **Select**. Each thing you click is then painted,
+until you press Escape, open the wheel again or put the gun down. Typed:
+`/paint red` puts red in the gun. Paint shows on plain shapes; something
+drawn as a model takes the colour, but looks the same for now.
 
 **Building with them:** in build mode the bar has **Paint** (pick a
 colour, then click things) and **Resize** (click to grow, Shift-click to
@@ -1073,8 +1084,8 @@ budgets.
 
 **The Workshop** (east of the Garden, on hubs that have it) is a place
 to try all of this: things to carry and throw, paper planes, a ball
-that changes colour, a statue anyone may paint and resize, a rack of
-tools, and lamps. A sign at each station says what to do, and the room
+that changes colour, a statue anyone may paint and resize, a table
+of tools, and lamps. A sign at each station says what to do, and the room
 puts itself back once it's been empty a while.
 
 **Reactions:** a builder can make a thing react when something
