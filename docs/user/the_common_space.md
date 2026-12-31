@@ -648,6 +648,11 @@ Making the top one larger or smaller evenly does the same to all under it. Stret
 one way only changes it alone. While you drag, turn, lean or carry the top one, you see
 all that's under it go along; others see it once you let go. Up to 40 things can go together, 8 levels deep.
 
+Outside build mode they go together too, if the top one may be picked up: see
+*Carrying things*, below. For a group, set **Picked up by** on its orange mark, and it can
+be taken hold of by anything in it. Moving something under a thing that has been carried
+off, in build mode, first sends that thing home.
+
 **Remove** asks first when others are under a thing, and says how many go. You can remove
 them all, or only that one (**Ungroup**, for a group).
 
@@ -979,6 +984,14 @@ place is reset, unless someone is holding it. Left away
 from home for a day, it goes home by itself. A place's owners say what
 may be carried in and out of it: `/build items in no`, `out no`, `max
 10`.
+
+**Things on other things:** what a builder has put *under* a thing goes with it. Pick up
+a tray, and the plate and cup on it come along, however you carry it, throw it, send it
+home or take it through a gate. If one of them may be picked up itself, it comes off
+alone; one that may not brings the whole tray. All of it goes to another place, or none:
+if the cup may not leave, the tray doesn't either. To put a cup back on its tray for
+good, press **Send home**: it goes to the tray, wherever that is. Put there by hand, it
+only stands on it, and falls when the tray goes.
 
 **Throwing:** holding something, press **Throw** in its panel and click
 (or tap) where it should go; in 3D, hold **T** and let go: it goes the

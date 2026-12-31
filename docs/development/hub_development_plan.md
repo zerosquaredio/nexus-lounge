@@ -1498,7 +1498,7 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   questions answered by the owner 2026-12-30: [build_tree.md](build_tree.md); the hub's
   part of it, and the page's and the headset's, live that day, with
   Recently removed; dragged and carried as one, live that day too; picked up, thrown
-  and sent home as one outside build mode, on the test hub): a thing may have a parent in the same place, its
+  and sent home as one outside build mode, live that day): a thing may have a parent in the same place, its
   place and turn measured from that; moved, copied, removed or put away together;
   put under another or taken out, staying where it stands; an empty one to hold
   several. A grab takes the whole, the tree a piece. To settle: no loops, how
