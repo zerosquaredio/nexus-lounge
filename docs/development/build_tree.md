@@ -6,7 +6,7 @@ of step 2 its first three pieces (§6). It's the second step of the plan's "One 
 | Step | What | Status |
 |---|---|---|
 | 1 | The tree shown: place, things, parts | Live, 2026-12-30 |
-| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's pieces 1 to 3 live that day |
+| 2 | Things under things (this page) | Its three questions answered by the owner, 2026-12-30 (§7); §6's pieces 1 to 3 live that day, piece 4 built, on the test hub |
 | 3 | A model's part taken out to be a thing of its own | Later |
 
 ## 1. What it's for
@@ -134,7 +134,9 @@ late. A change of the space protocol (1.68): older views ignore it.
 3. **Live 2026-12-30** ([stands.js](../../hub/control/web/stands.js); view API
    1.21). Dragged, turned, raised, leaned and carried as one in the 3D view, in a headset
    and on the flat map.
-4. Play: picked up, sent home, thrown, through gates.
+4. **Built 2026-12-30, on the test hub** ([building_wholes.ts](../../hub/control/src/building_wholes.ts),
+   [space_rides.js](../../hub/control/web/space_rides.js); space 1.70, view API 1.22).
+   Play: picked up, sent home, thrown, through gates.
 
 Of piece 1, as built: typed `/put LAMP under DESK`, `/put LAMP out` (or `/take LAMP
 out`), `/remove DESK but keep what's on it`, `/removed` and `/restore NAME`. What was
@@ -171,8 +173,25 @@ Of piece 3, as built:
   the page jump, and the drag end elsewhere; and a thing drawn anew while carried
   faced the wrong way until turned.
 
-Each could go live by itself; until 4, a thing under another is picked up by itself
-if it may be, and the rest stays.
+Of piece 4, as built:
+
+- Play keeps only where the top one is (`world_loose`, as before). Where the rest are
+  is worked out from that whenever it's asked, so a reset, a restart or a gate can't
+  take a whole apart. One taken off by itself has a row of its own till it's home.
+- What may not be picked up itself brings the nearest above it that may; with none
+  that may, it stays.
+- All or none: where one on it has its own word about being carried (a cup that may
+  not leave), or the place beyond hasn't room for all of them, the whole stays.
+- Thrown, it's one body, the hull of all of it, and lies as that falls. The hub sends
+  the flight of the top one alone; views draw the rest from it, frame by frame (`rides`).
+- A group's empty thing is sent to everyone once it may be carried, or is away; its
+  mark is drawn only while building.
+- Checked in Chrome with the mouse and a finger, in an emulated headset, in an
+  avatar's hand, on the flat map, and as someone else in the place sees it. Not yet on
+  the Quest or in Firefox. With 1,500 things built, working it out takes some 3 ms.
+- **Not done:** a tray made larger in play doesn't make what's on it larger; a cup put
+  down on a tray by hand, not sent home, only stands there, and falls when the tray
+  goes; moving something on a tray that's away, in build mode, sends the tray home first.
 
 **Later:** what hangs between the building camera and what it circles (an arcade's
 screen, seen from behind, can fill the view) faded out; kits made of a whole, a whole exported as one file for Blender, a whole

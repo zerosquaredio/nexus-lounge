@@ -1046,6 +1046,11 @@ export interface BuiltEntity {
     facing: number;
     //  the thing here it's under (building_under.ts), whose moves it follows
     under?: string;
+    //  picked up by that one, which it's under and may be, as it may not
+    pickedWith?: string;
+    //  carried off, thrown or lying along with |on| (building_wholes.ts): how it
+    //  stands from that, as if that stood level
+    rides?: { on: string; at: { x: number; y: number; z: number }; facing: number; tilt?: Tilt };
     //  only somewhere to put things together under: drawn while building,
     //  and sent to those in build mode alone (live.ts)
     empty?: boolean;

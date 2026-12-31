@@ -1329,7 +1329,7 @@ function updateObject() {
     //  the chat open), as the hub's rules say; others only look
     var inWorld = canAct();
     var tuning = 'radio' === o.player ? stationOf(o) : null;
-    var said = JSON.stringify([o.actions || [], inWorld, o.globe && o.orbits ? satHeightsOf(o) : 0, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, Object.keys(radio.sites).join(','), o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
+    var said = JSON.stringify([o.actions || [], inWorld, o.globe && o.orbits ? satHeightsOf(o) : 0, o.carry || null, o.heldBy || null, mayPickUp(o), !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, Object.keys(radio.sites).join(','), o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
     if (said !== shown.actions) {
         shown.actions = said;
         while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
@@ -1359,7 +1359,7 @@ function updateObject() {
             });
             shown.forms.appendChild(crow);
         }
-        if (inWorld && 'built' === o.type && (o.carry || o.away || (o.figure && o.figure.of === you))) {
+        if (inWorld && 'built' === o.type && (o.carry || o.pickedWith || o.away || (o.figure && o.figure.of === you))) {
             var row = html('div', undefined, 'row'), tid = o.id.replace(/^built:/, '');
             var act = function (label, tip, op) {
                 var b = html('button', label);
@@ -1427,7 +1427,7 @@ function updateObject() {
                 });
                 row.appendChild(tb);
             }
-            else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
+            else if (mayPickUp(o)) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
             if (o.away) { act('Send home', 'Back where it was built (for those who may pick it up, and its keepers: its place’s owners, whoever made it)', 'home'); }
             shown.forms.appendChild(row);
         }

@@ -487,8 +487,8 @@ function withThing(o) {
         if (o.heldBy === you) {
             add('⤓', 'Put down', 'Then click where to put it; again: at your feet', function () { putDown(tid, sitSaid); });
             add('⤴', 'Throw', 'Then click where to throw it', function () { aimThrow(tid); });
-        } else if (o.carry && !o.heldBy) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
-        if (o.carry && o.away && (!o.heldBy || o.heldBy === you)) { add('🏠', 'Send home', 'Back where it was built', tell('home')); }
+        } else if (mayPickUp(o)) { add('🤏', 'Pick up', 'Pick it up (walking over first)', tell('take')); }
+        if ((o.carry || o.pickedWith) && o.away && (!holderOf(o) || holderOf(o) === you)) { add('🏠', 'Send home', 'Back where it was built', tell('home')); }
     }
     add('ℹ', 'Look', 'Look closer: what it is, and what may be done with it', function () { if (headset) { setStatus(describe(o)); } else { openObject(o.id, true); } });
     if (canAct() && o.at && !o.heldBy) { add('🚶', 'Go to', 'Walk over to it', function () { if (built) { send('walk', { x: Math.round(o.at.x * 10) / 10, z: Math.round(o.at.z * 10) / 10 }); } else { send('approach', { near: o.id }); } }, 'moves'); }

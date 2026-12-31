@@ -294,7 +294,7 @@ export class People {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!t.empty, !!(t.rough && this.v.build.on), t.size, t.front, t.tilt, t.openings, this.v.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.v.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.figure ? [t.figure.pose, t.model && t.model.heightCm, t.model && t.model.options, t.figure.colours] : 0, t.parts || 0, t.materials || 0, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.v.detail || 'debug' === this.v.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.empty && this.v.build.on), !!(t.rough && this.v.build.on), t.size, t.front, t.tilt, t.openings, this.v.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.v.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.figure ? [t.figure.pose, t.model && t.model.heightCm, t.model && t.model.options, t.figure.colours] : 0, t.parts || 0, t.materials || 0, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.v.detail || 'debug' === this.v.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -311,6 +311,8 @@ export class People {
                     const partition = 'partition' === t.kind;
                     if (t.globe) {
                         //  a globe (H50): drawn below, in place of a shape or look
+                    } else if (t.empty && !this.v.build.on) {
+                        //  (only there for what's under it to be picked up by)
                     } else if (t.empty) {
                         //  only what others are put together under: a mark, seen
                         //  through whatever stands round it, while one builds

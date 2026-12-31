@@ -33,6 +33,20 @@ function withUnder(ids) {
     ids.forEach(add);
     return out;
 }
+//  Whose hands |o| is in, by itself or with what it goes along with
+function holderOf(o) { var top = o.rides && state.entities.get(o.rides.on); return o.heldBy || (top && top.heldBy) || null; }
+//  Whether |o| may be picked up now, outside build mode: by itself (off what
+//  one holds, too), or with what it's under
+function mayPickUp(o) {
+    var by = holderOf(o);
+    return !!(o.carry || o.pickedWith) && !o.heldBy && (!by || (by === you && !!o.carry));
+}
+//  Where |t|, going along with something, is on the flat map, |on| saying where
+//  that is; and which way it faces
+function rideAt(t, on, faces) {
+    var a = faces * Math.PI / 180, r = t.rides.at;
+    return { x: on.x + r.x * Math.cos(a) + r.z * Math.sin(a), y: (on.y || 0) + r.y, z: on.z + r.x * Math.sin(a) - r.z * Math.cos(a) };
+}
 //  What goes along with what's being dragged or turned on the flat map, as it
 //  goes: those dragged and all under them; and how |t| stands while what it's
 //  under is turned (|going|: turningNow)

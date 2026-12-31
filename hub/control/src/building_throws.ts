@@ -5,13 +5,14 @@
 import { type Opening, piecesOf, type SolidPart } from '../web/partition.js';
 import { isSphere, outlineOf } from '../web/room_shape.js';
 import type { Building } from './building.ts';
-import { isBuilt, KindSizes } from './building_ops.ts';
+import { isBuilt, KindSizes, type Tilt } from './building_ops.ts';
 import { isEmpty } from './building_under.ts';
+import { turnOfStand } from './building_wholes.ts';
 import { legAt, type Loose } from './carrying.ts';
 import type { Vec } from './physics.ts';
 import type { ModelShape, ModelShapes } from './shapes.ts';
 import { point, type Point } from './space.ts';
-import { about, type Body, type Lies, type Solid, type Throwing, type Thrown, times, type Turn, turned, turnFacing } from './throwing.ts';
+import { about, type Body, type Lies, type Solid, type Throwing, type Thrown, times, type Turn, turned, turnFacing, upOf } from './throwing.ts';
 import type { Instance } from './world_store.ts';
 
 export interface Throws {
@@ -36,7 +37,24 @@ const Back = [0, 0.15, 0.3, 0.5, 0.75, 1, 1.5, 2, 3];
 const BackUp = 0.4;
 //  and from no higher than this above where it stands, set down, not dropped
 const SetDown = 0.4;
+//  a ball's own corners, near enough
+const roundCorners = (r: number): Float32Array =>
+    new Float32Array(
+        Array.from({ length: 40 }, (_, k) => {
+            const y = 1 - (2 * k + 1) / 40;
+            const s = Math.sqrt(1 - y * y);
+            return [r * s * Math.cos(k * 2.399963), r * y, r * s * Math.sin(k * 2.399963)];
+        }).flat()
+    );
 const rad = (d: unknown) => ((Number(d) || 0) * Math.PI) / 180;
+
+//  A thing in a place, as it lies there
+interface Stood {
+    i: Instance;
+    l: Loose | undefined;
+    on?: string;
+    turn?: Turn;
+}
 
 export class BuildingThrows {
     private readonly b: Building;
@@ -62,12 +80,21 @@ export class BuildingThrows {
 
     //  What's in |placeId| now, as it lies; |held| those in hands too
     //  (|landed|: those in the air where they'll come down)
-    private things(placeId: string, held = false, landed = false): { i: Instance; l: Loose | undefined }[] {
+    //  |on|: what one goes along with, turned |turn| in all where that lies
+    private things(placeId: string, held = false, landed = false): Stood[] {
         const loose = new Map(this.b.loose.all().map(l => [l.id, l]));
-        const out: { i: Instance; l: Loose | undefined }[] = [];
+        const riding = this.b.wholes.riding();
+        const out: Stood[] = [];
         for (const raw of this.b.store.instances()) {
             const l = loose.get(raw.id);
-            if ((l?.place ?? raw.place) !== placeId || !isBuilt(raw) || (!held && l && (l.held || (!landed && legAt(l, this.b.now()))))) {
+            const r = riding.get(raw.id);
+            const at = r?.top ?? l;
+            if ((at?.place ?? raw.place) !== placeId || !isBuilt(raw) || (!held && at && (at.held || (!landed && legAt(at, this.b.now()))))) {
+                continue;
+            }
+            if (r) {
+                const now = this.b.wholes.now(r);
+                out.push({ i: this.b.kits.resolve(now.i), l, on: r.top.id, ...(now.turn ? { turn: now.turn } : {}) });
                 continue;
             }
             const i = this.b.kits.resolve(raw);
@@ -107,9 +134,9 @@ export class BuildingThrows {
                 wall: true,
             };
         });
-        for (const { i, l } of this.things(placeId, false, undefined !== but)) {
+        for (const { i, l, on, turn: whole } of this.things(placeId, false, undefined !== but)) {
             const at = i.data.at as Vec | undefined;
-            if (!at || but === i.id || 'figure' === i.data.kind || isEmpty(i)) {
+            if (!at || (undefined !== but && (but === i.id || but === on)) || 'figure' === i.data.kind || isEmpty(i)) {
                 continue;
             }
             const foot = { x: at.x, y: at.y ?? 0, z: at.z };
@@ -124,16 +151,13 @@ export class BuildingThrows {
             }
             const scale = Number(l?.play?.attrs?.scale ?? 1);
             const { box, worn } = this.drawn(i, scale);
-            const lies = l && this.lies(l);
+            const lies = l && !on ? this.lies(l) : null;
             const lean = i.data.tilt as { forward: number; side: number } | undefined;
-            let turn = lies?.turn ?? facing;
-            if (lies) {
-                const m = turned(turn, { x: 0, y: lies.half, z: 0 });
-                foot.x -= m.x;
-                foot.y += lies.mid - m.y;
-                foot.z -= m.z;
+            let turn = whole ?? lies?.turn ?? facing;
+            if (l && lies) {
+                Object.assign(foot, this.b.wholes.footOf(l));
             }
-            if (lean) {
+            if (lean && !whole) {
                 turn = times(turn, times(about('x', rad(lean.forward)), about('z', rad(lean.side))));
             }
             if (worn) {
@@ -194,7 +218,9 @@ export class BuildingThrows {
         }
         for (const p of places) {
             const now = new Map<string, { is: string; at: Vec; r: number }>();
-            for (const { i, l } of this.things(p)) {
+            const along = new Map<string, string>();
+            for (const { i, l, on } of this.things(p)) {
+                on && along.set(i.id, on);
                 const { at, facing, tilt, size, front, solid, openings, look, shape, kind } = i.data;
                 const scale = Number(l?.play?.attrs?.scale ?? 1);
                 const box = (size as Vec | undefined) ?? KindSizes[String(kind)] ?? KindSizes.decoration!;
@@ -207,7 +233,7 @@ export class BuildingThrows {
             const spots = was && [...new Set([...was.keys(), ...now.keys()])].filter(id => was.get(id)?.is !== now.get(id)?.is).map(id => ({ id, on: [was.get(id), now.get(id)] }));
             for (const l of lying.filter(x => p === x.place)) {
                 const r = 0.15 + (now.get(l.id)?.r ?? 0.5);
-                if (spots?.some(s => s.id !== l.id && s.on.some(o => o && Math.hypot(o.at.x - l.at.x, o.at.z - l.at.z) < o.r + r))) {
+                if (spots?.some(s => s.id !== l.id && along.get(s.id) !== l.id && s.on.some(o => o && Math.hypot(o.at.x - l.at.x, o.at.z - l.at.z) < o.r + r))) {
                     this.shaken.add(l.id);
                 }
             }
@@ -257,14 +283,16 @@ export class BuildingThrows {
         }
         const thing = this.b.kits.resolve(raw);
         const scale = Number(l.play?.attrs?.scale ?? 1);
-        const body = this.body(thing, scale);
-        const lies = this.lies(l);
+        const body = this.whole(thing, scale);
+        const foot = this.b.wholes.footOf(l);
+        const lay = this.lies(l)?.turn ?? turnFacing(l.facing);
+        const up = turned(lay, { x: 0, y: upOf(body), z: 0 });
         const { engine } = this.b.deps.throws!;
         const went = engine.fall({
             place: l.place,
-            from: { x: l.at.x, y: (l.at.y ?? 0) + (lies?.mid ?? body.size.y / 2), z: l.at.z },
+            from: { x: foot.x + up.x, y: foot.y + up.y, z: foot.z + up.z },
             facing: l.facing,
-            lay: lies?.turn ?? turnFacing(l.facing),
+            lay,
             body,
             keeps: 'number' === typeof thing.data.bounce ? thing.data.bounce : 0.3,
             passes: () => false,
@@ -283,7 +311,7 @@ export class BuildingThrows {
         const legs = went.legs.map(g => ({ place: g.place, start: start + g.startMs, end: start + g.endMs, at: g.at, pieces: g.pieces }));
         const { at, end } = legs[legs.length - 1]!;
         const attrs = l.play?.attrs;
-        this.b.loose.set({ ...l, at, facing: went.facing, since: end, play: { legs, half: body.size.y / 2, ...(went.lies ? { lies: { ...went.lies, scale } } : {}), ...(attrs ? { attrs } : {}) } });
+        this.b.loose.set({ ...l, at, facing: went.facing, since: end, play: { legs, half: upOf(body), ...(went.lies ? { lies: { ...went.lies, scale } } : {}), ...(attrs ? { attrs } : {}) } });
         const later = this.b.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
         //  (a little after, as timers may run a hair early)
         later(end - start + 20, () => this.b.deps.changed?.());
@@ -303,7 +331,7 @@ export class BuildingThrows {
         const raw = this.b.store.byId(l.id);
         const plain = () => {
             const p = outlineOf({ x: physics.box.hx * 2, z: physics.box.hz * 2, ...(physics.box.shape ? { shape: physics.box.shape } : {}) }).inside(spot, 0.1);
-            this.b.loose.set({ ...down, at: point(p.x, p.z, 'weightless' === physics.physics.mode ? Math.min(most, Math.max(0, spot.y ?? 0)) : 0) });
+            this.b.loose.set({ ...down, at: point(p.x, p.z, 'weightless' === physics.physics.mode ? Math.min(most, Math.max(0, spot.y ?? 0)) : this.floorOf(l.id)) });
             return true;
         };
         if (!t || !raw || 'weightless' === physics.physics.mode || isSphere(physics.box.shape)) {
@@ -316,10 +344,11 @@ export class BuildingThrows {
         }
         const thing = this.b.kits.resolve(raw);
         const scale = Number(attrs.scale ?? 1);
-        const body = this.body(thing, scale);
+        const body = this.whole(thing, scale);
+        const up = upOf(body);
         const lay = turnFacing(l.facing);
         const solids = () => this.solids(l.place, l.id);
-        const from = Math.min(by ? most - body.size.y - 0.05 : Infinity, spot.y ?? Math.min(most, ArmHigh));
+        const from = Math.min(by ? most - up - body.size.y / 2 - 0.05 : Infinity, spot.y ?? Math.min(most, ArmHigh));
         const own = 'number' === typeof thing.data.bounce ? thing.data.bounce : 0.3;
         let tips: { at: Point; went: Thrown } | null = null;
         let room = false;
@@ -330,10 +359,10 @@ export class BuildingThrows {
                 //  just above where it stands: it settles there upright, facing
                 //  as it was held
                 const on = { place: l.place, facing: l.facing, lay, body, keeps: 0.1, passes: () => false, solids };
-                if ('stays' === t.engine.fall({ ...on, from: { x: at.x, y: at.y + body.size.y / 2, z: at.z } })) {
+                if ('stays' === t.engine.fall({ ...on, from: { x: at.x, y: at.y + up, z: at.z } })) {
                     const high = from - at.y;
                     if (high < 0.01) {
-                        this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: body.size.y / 2 } });
+                        this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: up } });
                         return true;
                     }
                     const g = Math.max(1, (physics.physics.g ?? 9.8) * (1 - Number(thing.data.lift ?? 0)));
@@ -354,9 +383,9 @@ export class BuildingThrows {
             }
             room = true;
             const keeps = by ? own : 0.1;
-            const went = t.engine.fall({ place: l.place, from: { x: at.x, y: at.y + body.size.y / 2, z: at.z }, facing: l.facing, lay, body, keeps, passes: () => false, solids });
+            const went = t.engine.fall({ place: l.place, from: { x: at.x, y: at.y + up, z: at.z }, facing: l.facing, lay, body, keeps, passes: () => false, solids });
             if ('stays' === went) {
-                this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: body.size.y / 2 } });
+                this.b.loose.set({ ...down, at: point(at.x, at.z, at.y), play: { attrs, half: up } });
                 return true;
             }
             tips ??= went && { at: point(at.x, at.z, at.y), went };
@@ -383,7 +412,67 @@ export class BuildingThrows {
         return { mid: kept.mid * by, half: kept.half * by, turn: kept.turn };
     }
 
-    //  |i| as it's thrown, |scale| times its size
+    //  |i| as it's thrown, |scale| times its size, and all that goes along with
+    //  it as one with it: the corners of each, about the middle of them all,
+    //  over its own foot
+    whole(i: Instance, scale: number): Body {
+        const body = this.body(i, scale);
+        const riders = this.b.wholes.withIt(i.id);
+        if (!riders.length) {
+            return body;
+        }
+        const pts: Vec[] = [];
+        const add = (thing: Instance, body: Body, at: Vec, turn: Turn) => {
+            //  (a group's mark is nothing one could hit)
+            if (isEmpty(thing)) {
+                return;
+            }
+            const k = body.round ? roundCorners(body.size.y / 2) : body.corners;
+            for (let n = 0; n < k.length; n += 3) {
+                const p = turned(turn, { x: k[n]!, y: k[n + 1]! + body.size.y / 2, z: k[n + 2]! });
+                pts.push({ x: at.x + p.x, y: at.y + p.y, z: at.z + p.z });
+            }
+        };
+        add(i, body, { x: 0, y: 0, z: 0 }, turnOfStand({ at: { x: 0, y: 0, z: 0 }, facing: 0, tilt: i.data.tilt as Tilt | undefined }));
+        for (const { raw, from } of riders) {
+            const thing = this.b.kits.resolve(raw);
+            const own = this.b.loose.get(raw.id)?.play?.attrs?.scale;
+            //  (what's to its right is at -x here)
+            add(thing, this.body(thing, Number(own ?? 1)), { x: -from.at.x, y: from.at.y, z: from.at.z }, turnOfStand(from));
+        }
+        if (!pts.length) {
+            return body;
+        }
+        let high = -Infinity;
+        let low = Infinity;
+        let [x, z] = [0, 0];
+        for (const p of pts) {
+            high = Math.max(high, p.y);
+            low = Math.min(low, p.y);
+            x = Math.max(x, Math.abs(p.x));
+            z = Math.max(z, Math.abs(p.z));
+        }
+        if (low > 0) {
+            //  it stands on its foot, whatever is over that
+            pts.push({ x: 0, y: 0, z: 0 });
+            low = 0;
+        }
+        const up = (low + high) / 2;
+        return { size: { x: 2 * x, y: high - low, z: 2 * z }, corners: new Float32Array(pts.flatMap(p => [p.x, p.y - up, p.z])), up };
+    }
+
+    //  How high |id|'s foot is, all of it standing on the floor: some of what's
+    //  under it may be lower
+    floorOf(id: string): number {
+        const raw = this.b.store.byId(id);
+        if (!raw || !this.b.deps.throws || !this.b.wholes.withIt(id).length) {
+            return 0;
+        }
+        const body = this.whole(this.b.kits.resolve(raw), Number(this.b.loose.get(id)?.play?.attrs?.scale ?? 1));
+        return Math.max(0, Math.round((body.size.y / 2 - upOf(body)) * 1000) / 1000);
+    }
+
+    //  |i| by itself as it's thrown, |scale| times its size
     body(i: Instance, scale: number): Body {
         const { box, worn } = this.drawn(i, scale);
         const corners: number[] = [];

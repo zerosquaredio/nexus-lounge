@@ -1005,7 +1005,7 @@ export class Headset {
         const at = new Vector3().setFromMatrixPosition(h.grip.matrixWorld);
         let best = null;
         for (const [id, m] of this.v.movers) {
-            if ('built' !== m.group.userData.kind || !(any || m.item.carry) || m.group.position.distanceTo(at) > 3) {
+            if ('built' !== m.group.userData.kind || !(any || ((m.item.carry || m.item.pickedWith) && !m.item.empty)) || m.group.position.distanceTo(at) > 3) {
                 continue;
             }
             const box = this.v.boxOf(m.group);

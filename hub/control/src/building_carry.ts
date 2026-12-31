@@ -11,13 +11,14 @@ import {
     type Reaction, ReactionsPerMinute, type ThingEvent, throwSpeed, ThrowsPerMinute, type Tool, ToolReach,
     Tools, TouchReach, Weight,
 } from './building_ops.ts';
+import type { Riding } from './building_wholes.ts';
 import { cap, type Input, norm, replier, said, type T, title, unquote } from './building_text.ts';
 import { legAt, type Loose, type PlayLeg, ReachM } from './carrying.ts';
 import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
 import { facingFrom, findFeature, plainName, whereWords, withArticle } from './placement.ts';
 import { type Point, point } from './space.ts';
 import { stepStation } from './stations.ts';
-import type { Thrown } from './throwing.ts';
+import { type Thrown, upOf } from './throwing.ts';
 import {
     BoardItems, DefaultItems, facingOf, HandHeight, type Move, type Place, type ThingLeg, ThrowMaxSpeed, type Turning,
 } from './world.ts';
@@ -89,7 +90,7 @@ export class BuildingCarry {
         if (!this.reacted.allow(i.id)) {
             return;
         }
-        const place = this.b.deps.world.place(this.b.loose.get(i.id)?.place ?? raw.place);
+        const place = this.b.deps.world.place(this.b.wholes.nowOf(i.id)?.place ?? raw.place);
         for (const x of list) {
             const now = this.b.loose.get(i.id)?.play?.attrs ?? {};
             if ('colour' === x.do) {
@@ -139,33 +140,41 @@ export class BuildingCarry {
     }
 
     //  Why thing |i| (at home in |home|) may not go from |from| into |to|,
-    //  as a string key; null if it may. Three yeses (§10.3): the thing, the
-    //  place it leaves and the place it enters. Home always takes it back
-    private mayGo(i: Instance, home: string, from: string, to: string): string | null {
+    //  as a string key, and which; null if it may. Three yeses (§10.3): the
+    //  thing, the place it leaves and the place it enters; and all that goes
+    //  along with it, or none of it does. Home always takes it back
+    private mayGo(i: Instance, home: string, from: string, to: string): { why: string; thing: Instance } | null {
         if (to === home) {
             return null;
         }
         const there = this.b.deps.world.place(to);
         const here = this.b.deps.world.place(from);
+        const no = (key: string, thing = i) => ({ why: `carry.stays.${key}`, thing });
         if (!there || there.draftOf) {
-            return 'carry.stays.thing';
+            return no('thing');
         }
-        const leaves = ((i.data.carry as Carry | undefined)?.leaves ?? 'home') as Carry['leaves'];
-        const goes = 'any' === leaves || ('hub' === leaves && !there.owner) || (Array.isArray(leaves) && leaves.includes(to));
-        if (!goes) {
-            return 'carry.stays.thing';
+        const goes = (x: Instance) => {
+            const leaves = ((x.data.carry as Carry | undefined)?.leaves ?? 'home') as Carry['leaves'];
+            return 'any' === leaves || ('hub' === leaves && !there.owner) || (Array.isArray(leaves) && leaves.includes(to));
+        };
+        const riders = this.b.wholes.withIt(i.id).map(r => this.b.kits.resolve(r.raw));
+        //  (one that may be picked up by itself says for itself how far it goes)
+        const stays = goes(i) ? riders.find(x => 'none' !== ((x.data.carry as Carry | undefined)?.by ?? 'none') && !goes(x)) : i;
+        if (stays) {
+            return no('thing', stays);
         }
         if (here && !(here.items ?? DefaultItems).out) {
-            return 'carry.stays.out';
+            return no('out');
         }
         //  a board's rooms take nothing from outside unless its records say
         //  so (§10.3; step 10c: their items)
         if (!(there.items ?? (there.owner ? BoardItems : DefaultItems)).in) {
-            return 'carry.stays.in';
+            return no('in');
         }
         const homes = new Map(this.b.store.instances().map(x => [x.id, x.place]));
-        const visiting = this.b.loose.in(to).filter(l => l.id !== i.id && homes.get(l.id) !== to).length;
-        return visiting >= (there.items ?? DefaultItems).max ? 'carry.stays.full' : null;
+        const riding = [...this.b.wholes.riding().values()].filter(r => r.top.place === to && r.top.id !== i.id && r.raw.place !== to).length;
+        const visiting = riding + this.b.loose.in(to).filter(l => l.id !== i.id && homes.get(l.id) !== to).length;
+        return visiting + 1 + riders.length > (there.items ?? DefaultItems).max ? no('full') : null;
     }
 
     //  Where a thing may go, in words
@@ -272,7 +281,7 @@ export class BuildingCarry {
                 const g = this.b.store.byId(grabbed.id);
                 const at = this.grabAt(did) ?? grabbed.at;
                 const { grabbed: _, ...attrs } = grabbed.play?.attrs ?? {};
-                this.b.loose.set({ ...grabbed, at: point(at.x, at.z, 0), held: null, since: this.b.now(), play: { attrs } });
+                this.b.loose.set({ ...grabbed, at: point(at.x, at.z, this.b.throwing.floorOf(grabbed.id)), held: null, since: this.b.now(), play: { attrs } });
                 this.event({ thing: grabbed.id, event: 'dropped', by: did, place: grabbed.place, at });
                 this.b.deps.changed?.();
                 return r('carry.dropped', { thing: g ? the(this.b.kits.resolve(g)) : t('carry.something') });
@@ -293,10 +302,13 @@ export class BuildingCarry {
                 .instances(place.id)
                 .filter(isBuilt)
                 .map(i => this.b.kits.resolve(i));
-            const thing = pick(text, [...here, ...homed.filter(h => !here.some(x => x.id === h.id))]);
-            if (!thing) {
+            const asked = pick(text, [...here, ...homed.filter(h => !here.some(x => x.id === h.id))]);
+            if (!asked) {
                 return text ? r('build.thing.unknown', { name: unquote(text) }) : r('carry.usage.home');
             }
+            //  (one that went along with another: all of it)
+            const along = this.b.wholes.riding().get(asked.id);
+            const thing = along ? this.b.kits.resolve(along.on) : asked;
             const raw = this.b.store.byId(thing.id)!;
             const l = this.b.loose.get(thing.id);
             if (!l) {
@@ -309,12 +321,14 @@ export class BuildingCarry {
                 return r('carry.home.mayNot', { thing: the(thing) });
             }
             this.b.loose.forget(thing.id);
-            this.event({ thing: thing.id, event: 'home', by: did, place: raw.place, at: raw.data.at as Point });
+            //  (on what it's under, if that's elsewhere now)
+            const back = this.b.wholes.nowOf(thing.id)!;
+            this.event({ thing: thing.id, event: 'home', by: did, place: back.place, at: back.i.data.at as Point });
             if (l.held && l.held !== did) {
                 this.b.deps.tell?.(l.held, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), 'carry.sentHome', { thing: the(thing) }));
             }
             this.b.deps.changed?.();
-            return r('carry.home', { thing: cap(the(thing)), place: this.b.deps.world.place(raw.place)?.title ?? raw.place });
+            return r('carry.home', { thing: cap(the(thing)), place: this.b.deps.world.place(back.place)?.title ?? back.place });
         }
         if ('throw' === name) {
             return this.throwHeld(did, input, rest, place, t);
@@ -348,10 +362,13 @@ export class BuildingCarry {
             return this.tuneEdit(input, text, place, here, pick, t);
         }
         //  take
-        const thing = pick(text, here);
-        if (!thing) {
+        const asked = pick(text, here);
+        if (!asked) {
             return text ? r('build.thing.unknown', { name: unquote(text) }) : r('carry.usage.take');
         }
+        //  part of a whole: what it's under comes, with all of it
+        const whole = this.b.wholes.picked(asked.id);
+        const thing = here.find(i => i.id === whole) ?? asked;
         if (!('line' in input) && input.op.out) {
             return this.holdOut(did, thing, place, t);
         }
@@ -359,17 +376,17 @@ export class BuildingCarry {
         if (!this.mayCarry(did, thing.data.carry as Carry | undefined, raw.place)) {
             return r('carry.cannot', { thing: cap(the(thing)) });
         }
-        const l = this.b.loose.get(thing.id);
+        const l = this.b.wholes.rowOf(thing.id);
         if (l && legAt(l, this.b.now())) {
             return r('carry.inAir', { thing: cap(the(thing)) });
         }
-        if (l?.held === did) {
+        if (l?.held === did && l.id === thing.id) {
             return r('carry.already', { thing: the(thing) });
         }
-        if (l?.held) {
+        if (l?.held && l.held !== did) {
             return r('carry.held', { thing: cap(the(thing)), who: this.b.nameOf(l.held) });
         }
-        const sitter = world.sittersOn(thing.id).find(x => x.did !== did);
+        const sitter = this.sittersOnAll(thing.id).find(x => x.did !== did);
         if (sitter) {
             return r('carry.sat', { thing: cap(the(thing)), who: this.b.nameOf(sitter.did) });
         }
@@ -403,23 +420,29 @@ export class BuildingCarry {
         return r('carry.taken', { thing: the(thing) });
     }
 
+    //  Those sitting on |id|, or on what goes along with it
+    private sittersOnAll(id: string): { did: string; index: number }[] {
+        return [id, ...this.b.wholes.withIt(id).map(r => r.raw.id)].flatMap(x => this.b.deps.world.sittersOn(x));
+    }
+
     //  |did| picks up |id| in |placeId|, if it's still free and they hold
     //  nothing; the room told
     private takeNow(did: string, id: string, placeId: string): boolean {
-        const l = this.b.loose.get(id);
+        const l = this.b.wholes.rowOf(id);
         const s = this.b.deps.world.where.get(did);
         const raw = this.b.store.byId(id);
-        if (!s || !raw || (l && l.held) || (l && legAt(l, this.b.now())) || this.b.loose.heldBy(did) || this.b.deps.world.sittersOn(id).some(x => x.did !== did)) {
+        const now = this.b.wholes.nowOf(id);
+        if (!s || !raw || !now || (l && l.held) || (l && legAt(l, this.b.now())) || this.b.loose.heldBy(did) || this.sittersOnAll(id).some(x => x.did !== did)) {
             return false;
         }
         //  one sitting on what they pick up gets up first
         this.b.deps.world.stand(did);
-        const at = l ? l.at : (raw.data.at as Point);
-        if (l ? l.place !== placeId : raw.place !== placeId) {
+        const at = now.i.data.at as Point;
+        if (now.place !== placeId) {
             return false;
         }
-        const attrs = l?.play?.attrs;
-        this.b.loose.set({ id, place: placeId, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.b.now(), ...(attrs ? { play: { attrs } } : {}) });
+        const attrs = this.b.loose.get(id)?.play?.attrs;
+        this.b.loose.set({ id, place: placeId, at, facing: Number(now.i.data.facing ?? 0), held: did, since: this.b.now(), ...(attrs ? { play: { attrs } } : {}) });
         this.b.throwing.prepare(placeId);
         this.event({ thing: id, event: 'taken', by: did, place: placeId, at });
         const thing = this.b.kits.resolve(raw);
@@ -534,7 +557,7 @@ export class BuildingCarry {
         if (!seats.length) {
             return r('sit.noSeat', { thing: cap(the(thing)) });
         }
-        const l = this.b.loose.get(thing.id);
+        const l = this.b.wholes.rowOf(thing.id);
         if (l?.held || (l && legAt(l, this.b.now()))) {
             return r('sit.moving', { thing: cap(the(thing)) });
         }
@@ -673,15 +696,15 @@ export class BuildingCarry {
     //  and still there; the room told
     private sitNow(did: string, id: string, index: number, placeId: string): boolean {
         const world = this.b.deps.world;
-        const raw = this.b.store.byId(id);
-        const l = this.b.loose.get(id);
-        if (!raw || (l ? l.place !== placeId : raw.place !== placeId) || l?.held || (l && legAt(l, this.b.now()))) {
+        const now = this.b.wholes.nowOf(id);
+        const l = this.b.wholes.rowOf(id);
+        if (!now || now.place !== placeId || l?.held || (l && legAt(l, this.b.now()))) {
             return false;
         }
         if (world.sittersOn(id).some(x => x.index === index && x.did !== did)) {
             return false;
         }
-        const thing = this.b.kits.resolve(raw);
+        const thing = this.b.kits.resolve(now.i);
         const seat = this.seatAt(thing, index);
         if (!seat || world.sit(did, { thing: id, index, ...(seat.turning ? { turning: seat.turning } : {}) }, seat.at, seat.facing)) {
             return false;
@@ -691,7 +714,7 @@ export class BuildingCarry {
         return true;
     }
 
-    //  Where |thing|'s seat |index| is now, in the place (its anchor, x to
+    //  Where the seat |index| of |thing|, as it stands now, is in the place (its anchor, x to
     //  the thing's right, z ahead, turned as the thing faces), and the way
     //  one sitting there faces
     private seatAt(thing: Instance, index: number): { at: Point; facing: number; turning?: Turning } | null {
@@ -699,9 +722,8 @@ export class BuildingCarry {
         if (!a) {
             return null;
         }
-        const l = this.b.loose.get(thing.id);
-        const base = (l ? l.at : thing.data.at) as Point;
-        const facing = Number((l ? l.facing : thing.data.facing) ?? 0);
+        const base = thing.data.at as Point;
+        const facing = Number(thing.data.facing ?? 0);
         //  as the 3D view turns a thing (space_3d.js turnOf): its right is
         //  -x and ahead +z, unturned
         const th = Math.PI - (facing * Math.PI) / 180;
@@ -718,6 +740,7 @@ export class BuildingCarry {
     //  thrown, or lost the seat, stood up (after each edit; and the sweep)
     checkSeats(): void {
         const world = this.b.deps.world;
+        let riding: Map<string, Riding> | null = null;
         for (const [did, s] of [...world.where]) {
             if (!s.seat) {
                 continue;
@@ -732,9 +755,10 @@ export class BuildingCarry {
                 }
                 continue;
             }
-            const raw = this.b.store.byId(s.seat.thing);
-            const l = raw && this.b.loose.get(raw.id);
-            const seat = raw && !l?.held && !(l && legAt(l, this.b.now())) && (l ? l.place : raw.place) === s.place ? this.seatAt(this.b.kits.resolve(raw), s.seat.index) : null;
+            riding ??= this.b.wholes.riding();
+            const now = this.b.wholes.nowOf(s.seat.thing, riding);
+            const l = riding.get(s.seat.thing)?.top ?? this.b.loose.get(s.seat.thing);
+            const seat = now && !l?.held && !(l && legAt(l, this.b.now())) && now.place === s.place ? this.seatAt(this.b.kits.resolve(now.i), s.seat.index) : null;
             if (!seat || Math.hypot(seat.at.x - s.at.x, seat.at.z - s.at.z, seat.at.y - s.at.y) > 0.05) {
                 world.stand(did);
             }
@@ -863,7 +887,7 @@ export class BuildingCarry {
     private putDown(did: string, held: Loose): void {
         const s = this.b.deps.world.where.get(did);
         const p = s && s.place === held.place ? this.b.deps.world.whereNow(s) : held.at;
-        this.b.loose.set({ ...held, at: point(p.x, p.z, 0), facing: s?.facing ?? held.facing, held: null, since: this.b.now() });
+        this.b.loose.set({ ...held, at: point(p.x, p.z, this.b.throwing.floorOf(held.id)), facing: s?.facing ?? held.facing, held: null, since: this.b.now() });
         this.event({ thing: held.id, event: 'dropped', by: did, place: held.place, at: point(p.x, p.z, 0) });
         this.b.deps.changed?.();
     }
@@ -903,8 +927,9 @@ export class BuildingCarry {
             }
         }
         this.b.loose.set({ ...base, play: { ...(base.play ?? {}), attrs } });
+        const now = this.b.wholes.nowOf(i.id)!;
         for (const [what, to] of Object.entries(change)) {
-            this.event({ thing: i.id, event: 'changed', by: did, place: base.place, at: base.at, what, to });
+            this.event({ thing: i.id, event: 'changed', by: did, place: now.place, at: now.i.data.at as Point, what, to });
         }
         this.b.deps.changed?.();
     }
@@ -965,7 +990,8 @@ export class BuildingCarry {
             return r('tool.far', { thing: withArticle(title(target), 'the'), reach: ToolReach });
         }
         const l = this.b.loose.get(target.id);
-        if (l && legAt(l, this.b.now())) {
+        const row = this.b.wholes.rowOf(target.id);
+        if (row && legAt(row, this.b.now())) {
             return r('carry.inAir', { thing: cap(withArticle(title(target), 'the')) });
         }
         const theT = withArticle(title(target), 'the');
@@ -1001,7 +1027,8 @@ export class BuildingCarry {
             tell(grow ? 'tool.room.grown' : 'tool.room.shrunk', {});
             return r(grow ? 'tool.grown' : 'tool.shrunk', { thing: cap(theT), scale: Math.round(scale * 100) });
         }
-        return this.holdOut(did, target, place, t, true);
+        const whole = this.b.wholes.picked(target.id);
+        return this.holdOut(did, here.find(i => i.id === whole) ?? target, place, t, true);
     }
 
     //  |target| held out in front of one, with a grabber (|tool|) or by the
@@ -1012,7 +1039,7 @@ export class BuildingCarry {
         const { world } = this.b.deps;
         const theT = withArticle(title(target), 'the');
         const raw = this.b.store.byId(target.id)!;
-        const l = this.b.loose.get(target.id);
+        const l = this.b.wholes.rowOf(target.id);
         const at = target.data.at as Point;
         if (!this.mayCarry(did, target.data.carry as Carry | undefined, raw.place)) {
             return r('carry.cannot', { thing: cap(theT) });
@@ -1035,15 +1062,16 @@ export class BuildingCarry {
         if (Math.hypot(me.x - at.x, me.z - at.z) > ToolReach) {
             return r('carry.far', { thing: cap(theT), reach: ToolReach });
         }
-        const sitter = world.sittersOn(target.id).find(x => x.did !== did);
+        const sitters = this.sittersOnAll(target.id);
+        const sitter = sitters.find(x => x.did !== did);
         if (sitter) {
             return r('carry.sat', { thing: cap(theT), who: this.b.nameOf(sitter.did) });
         }
-        if (world.sittersOn(target.id).length) {
+        if (sitters.length) {
             world.stand(did);
         }
-        const attrs = { ...(l?.play?.attrs ?? {}), grabbed: true };
-        this.b.loose.set({ id: target.id, place: place.id, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.b.now(), play: { attrs } });
+        const attrs = { ...(this.b.loose.get(target.id)?.play?.attrs ?? {}), grabbed: true };
+        this.b.loose.set({ id: target.id, place: place.id, at, facing: Number(target.data.facing ?? 0), held: did, since: this.b.now(), play: { attrs } });
         this.b.throwing.prepare(place.id);
         this.event({ thing: target.id, event: 'taken', by: did, place: place.id, at });
         this.b.last.set(did, target.id);
@@ -1125,11 +1153,11 @@ export class BuildingCarry {
         //  among what's there, tumbling (throwing.ts), where it can be
         const scale = Number(held.play?.attrs?.scale ?? 1);
         const engine = shaped ? undefined : this.b.deps.throws?.engine;
-        const body = engine && this.b.throwing.body(thing, scale);
+        const body = engine && this.b.throwing.whole(thing, scale);
         const leaving = (facing: number) => ({
             place: place.id,
             //  held by its foot, a tall thing's middle a little above the hand
-            from: { x: from.x, y: from.y! + (swing ? body!.size.y / 2 : Math.min(0.3, body!.size.y / 2)), z: from.z },
+            from: { x: from.x, y: from.y! + (swing ? upOf(body!) : Math.min(0.3, upOf(body!))), z: from.z },
             facing,
             body: body!,
             //  its own bounce; else half what the place would give a ball
@@ -1204,7 +1232,7 @@ export class BuildingCarry {
             facing: thrown?.facing ?? facing,
             held: null,
             since: last.end,
-            play: { legs: played, ...(thrown ? { half: body!.size.y / 2 } : {}), ...(thrown?.lies ? { lies: { ...thrown.lies, scale } } : {}), ...(Object.keys(attrs).length ? { attrs } : {}) },
+            play: { legs: played, ...(thrown ? { half: upOf(body!) } : {}), ...(thrown?.lies ? { lies: { ...thrown.lies, scale } } : {}), ...(Object.keys(attrs).length ? { attrs } : {}) },
         });
         this.event({ thing: held.id, event: 'thrown', by: did, place: place.id, at: from });
         //  the model again as each leg begins, and when it lands
@@ -1246,7 +1274,7 @@ export class BuildingCarry {
     private carriedOne(m: Move, held: Loose): void {
         if (!m.to || !m.from) {
             const p = m.from ? this.b.deps.world.whereNow(m.from) : held.at;
-            this.b.loose.set({ ...held, at: point(p.x, p.z, 0), held: null, since: this.b.now() });
+            this.b.loose.set({ ...held, at: point(p.x, p.z, this.b.throwing.floorOf(held.id)), held: null, since: this.b.now() });
             this.b.deps.changed?.();
             return;
         }
@@ -1259,13 +1287,14 @@ export class BuildingCarry {
             return;
         }
         const thing = this.b.kits.resolve(raw);
-        const why = this.mayGo(thing, raw.place, held.place, m.to.place);
-        if (why) {
+        const no = this.mayGo(thing, raw.place, held.place, m.to.place);
+        if (no) {
+            const { why } = no;
             const p = this.b.deps.world.whereNow(m.from);
-            this.b.loose.set({ ...held, place: m.from.place, at: point(p.x, p.z, 0), held: null, since: this.b.now() });
+            this.b.loose.set({ ...held, place: m.from.place, at: point(p.x, p.z, this.b.throwing.floorOf(held.id)), held: null, since: this.b.now() });
             const from = this.b.deps.world.place(m.from.place)?.title ?? m.from.place;
             const to = this.b.deps.world.place(m.to.place)?.title ?? m.to.place;
-            this.b.deps.tell?.(m.did, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), why, { thing: 'carry.stays.thing' === why ? cap(withArticle(title(thing), 'the')) : withArticle(title(thing), 'the'), from, to }));
+            this.b.deps.tell?.(m.did, accept => this.b.deps.strings.t(this.b.deps.strings.choose([], accept), why, { thing: 'carry.stays.thing' === why ? cap(withArticle(title(no.thing), 'the')) : withArticle(title(thing), 'the'), from, to }));
         } else {
             this.b.loose.set({ ...held, place: m.to.place, at: this.b.deps.world.whereNow(m.to) });
         }

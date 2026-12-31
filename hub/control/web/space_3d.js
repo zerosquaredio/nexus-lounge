@@ -34,6 +34,7 @@ import { outlineOf } from './room_shape.js';
 import { Benching } from './space_bench.js';
 import { Builder } from './space_build.js';
 import { Grab } from './space_grab.js';
+import { Rides } from './space_rides.js';
 import { ChessPlay } from './space_chess_play.js';
 import {
     BuildPitch, BuildPitchHigh, BuildPitchLow, DetailNames, drawsAt, flipFrame, IndoorSun,
@@ -224,6 +225,7 @@ class View3D {
         this.chessPlay = new ChessPlay(this);
         this.builder = new Builder(this);
         this.grab = new Grab(this);
+        this.rides = new Rides(this);
         this.vr = new Headset(this);
         this.benching = new Benching(this);
         //  E by a chessboard: looked at, or back (H49)
@@ -1895,6 +1897,9 @@ class View3D {
         this.grab.along();
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
+                if ('built' === m.item.type && this.rides.take(id, m)) {
+                    continue;
+                }
                 let p = (m.item.heldBy && this.people.inHand(m.item, zone, m)) || this.map.posAt(m.item, zone);
                 const held = this.builder.heldAt(id, p);
                 if (held) {
@@ -1942,6 +1947,7 @@ class View3D {
                     me = p;
                 }
             }
+            this.rides.draw();
             if (!me && this.firstPerson) {
                 const mine = this.map.standing();
                 if (mine && mine.place === zone.id && mine.at) {
@@ -2114,7 +2120,9 @@ class View3D {
     //  from north); something the hub gives no facing, the way it walks,
     //  keeping the way it last faced when it stands. Looks face +z.
     face(m, p, dt, mine) {
-        const was = m.was;
+        //  (one sent home faces its own way at once, as what's on it does)
+        const was = m.away && !m.item.away ? null : m.was;
+        m.away = m.item.away;
         m.was = { x: p.x, z: p.z };
         const r = m.group.rotation;
         let want = null;

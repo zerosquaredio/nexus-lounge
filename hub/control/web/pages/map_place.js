@@ -178,6 +178,8 @@ function heldOut(id) {
 }
 //  the way a thing faces, turned by who carries it or not
 function facesNow(t) {
+    var top = t.rides && state.entities.get(t.rides.on);
+    if (top) { return facesNow(top) + (t.rides.facing || 0); }
     var c = t.grabbed ? heldOut(t.id) : null;
     return (c && 'number' === typeof c.facing ? c.facing : t.facing) || 0;
 }
@@ -391,26 +393,32 @@ function drawPlaced(zone) {
     //  faces, its title; walked up to or faced as anything else
     var along = draggedNow(), round = turningNow();
     state.entities.forEach(function (t) {
-        if ('built' !== t.type || t.zone !== zone.id) { return; }
+        if ('built' !== t.type || t.zone !== zone.id || (t.empty && !building.on)) { return; }
         t = turnedAlong(t, round);
+        //  (one going along with another: where that is)
+        var top = t.rides ? state.entities.get(t.rides.on) : null, on = top || t;
         //  in someone's hands (10a): drawn with them, as they walk
         var by = null;
-        if (t.heldBy) {
-            state.presence.forEach(function (x) { if (x.person === t.heldBy && 'world' === x.source && x.place === zone.id && x.at) { by = x; } });
+        if (on.heldBy) {
+            state.presence.forEach(function (x) { if (x.person === on.heldBy && 'world' === x.source && x.place === zone.id && x.at) { by = x; } });
         }
         //  thrown (10b): along its flight, as the hub's thrown things are
-        var flown = t.flight ? posAt(t, zone) : null;
+        var flown = on.flight ? posAt(on, zone) : null;
         if (flown) { moving = moving || flown.moving; }
         //  held out by a grabber (10d): in front of its holder
         var byAt = by ? posAt(by, zone) : null;
-        if (byAt && t.grabbed) {
+        if (byAt && on.grabbed) {
             var gf = (by.facing || 0) * Math.PI / 180;
-            byAt = heldOut(t.id) || { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
+            byAt = heldOut(on.id) || { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
+        }
+        if (top) {
+            if (byAt) { byAt = rideAt(t, byAt, facesNow(top)); }
+            if (flown) { flown = rideAt(t, flown, facesNow(top)); }
         }
         var q = byAt ? project(zone, byAt) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (isPicked(t.id) ? ' sel' : ''), 'data-built': t.id });
         if (along.indexOf(t.id) >= 0) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
         //  its footprint, where its size is set (5b), turned as it faces
-        if (by && !t.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
+        if (by && !on.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
         placed[t.id] = { q: q, m: byAt || flown || t.at };
         //  a game it holds (a chessboard on a table) is where it is
         if (t.game && !placed[t.game]) { placed[t.game] = placed[t.id]; }
@@ -479,7 +487,7 @@ function drawPlaced(zone) {
             b.setAttribute('role', 'button');
             b.setAttribute('aria-label', t.title + ' (a node terminal)');
             pressable(b, function () { openTerminal(t.id, 'files'); }, function () { openTerminal(t.id, 'storage'); });
-        } else if (here && (t.carry || t.away || 'light' === t.kind || t.globe || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
+        } else if (here && (t.carry || t.pickedWith || t.away || 'light' === t.kind || t.globe || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
             //  one that may be carried (10a): its panel, with Pick up;
             //  a globe (H50): its panel, with the Earth laid flat
             b.setAttribute('tabindex', '0');

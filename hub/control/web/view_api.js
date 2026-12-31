@@ -28,8 +28,9 @@
 //  1.16: inHeadset, the wheel and what the page says, drawn by the view while a
 //  headset is worn; 1.17: vrHeight and setVrHeight, how high one is there; 1.18: inHeadset's
 //  tools and takeTool, which hand has the dev tool; 1.19: its slate, Inspect's panel; 1.20: its keys, the
-//  keyboard; 1.21: withUnder, what goes along with a thing, being under it)
-export const ViewApiVersion = '1.21';
+//  keyboard; 1.21: withUnder, what goes along with a thing, being under it;
+//  1.22: a built thing's rides and pickedWith, in state)
+export const ViewApiVersion = '1.22';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function

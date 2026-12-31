@@ -379,6 +379,7 @@
         "carry.leaves.home": "only about its own place",
         "carry.leaves.hub": "anywhere in the hub's places",
         "carry.leaves.any": "anywhere that takes it",
+        "carry.ridesSaid": "{thing} goes along with {top}.",
         "carry.heldSaid": "{who} is holding {thing}.",
         "carry.usage.take": "Take what? /take THING.",
         "carry.usage.home": "Send what home? /home THING.",

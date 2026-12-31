@@ -197,7 +197,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  scale); and what was taken away lately, brought back (removed, restore)
         //  1.69: several put together under an empty one (group's join, and a
         //  built thing's empty, sent to those in build mode)
-        version: '1.69',
+        //  1.70: what's under a thing carried off, thrown or lying goes along (a
+        //  built thing's rides), and is picked up with it (pickedWith)
+        version: '1.70',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

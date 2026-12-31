@@ -1117,9 +1117,18 @@
           "maxLength": 64,
           "description": "The thing here it's under, by its id: it goes where that one goes (1.68). Its own at, facing and tilt are still where it stands in the place."
         },
+        "pickedWith": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The thing it's under that is picked up in its place, with all that's under that, as it may not be by itself (1.70)."
+        },
+        "rides": {
+          "type": "unknown",
+          "description": "It goes along with a thing carried off, thrown or lying away from home (1.70), being under it: {on, at, facing, tilt}. on is that thing's id; at is how far it stands from its foot, metres in its own frame (x to its right, y up, z ahead); facing, degrees clockwise from the way it faces; tilt, its lean from there. A view draws it from where it draws that one, turned as that is; its own at and facing are where that puts it, or will once it has landed."
+        },
         "empty": {
           "type": "boolean",
-          "description": "Nothing in itself, only what others are put together under: sent to those in build mode alone, and drawn as a mark (1.69)."
+          "description": "Nothing in itself, only what others are put together under, drawn as a mark while building: sent to those in build mode (1.69), and to others only where it may be picked up or is away from home (1.70)."
         },
         "rough": {
           "type": "boolean",

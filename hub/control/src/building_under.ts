@@ -7,6 +7,7 @@
 
 import { leans, type Stand, standsAt, standsFrom, tilted } from '../web/stands.js';
 import type { Building } from './building.ts';
+import { legAt } from './carrying.ts';
 import { type EditOp, type EditReply, isBuilt, KindSizes, MaxTitle, MinThing, type Tilt } from './building_ops.ts';
 import { cap, nextTitle, norm, replier, type T, title } from './building_text.ts';
 import type { Change, Was } from './building_undo.ts';
@@ -299,6 +300,7 @@ export class BuildingUnder {
     }
 
     private release(list: Instance[], did: string, note: string): Was<Instance>[] {
+        this.b.wholes.leave(list);
         return list.map(raw => {
             const { under: _, ...data } = raw.data;
             this.b.sp.update(raw.id, raw.place, data, did, note);
@@ -369,23 +371,37 @@ export class BuildingUnder {
         return over.length + more + Math.max(...put.map(id => this.levels(raws, id))) > MaxDepth ? r('build.under.deep', { max: MaxDepth }) : null;
     }
 
-    //  |raw| as it stands here now: one carried here and |lying| where it was
-    //  put, there
-    private asStands(place: Place, raw: Instance): { i: Instance; lying: boolean } {
-        const i = this.b.resolve(raw);
-        const l = this.b.sp === this.b.store ? this.b.loose.get(raw.id) : null;
-        return l && !l.held && !l.play?.legs?.length && l.place === place.id ? { i: { ...i, data: { ...i.data, at: l.at, facing: norm(l.facing) } }, lying: true } : { i, lying: false };
+    //  How |raw| stands here now: one carried here and lying where it was put
+    //  (or along with what was), there
+    private standsNow(place: Place, raw: Instance): Stand {
+        const { wholes } = this.b;
+        const l = this.b.sp === this.b.store ? wholes.rowOf(raw.id) : null;
+        const now = l && !l.held && !legAt(l, this.b.now()) ? wholes.nowOf(raw.id) : null;
+        return standOf(now?.place === place.id ? this.b.resolve(now.i) : this.b.resolve(raw));
     }
 
     //  Each of |put| kept as under |top|, standing where it stands
     private putUnder(did: string, place: Place, put: Instance[], top: Instance): Was<Instance>[] {
         const on = this.b.resolve(top);
-        return put.map(raw => {
-            const { i, lying } = this.asStands(place, raw);
-            const data = { ...i.data, under: { id: top.id, ...standsFrom(standOf(on), standOf(i)) } satisfies Under };
-            if (lying) {
+        const topNow = this.standsNow(place, top);
+        return put.map((raw): [Instance, Stand] => [raw, this.standsNow(place, raw)]).map(([raw, now]) => {
+            const i = this.b.resolve(raw);
+            const from = standsFrom(topNow, now);
+            const { tilt: _, ...rest } = i.data;
+            //  its place is from where the other belongs, wherever that is now
+            const home = sameStand(topNow, standOf(on)) ? now : standsAt(standOf(on), from);
+            const data = {
+                ...(sameStand(home, standOf(i))
+                    ? i.data
+                    : { ...rest, at: { x: to(home.at.x, 4), y: to(home.at.y, 4), z: to(home.at.z, 4) }, facing: norm(home.facing), ...(leans(home.tilt) ? { tilt: home.tilt } : {}) }),
+                under: { id: top.id, ...from } satisfies Under,
+            };
+            if (this.b.sp === this.b.store) {
                 //  (that's its place now)
-                this.b.loose.forget(raw.id);
+                const l = this.b.loose.get(raw.id);
+                if (l && !l.held && !legAt(l, this.b.now()) && l.place === place.id) {
+                    this.b.loose.forget(raw.id);
+                }
             }
             this.b.sp.update(raw.id, place.id, this.b.asKept(raw, data), did, `put ${title(i)} under ${title(on)}`);
             return { before: raw, id: raw.id };
@@ -415,7 +431,7 @@ export class BuildingUnder {
         if (no) {
             return no;
         }
-        const spots = put.map(id => standOf(this.asStands(place, by.get(id)!).i).at);
+        const spots = put.map(id => this.standsNow(place, by.get(id)!).at);
         const mean = (k: 'x' | 'z') => to(spots.reduce((n, p) => n + p[k], 0) / spots.length, 2);
         const at = { x: mean('x'), y: to(Math.min(...spots.map(p => p.y)), 2), z: mean('z') };
         const size = { x: EmptySize, y: EmptySize, z: EmptySize };

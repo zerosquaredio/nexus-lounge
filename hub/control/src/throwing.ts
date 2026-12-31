@@ -29,7 +29,11 @@ export interface Body {
     size: Vec;
     round?: boolean;
     corners: Float32Array;
+    //  several as one (building_wholes.ts): how high the middle of them all is
+    //  above the top one's foot, whose way it is that's told; else half its size
+    up?: number;
 }
+export const upOf = (b: Body): number => b.up ?? b.size.y / 2;
 
 export interface ThrownLeg {
     place: string;
@@ -245,7 +249,8 @@ export class Throwing {
             const in_ = outline.inside({ x: spot.x, z: spot.z }, min(hypot(size.x, size.z) / 2 + 0.01, min(outline.hx, outline.hz) * 0.9));
             const { shape } = colliderOf(R, body);
             const rot = { x: turn[0], y: turn[1], z: turn[2], w: turn[3] };
-            const at = { x: in_.x, y: from + size.y / 2 + 0.02, z: in_.z };
+            const up = upOf(body);
+            const at = { x: in_.x, y: from + up + 0.02, z: in_.z };
             const filled = () => {
                 let any = false;
                 world.intersectionsWithShape(at, rot, shape, () => !(any = true));
@@ -253,12 +258,12 @@ export class Throwing {
             };
             while (filled()) {
                 at.y += 0.05;
-                if (at.y - size.y / 2 > most + 0.05) {
+                if (at.y - up > most + 0.05) {
                     return null;
                 }
             }
             const hit = world.castShape(at, rot, { x: 0, y: -1, z: 0 }, shape, 0, 100, true);
-            const y = at.y - size.y / 2 - (hit?.time_of_impact ?? 0);
+            const y = at.y - up - (hit?.time_of_impact ?? 0);
             return y > most ? null : { x: at.x, y: max(0, y), z: at.z };
         } catch (e) {
             this.log(`throws: ${(e as Error).message}`);
@@ -278,7 +283,7 @@ export class Throwing {
             return null;
         }
         const { at, turn } = thrown.legs[0]!.pieces.at(-1)!;
-        const by = hypot(at.x - t.from.x, at.y + t.body.size.y / 2 - t.from.y, at.z - t.from.z);
+        const by = hypot(at.x - t.from.x, at.y + upOf(t.body) - t.from.y, at.z - t.from.z);
         return by < 0.03 && between(turn!, t.lay) < 0.12 ? 'stays' : thrown;
     }
 
@@ -335,7 +340,7 @@ export class Throwing {
 
     private go(t: Throw): Thrown | null {
         const legs: ThrownLeg[] = [];
-        const half = t.body.size.y / 2;
+        const half = upOf(t.body);
         let place = this.world.place(t.place)!;
         let now = { p: t.from, v: t.v, q: t.lay ?? turnFacing(t.facing), w: t.spin };
         let startMs = 0;
@@ -349,14 +354,17 @@ export class Throwing {
             const last = ran.way[ran.way.length - 1]!;
             const endMs = startMs + Math.round(last.t * 1000);
             const foot = point(last.p.x, last.p.z, max(0, ran.low));
+            const upright = !ran.gate && turned(last.q, { x: 0, y: 1, z: 0 }).y > 0.9995 && !t.body.round;
+            if (upright && undefined !== t.body.up) {
+                //  (some of what's under it may be lower than its foot)
+                foot.y = max(0, round(last.p.y - half));
+            }
             legs.push({ place: place.id, at: foot, pieces: piecesFrom(ran.way, physics.g, half), startMs, endMs });
             if (!ran.gate) {
-                const up = turned(last.q, { x: 0, y: 1, z: 0 }).y;
                 const front = turned(last.q, { x: 0, y: 0, z: 1 });
-                const stands = up > 0.9995 && !t.body.round;
                 //  (front (0, 1) is the south, 180)
                 const facing = hypot(front.x, front.z) > 0.1 ? (Math.round((Math.atan2(front.x, -front.z) * 180) / PI) + 360) % 360 : t.facing;
-                return { legs, facing, lies: stands ? null : { mid: round(last.p.y - foot.y!), half: round(half), turn: last.q.map(n => round(n, 10_000)) as Turn } };
+                return { legs, facing, lies: upright ? null : { mid: round(last.p.y - foot.y!), half: round(half), turn: last.q.map(n => round(n, 10_000)) as Turn } };
             }
             const far = this.world.place(ran.gate.to.place);
             const out = far?.gates?.find(g => g.name === ran.gate!.to.gate);

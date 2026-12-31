@@ -1085,12 +1085,13 @@ export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut
 
 //  The state as those who aren't building see it: without the empty things
 //  others are put together under (building_under.ts), which only builders have a
-//  use for. Kept, being the same for them all; the state itself where it has none
+//  use for (but those that may be picked up, or are away: what's under them goes
+//  by them). Kept, being the same for them all; the state itself where it has none
 const bare = new WeakMap<LiveState, LiveState>();
 function withoutEmpty(state: LiveState): LiveState {
     let out = bare.get(state);
     if (!out) {
-        const empty = (e: Entity) => 'built' === e.type && !!(e as BuiltEntity).empty;
+        const empty = (e: Entity) => 'built' === e.type && !!(e as BuiltEntity).empty && !(e as BuiltEntity).carry && !(e as BuiltEntity).away;
         out = state.entities.some(empty) ? { ...state, entities: state.entities.filter(e => !empty(e)) } : state;
         bare.set(state, out);
     }

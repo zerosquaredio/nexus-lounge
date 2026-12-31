@@ -36,6 +36,7 @@ import { BuildingFigures, type FigureLooks } from './building_figures.ts';
 import type { Leaving, Left } from './model_trips.ts';
 import { BuildingParts, type PartedModel, partsOf } from './building_parts.ts';
 import { BuildingThrows, type Throws } from './building_throws.ts';
+import { atHome, BuildingWholes, type Riding } from './building_wholes.ts';
 import type { Wearing } from './profiles.ts';
 import { BuildingGates } from './building_gates.ts';
 import { OrbitGroups } from './orbits.ts';
@@ -223,6 +224,8 @@ export class Building {
     readonly under = new BuildingUnder(this);
     readonly removed = new BuildingRemoved(this);
     readonly throwing = new BuildingThrows(this);
+    //  what's carried and thrown with all under it
+    readonly wholes = new BuildingWholes(this);
 
     deps: BuildingDeps;
     now: () => number;
@@ -268,15 +271,17 @@ export class Building {
         //  what stands where thrown things lie, as the hub starts
         this.throwing.look();
         deps.world.builtBlocks = place => this.blocksIn(place);
-        deps.world.madeIn = place =>
-            this.store
+        deps.world.madeIn = place => {
+            const riding = this.wholes.riding();
+            return this.store
                 .instances(place)
                 .filter(i => isBuilt(i) && !i.data.heldBy)
                 .flatMap(i => {
-                    const at = this.pointOf(i.id);
+                    const at = this.pointOf(i.id, riding);
                     const size = (this.kits.resolve(i).data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(i.data.kind)] ?? KindSizes.decoration!;
                     return at ? [{ at, r: Math.hypot(size.x, size.z) / 2 }] : [];
                 });
+        };
         //  what someone holds goes with them, where it may (step 10a)
         deps.world.onMove?.(m => {
             try {
@@ -426,13 +431,25 @@ export class Building {
     private entitiesNow(lang: string): BuiltEntity[] {
         const out: BuiltEntity[] = [];
         const loose = new Map(this.loose.all().map(l => [l.id, l]));
-        for (const i of this.store.instances()) {
+        const riding = this.wholes.riding();
+        const all = this.store.instances();
+        const byId = new Map(all.map(i => [i.id, i]));
+        for (const i of all) {
             const l = loose.get(i.id);
-            const now = l ? this.whereNow(i, l) : null;
+            const with_ = riding.get(i.id);
+            const now = with_ ? this.wholes.now(with_) : l ? this.whereNow(i, l) : null;
             const place = this.deps.world.place(now ? now.place : i.place);
             const e = place ? this.entityOf(now ? now.i : i, place, lang) : null;
             if (!e || !place) {
                 continue;
+            }
+            //  picked up by what it's under, if that may be and it may not
+            const by = underOf(i) ? this.wholes.picked(i.id, id => byId.get(id) ?? null) : i.id;
+            if (by !== i.id) {
+                e.pickedWith = `built:${by}`;
+            }
+            if (with_) {
+                this.goesAlong(e, i, with_, lang);
             }
             if (l) {
                 e.away = true;
@@ -479,8 +496,7 @@ export class Building {
                 }
                 //  away only if moved, held or flying: a thing painted where it
                 //  stands is still at home
-                const homeAt = i.data.at as Point | undefined;
-                if (!l.held && !l.play?.legs?.length && l.place === i.place && homeAt && Math.hypot(l.at.x - homeAt.x, (l.at.y ?? 0) - (homeAt.y ?? 0), l.at.z - homeAt.z) < 0.01) {
+                if (!with_ && atHome(l, i)) {
                     delete e.away;
                     delete e.home;
                 }
@@ -524,9 +540,21 @@ export class Building {
         };
     }
 
+    //  |e|, which is |i|, goes along with what's away from home: how it stands
+    //  from that, for the views to draw it by; said with it while that's in
+    //  someone's hands or the air
+    private goesAlong(e: BuiltEntity, i: Instance, { top, on, from }: Riding, lang: string): void {
+        e.away = true;
+        e.home = `zone:${i.place}`;
+        e.rides = { on: `built:${top.id}`, at: from.at, facing: from.facing, ...(from.tilt ? { tilt: from.tilt } : {}) };
+        if (top.held || legAt(top, this.now())) {
+            e.said = this.deps.strings.t(lang, 'carry.ridesSaid', { thing: cap(withArticle(e.title, 'the')), top: withArticle(String(this.kits.resolve(on).data.title ?? on.data.kind), 'the') });
+        }
+    }
+
     //  |i| as it is now, away from home: in the place it lies in, or its
     //  holder's, where they stand
-    private whereNow(i: Instance, l: Loose): { place: string; i: Instance } {
+    whereNow(i: Instance, l: Loose): { place: string; i: Instance } {
         const s = l.held ? this.deps.world.where.get(l.held) : null;
         const at = s ? this.deps.world.whereNow(s) : l.at;
         return { place: l.place, i: { ...i, place: l.place, data: { ...i.data, at, facing: l.facing } } };
@@ -634,13 +662,12 @@ export class Building {
     }
 
     //  Where a built thing stands now, for approaching or facing it
-    pointOf(id: string): Point | null {
+    pointOf(id: string, riding?: Map<string, Riding>): Point | null {
         const i = this.store.byId(id.replace(/^built:/, ''));
         if (!i || !isBuilt(i)) {
             return null;
         }
-        const l = this.loose.get(i.id);
-        return l ? (this.whereNow(i, l).i.data.at as Point) : ((i.data.at as Point | undefined) ?? null);
+        return (this.wholes.nowOf(i.id, riding)?.i.data.at as Point | undefined) ?? null;
     }
 
     //  One line as typed (without its leading slash), by |did|: what it
@@ -1023,6 +1050,12 @@ export class Building {
     settle(id: string): void {
         if (this.sp === this.store) {
             this.loose.forget(id);
+            //  (what it was carried off with comes home too: it's from where
+            //  that belongs that its builders said)
+            const top = this.wholes.riding().get(id)?.top;
+            if (top && !top.held) {
+                this.loose.forget(top.id);
+            }
         }
     }
 
@@ -1039,8 +1072,8 @@ export class Building {
         if (this.sp === this.store) {
             const l = this.loose.get(thing.id);
             const differs = (k: string) => stableKey(raw.data[k]) !== stableKey(full[k]);
-            if (l && (differs('at') || differs('facing') || differs('tilt'))) {
-                this.loose.forget(thing.id);
+            if (differs('at') || differs('facing') || differs('tilt')) {
+                this.settle(thing.id);
             } else if (l?.play?.attrs && (differs('colour') || differs('size'))) {
                 const attrs = { ...l.play.attrs };
                 if (differs('colour')) {
@@ -1072,10 +1105,16 @@ export class Building {
     //  or away, or held by someone there; real ones only (not a draft's)
     thingsNowIn(placeId: string): Instance[] {
         const loose = new Map(this.loose.all().map(l => [l.id, l]));
+        const riding = this.wholes.riding();
         return this.store
             .instances()
             .filter(isBuilt)
             .flatMap(i => {
+                const with_ = riding.get(i.id);
+                if (with_) {
+                    const now = this.wholes.now(with_);
+                    return now.place === placeId ? [this.kits.resolve(now.i)] : [];
+                }
                 const l = loose.get(i.id);
                 if (!l) {
                     return i.place === placeId ? [this.kits.resolve(i)] : [];
@@ -1107,7 +1146,7 @@ export class Building {
                 this.loose.forget(l.id);
                 changed = true;
             } else if (l.held && !this.deps.world.where.has(l.held)) {
-                this.loose.set({ ...l, at: point(l.at.x, l.at.z, 0), held: null, since: this.now() });
+                this.loose.set({ ...l, at: point(l.at.x, l.at.z, this.throwing.floorOf(l.id)), held: null, since: this.now() });
                 changed = true;
             } else if (!l.held && this.now() - l.since >= AwayMs) {
                 this.loose.forget(l.id);
@@ -1268,8 +1307,9 @@ export class Building {
     //  where they belong, not carried off
     waysBy(placeId: string): Way[] {
         const out: Way[] = [];
+        const riding = this.wholes.riding();
         for (const raw of this.store.instances(placeId)) {
-            if (!isBuilt(raw) || this.loose.get(raw.id)) {
+            if (!isBuilt(raw) || this.loose.get(raw.id) || riding.has(raw.id)) {
                 continue;
             }
             const i = this.kits.resolve(raw);

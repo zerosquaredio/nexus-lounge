@@ -67,6 +67,20 @@ export class Grab {
         this.press = this.v.overBoard ? null : { x: e.clientX, y: e.clientY, id: e.pointerId, on: this.v.under(e), menu: false };
     }
 
+    //  What the press |on| something takes hold of: the thing, or what it's
+    //  picked up with (a lamp's desk); null if that's nothing built
+    taking(on) {
+        const { entities } = this.v.map.state();
+        const t = on && 'built' === on.d.kind ? entities.get(on.d.id) : null;
+        return (t && !t.carry && t.pickedWith && entities.get(t.pickedWith)) || t || null;
+    }
+
+    //  What goes along with what's taken hold of, as it was then (space_rides.js)
+    riders() {
+        const p = this.press;
+        return p && (p.ready || p.drag) ? p.riders : null;
+    }
+
     //  A finger down at |e|: on what may be carried, it takes hold of it if
     //  it stays there a while and then moves
     finger(e) {
@@ -74,11 +88,11 @@ export class Grab {
         const v = this.v;
         const aiming = v.map.throwAim() || v.map.useAim();
         const on = v.overBoard || aiming || !v.map.here() ? null : v.under(e);
-        const t = on && 'built' === on.d.kind ? v.map.state().entities.get(on.d.id) : null;
+        const t = this.taking(on);
         if (!t || !t.carry || (t.heldBy && t.heldBy !== v.map.you())) {
             return;
         }
-        const p = { x: e.clientX, y: e.clientY, id: e.pointerId, on, touch: true, ready: false };
+        const p = { x: e.clientX, y: e.clientY, id: e.pointerId, on, thing: t.id, touch: true, ready: false, riders: v.rides.along(t.id) };
         p.timer = setTimeout(() => {
             p.ready = true;
         }, v.map.holdMs || 450);
@@ -176,7 +190,7 @@ export class Grab {
     //  How much |id| is lifted, a finger resting on it: it may be dragged now
     raise(id) {
         const p = this.press;
-        return p && p.ready && !p.drag && p.on.d.id === id ? Raise : 0;
+        return p && p.ready && !p.drag && p.thing === id ? Raise : 0;
     }
 
     //  A second finger down at |e|: whether it's for what the first one holds
@@ -290,23 +304,25 @@ export class Grab {
     //  The thing pressed on taken hold of, if it may be
     begin(p) {
         const on = p.on;
-        const t = on && 'built' === on.d.kind ? this.v.map.state().entities.get(on.d.id) : null;
+        const t = this.taking(on);
         if (!t) {
             return;
         }
+        p.thing = t.id;
         //  (a menu asked for after it is no right-click: menu)
         this.dragged = !p.touch && !p.hand;
-        const take = said => this.v.map.edit({ op: 'take', thing: on.d.id.replace(/^built:/, ''), out: true }, said);
+        const take = said => this.v.map.edit({ op: 'take', thing: t.id.replace(/^built:/, ''), out: true }, said);
         if (!t.carry) {
             //  (the hub says why not)
             take(r => this.v.say(String((r && r.said) || '')));
             return;
         }
-        p.drag = this.v.builder.hold(on.d.id, on.point);
+        p.drag = this.v.builder.hold(t.id, on.point);
         if (!p.drag) {
             return;
         }
         p.drag.play = true;
+        p.riders = this.v.rides.along(t.id);
         //  (drawn anew as it's taken: facing as it did)
         p.drag.shown = this.facingOf(p.drag);
         this.v.drag = p.drag;
@@ -351,7 +367,8 @@ export class Grab {
             const now = performance.now();
             if (now - (drag.looked || 0) >= LookMs) {
                 drag.looked = now;
-                const behind = this.v.under(this.last, drag.id);
+                const { riders } = this.press;
+                const behind = this.v.under(this.last, d => d.id === drag.id || riders.has(d.id));
                 drag.stop = behind && ['built', 'object', 'gate', 'door'].includes(behind.d.kind) ? behind.far : Infinity;
             }
             const want = Math.min(drag.far, drag.stop);
@@ -444,13 +461,13 @@ export class Grab {
             }
             return !!drag;
         }
-        const raised = p.touch && this.raise(p.on.d.id) ? this.v.movers.get(p.on.d.id) : null;
+        const raised = p.touch && this.raise(p.thing) ? [p.thing, ...p.riders.keys()].map(id => this.v.movers.get(id)).filter(Boolean) : [];
         this.stop();
         if (p.touch && !drag) {
             //  down again, so what the finger's on is still under it
-            if (raised) {
-                raised.group.position.y -= Raise;
-                raised.group.updateMatrixWorld(true);
+            for (const m of raised) {
+                m.group.position.y -= Raise;
+                m.group.updateMatrixWorld(true);
             }
             return false;
         }
@@ -472,7 +489,7 @@ export class Grab {
         const at = { ...(drag.preview || drag.from), ...this.facing(drag) };
         //  drawn there until the hub has it on its way
         const v = drag.preview && 'pointerup' === e.type ? this.swing(drag) : null;
-        const settle = { id: drag.id, preview: at, until: performance.now() + 5000, letGo: true, swing: v, began: performance.now() };
+        const settle = { id: drag.id, preview: at, until: performance.now() + 5000, letGo: true, swing: v, began: performance.now(), riders: p.riders };
         this.v.settle = settle;
         void p.taken.then(ok => {
             const over = () => {
