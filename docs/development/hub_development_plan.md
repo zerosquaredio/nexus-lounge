@@ -1531,8 +1531,11 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   and what's inflated in play.
 - **What's in a hand turns with its holder** (the user's find, 2027-01-01): it was drawn facing
   the way it did where it was picked up; now as the holder faces, its grip in the palm (live
-  2027-01-01). Still to do: a model for the tracer (the user's ask, the same day; chosen
-  from scanners with open licences); a grabber's catch, held out in front, keeps its own way.
+  2027-01-01). Later: a grabber's catch, held out in front, keeps its own way.
+- **A model for the tracer** (the user's ask, 2027-01-01): a handheld scanner (Sketchfab, CC BY,
+  made with AI and said so), its screen our own picture, a green fan whose blips are joined by
+  lines (the user's wish for a sweep); built, on the test hub. Later, maybe: the sweep moving, as
+  the animated signs do, or showing what's really traced.
 - **The paint gun's colours, and models for the hand-held tools** (2026-12-31, the user's idea;
   live the same day). Holding the paint gun, its wheel has the colour in it in
   the middle, the common colours round that, the last ten used (this browser's own list) and
