@@ -7,8 +7,12 @@ import { Color } from '../vendor/three/build/three.module.js';
 
 const HexRe = /^#[0-9a-f]{6}$/;
 
-//  |material|'s own copy, coloured |hex|: how light its paint is there, its
-//  darkest lifted, times the colour
+//  In a shader: |was| in the colour |to|: how light it is there, its darkest
+//  lifted, times the colour (a texture in a colour does the same:
+//  space_textures.js)
+export const inColour = (to, was) => `${to} * min(1.0, 0.12 + 1.1 * sqrt(max(0.0, dot(${was}, vec3(0.2126, 0.7152, 0.0722)))))`;
+
+//  |material|'s own copy, coloured |hex|
 export function coloured(material, hex) {
     const own = material.clone();
     //  (for the eyedropper: space_paint.js)
@@ -31,7 +35,7 @@ export function coloured(material, hex) {
         shader.uniforms.hubPart = { value: to };
         shader.fragmentShader = `uniform vec3 hubPart;\n${shader.fragmentShader}`.replace(
             '#include <color_fragment>',
-            '#include <color_fragment>\n\tdiffuseColor.rgb = hubPart * min(1.0, 0.12 + 1.1 * sqrt(max(0.0, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)))));'
+            `#include <color_fragment>\n\tdiffuseColor.rgb = ${inColour('hubPart', 'diffuseColor.rgb')};`
         );
     };
     own.customProgramCacheKey = function () {

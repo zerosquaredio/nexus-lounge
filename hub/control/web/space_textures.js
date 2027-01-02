@@ -6,6 +6,7 @@
 //  metal it is where, drawn from Medium up.
 
 import { Color, Matrix4, NoColorSpace, Quaternion, RepeatWrapping, SRGBColorSpace, Vector2, Vector3 } from '../vendor/three/build/three.module.js';
+import { inColour } from './look_colours.js';
 
 //  pictures kept when nothing wears them, for the next time
 const Kept = 8;
@@ -142,11 +143,11 @@ export class Textures {
                 '#include <project_vertex>\n\tmat4 laidTo = laidFrom * modelMatrix;\n\tvLaidAt = (laidTo * vec4(transformed, 1.0)).xyz;\n\tvLaidWay = mat3(laidTo) * normal;'
             );
             shader.fragmentShader = `${defines}${Look}${shader.fragmentShader}`
-                .replace('#include <color_fragment>', '#include <color_fragment>\n\tif (laidHere > 0.5) {\n\t\tdiffuseColor.rgb = laidTint * laidOn(laidMap);\n\t}')
+                .replace('#include <color_fragment>', `#include <color_fragment>\n\tif (laidHere > 0.5) {\n\t\tdiffuseColor.rgb = ${coat.tint ? inColour('laidTint', 'laidOn(laidMap)') : 'laidOn(laidMap)'};\n\t}`)
                 .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef LAID_BUMPS\n\tif (laidBumpsHere > 0.5) {\n\t\tnormal = normalize(normal + laidLean());\n\t}\n#endif')
                 .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n#ifdef LAID_ROUGH\n\tif (laidRoughHere > 0.5) {\n\t\tvec3 laidIs = laidOn(laidRough);\n\t\troughnessFactor = laidIs.g;\n\t\tmetalnessFactor = laidIs.b;\n\t}\n#endif');
         };
-        material.customProgramCacheKey = () => `laid${defines}`;
+        material.customProgramCacheKey = () => `laid${coat.tint ? '|tint' : ''}${defines}`;
         material.userData.laid = { ...texture, scale: texture.scale || 1, colour: coat.colour, tint: !!coat.tint };
     }
 

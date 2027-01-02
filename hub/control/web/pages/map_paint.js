@@ -350,7 +350,12 @@ function mixPaint(gun, at) {
         var way = { ArrowLeft: ['s', -1], ArrowRight: ['s', 1], ArrowUp: ['v', 1], ArrowDown: ['v', -1] }[e.key];
         if (way) { e.preventDefault(); x[way[0]] = Math.max(0, Math.min(1, x[way[0]] + way[1] * 0.02)); show(); }
     });
-    hue.addEventListener('input', function () { x.h = +hue.value; show(); });
+    hue.addEventListener('input', function () {
+        x.h = +hue.value;
+        //  (white, black and grey look the same in every hue: a full colour)
+        if (x.s < 0.15 || x.v < 0.2) { x.s = 0.85; x.v = 0.9; }
+        show();
+    });
     var read = function () {
         var c = paintRead(code.value);
         //  (a grey has no hue of its own: the one it had kept)
