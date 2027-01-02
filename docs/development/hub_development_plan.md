@@ -1534,7 +1534,7 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   2027-01-01). Later: a grabber's catch, held out in front, keeps its own way.
 - **A model for the tracer** (the user's ask, 2027-01-01): a handheld scanner (Sketchfab, CC BY,
   made with AI and said so), its screen our own picture, a green fan whose blips are joined by
-  lines (the user's wish for a sweep); built, on the test hub. Later, maybe: the sweep moving, as
+  lines (the user's wish for a sweep); live 2027-01-01. Later, maybe: the sweep moving, as
   the animated signs do, or showing what's really traced.
 - **The paint gun's colours, and models for the hand-held tools** (2026-12-31, the user's idea;
   live the same day). Holding the paint gun, its wheel has the colour in it in
