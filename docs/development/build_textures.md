@@ -4,8 +4,8 @@ The eyedropper's third step (hub plan, "Painting models, and an eyedropper"; the
 owner's idea, 2026-12-31): point at a surface, and paint its texture on something
 else. Steps 1 and 2, its colour and its finish, are live.
 
-Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; step B built, on the
-test hub 2027-01-01 (§9); C and D not built.
+Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; step B live
+2027-01-01 (§9); C and D not built.
 
 ## 1. What the paint keeps
 
@@ -95,7 +95,7 @@ difference could be measured, 2026-12-31; a phone and the Quest are still to be 
 3. **Tinted by the gun's colour?** Recommended: its own colours when copied; choosing a
    colour after tints it, as the finish stays now.
 
-## 9. Step B, as built (2027-01-01, on the test hub)
+## 9. Step B, as built (live 2027-01-01)
 
 - **Which material:** the view sends the point clicked, in the model's own frame, and
   the hub finds the surface nearest it in the full file. So it works at Low, where what's
@@ -108,7 +108,7 @@ difference could be measured, 2026-12-31; a phone and the Quest are still to be 
 - **What's taken:** colour, bumps, and how rough and metal, up to 2048 a side, as JPEG, in
   `src/texture_cut.ts`; kept by `src/texture_cuts.ts` in `hub-textures` beside the
   database, 512 MB at most, the longest unwanted let go. Under a second each on the
-  owner's PC. Bumps and roughness are drawn from Medium up.
+  owner's PC, 2.4 to 3.7 on the public hub's server. Bumps and roughness are drawn from Medium up.
 - **Its finish:** the texture's own as a whole, from the full file. A sheet's is still
   read from the copy the painter sees.
 - **Whose:** the library's own, where the licence lets it be passed on, and one's own
