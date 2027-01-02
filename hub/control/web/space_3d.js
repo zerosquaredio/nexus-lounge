@@ -2177,6 +2177,11 @@ class View3D {
         m.away = m.item.away;
         m.was = { x: p.x, z: p.z };
         const r = m.group.rotation;
+        if (undefined !== p.turn) {
+            //  in someone's hand: as they face, at once
+            r.y = p.turn;
+            return;
+        }
         let want = null;
         if (mine) {
             want = Math.PI - this.yaw;

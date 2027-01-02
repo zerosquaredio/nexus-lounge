@@ -244,9 +244,15 @@ export class Grab {
         }
     }
 
-    //  The way what's held faces
+    //  The way what's held faces: in a hand, as it's drawn there (inHand)
     facingOf(drag) {
-        return this.v.movers.get(drag.id)?.item.facing || 0;
+        const m = this.v.movers.get(drag.id);
+        return (this.inHand(m) ? 180 - (m.group.rotation.y * 180) / Math.PI : m?.item.facing) || 0;
+    }
+
+    //  Whether mover |m| is in someone's hand, not held out
+    inHand(m) {
+        return !!(m && m.item.heldBy && !m.item.grabbed);
     }
 
     //  A finger of a touch moved; whether that was for this
@@ -325,6 +331,10 @@ export class Grab {
         p.riders = this.v.rides.along(t.id);
         //  (drawn anew as it's taken: facing as it did)
         p.drag.shown = this.facingOf(p.drag);
+        if (this.inHand(this.v.movers.get(t.id))) {
+            //  (out of a hand: the hub has the way it faced before it was)
+            p.drag.turn = p.drag.shown;
+        }
         this.v.drag = p.drag;
         if (!p.hand) {
             this.v.capture(p.id);

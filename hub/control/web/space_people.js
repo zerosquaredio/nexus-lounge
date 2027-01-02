@@ -663,7 +663,8 @@ export class People {
 
     //  Where a thing someone holds is (step 10a): in its holder's right
     //  hand, as they walk (a figure faces +z, its right is -x when
-    //  unturned); null if they aren't drawn here
+    //  unturned), turned as they turn (|turn|, its group's own): the hub puts
+    //  it down facing as they do too; null if they aren't drawn here
     inHand(item, zone, held = null) {
         const by = this.v.movers.get(item.heldBy);
         const out = item.grabbed && held ? this.v.map.heldOut(item.id) : null;
@@ -688,9 +689,14 @@ export class People {
         //  last drawn, the thing placed so the first of its hand holds, or
         //  else its middle, meets it
         const palm = by && this.palmOf(by.group);
+        const turn = by && by.group.rotation.y;
         if (palm) {
+            //  (turned first: where its grip is goes by it)
+            if (held) {
+                held.group.rotation.y = turn;
+            }
             const grip = this.gripOf(item, held);
-            return { x: palm.x - grip.x, y: palm.y - grip.y, z: palm.z - grip.z };
+            return { x: palm.x - grip.x, y: palm.y - grip.y, z: palm.z - grip.z, turn };
         }
         if (by) {
             const g = by.group, yaw = g.rotation.y;
@@ -698,6 +704,7 @@ export class People {
                 x: g.position.x + Math.sin(yaw) * 0.25 - Math.cos(yaw) * 0.35,
                 y: g.position.y + 0.6,
                 z: g.position.z + Math.cos(yaw) * 0.25 + Math.sin(yaw) * 0.35,
+                turn,
             };
         }
         let found = null;
