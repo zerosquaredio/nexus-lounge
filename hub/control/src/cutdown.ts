@@ -108,7 +108,7 @@ function basisModule(): Promise<BasisModule> {
 const decodeJpeg = createRequire(import.meta.url)('../vendor/jpeg-js/decoder.cjs') as typeof jpeg.decode;
 
 //  a picture's raw pixels, four bytes each
-interface Pixels {
+export interface Pixels {
     width: number;
     height: number;
     rgba: Uint8Array;

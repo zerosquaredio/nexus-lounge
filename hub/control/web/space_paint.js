@@ -1,7 +1,8 @@
 //  Painting in the 3D view: which of a model's materials is pointed at (the
 //  paint gun's, and the building bar's), and the eyedropper: the colour a
 //  surface is at a point, by itself, without the room's light on it, and its
-//  finish there (metal, rough, clear, bright); or the library's texture on it.
+//  finish there (metal, rough, clear, bright); or the library's texture on it,
+//  or which of a model's it is, for the hub to take out of its file.
 
 import {
     Color, DoubleSide, MeshBasicMaterial, NoBlending, OrthographicCamera, Vector3, WebGLRenderTarget,
@@ -81,7 +82,8 @@ export class Painting {
         });
     }
 
-    //  The first of |hits| that shows: its {colour, finish, texture} there; or null
+    //  The first of |hits| that shows: its {colour, finish, texture, from} there;
+    //  or null
     taken(hits) {
         const hit = hits.find(h => drawn(h) && !this.own(h.object));
         return hit ? this.takenAt(hit) : null;
@@ -116,9 +118,33 @@ export class Painting {
         const best = lit && Math.max(...lit) > Math.max(...own) ? lit : own;
         return {
             colour: `#${best.map(n => n.toString(16).padStart(2, '0')).join('')}`,
-            ...(laid ? { texture: laid } : {}),
+            ...(laid ? { texture: laid } : this.fromOf(hit, m)),
             finish: this.finishAt(hit, m, lit ? (m.emissiveIntensity * Math.max(...lit)) / Math.max(1, ...best) : 0),
         };
+    }
+
+    //  Which model |hit| is on, and where, in its file's own frame ({of, at, way,
+    //  m, size}: at and way, the point and how it faces; m, its material |m|'s
+    //  place, where it's the file itself that's drawn; size, metres to one of its
+    //  units): whatever copy of it is drawn here, the hub reads the whole one
+    fromOf(hit, m) {
+        let model = hit.object;
+        while (model && !model.userData.wornLook) {
+            model = model.parent;
+        }
+        const look = model && model.userData.wornLook;
+        if (!look || !/^[0-9a-f]{64}$/.test(look.sha256 || '')) {
+            return {};
+        }
+        model.updateWorldMatrix(true, false);
+        const size = model.getWorldScale(new Vector3());
+        const back = model.matrixWorld.clone().invert();
+        const at = hit.point.clone().applyMatrix4(back);
+        //  (a skinned one's face is as it was made, not as it's bent)
+        const way = hit.face && !hit.object.isSkinnedMesh ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(back) : null;
+        const own = model.userData.wornUrl === look.url || look.parts || look.materials || look.paint;
+        const known = own && Number.isInteger(m.userData.hubMaterial);
+        return { from: { of: look.sha256, at: at.toArray(), ...(way ? { way: way.toArray() } : {}), ...(known ? { m: m.userData.hubMaterial } : {}), size: Math.cbrt(Math.abs(size.x * size.y * size.z)) } };
     }
 
     //  How |m| takes the light at |hit|, as its file has it (glass and metal are
@@ -136,6 +162,7 @@ export class Painting {
             f.metal = (m.userData.metal ?? m.metalness) * (m.metalnessMap ? told(m.metalnessMap)[2] : 1);
             f.rough = m.roughness * (m.roughnessMap ? told(m.roughnessMap)[1] : 1);
         }
+        Object.assign(f, m.userData.finish);
         const glass = m.userData.glass ? m.userData.glass.transmission : m.transmission;
         if (glass > 0) {
             f.clear = GlassClear * glass;

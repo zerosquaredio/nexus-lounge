@@ -4,7 +4,8 @@ The eyedropper's third step (hub plan, "Painting models, and an eyedropper"; the
 owner's idea, 2026-12-31): point at a surface, and paint its texture on something
 else. Steps 1 and 2, its colour and its finish, are live.
 
-Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; the rest not built.
+Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; step B built, on the
+test hub 2027-01-01 (§9); C and D not built.
 
 ## 1. What the paint keeps
 
@@ -93,3 +94,27 @@ difference could be measured, 2026-12-31; a phone and the Quest are still to be 
 2. **Patches (C), or refuse** what doesn't repeat? Recommended: patches, after B.
 3. **Tinted by the gun's colour?** Recommended: its own colours when copied; choosing a
    colour after tints it, as the finish stays now.
+
+## 9. Step B, as built (2027-01-01, on the test hub)
+
+- **Which material:** the view sends the point clicked, in the model's own frame, and
+  the hub finds the surface nearest it in the full file. So it works at Low, where what's
+  drawn is a merged copy: twelve points on the Long Street gave the same answer from its
+  Low copy as from its full file.
+- **Whether it repeats:** at least a fifth of the surface is of pieces longer than one
+  copy of the picture, across or up; where that's only one way, its edges must meet the
+  other way. Of 418 pictured materials in our models, about 75 do (leather, cloth, walnut,
+  plaster, road, bark, tiles); the rest wait for patches (C).
+- **What's taken:** colour, bumps, and how rough and metal, up to 2048 a side, as JPEG, in
+  `src/texture_cut.ts`; kept by `src/texture_cuts.ts` in `hub-textures` beside the
+  database, 512 MB at most, the longest unwanted let go. Under a second each on the
+  owner's PC. Bumps and roughness are drawn from Medium up.
+- **Its finish:** the texture's own as a whole, from the full file. A sheet's is still
+  read from the copy the painter sees.
+- **Whose:** the library's own, where the licence lets it be passed on, and one's own
+  uploads. Others' uploads are refused: there's no way yet for an owner to allow it.
+- **Credit:** in the panel of whatever wears it ("Painted with").
+- **Not done:** textures that repeat mirrored count as sheets; the text views don't say
+  the credit; exporting leaves painted textures out (D).
+- **Cost:** with a box filling the view at four times the dots, about 0.1 ms a frame more
+  on the owner's PC. A phone and the Quest are still to be tried.

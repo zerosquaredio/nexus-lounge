@@ -11,7 +11,7 @@ import {
     type Reaction, ReactionsPerMinute, type ThingEvent, throwSpeed, ThrowsPerMinute, type Tool, ToolReach,
     Tools, TouchReach, Weight,
 } from './building_ops.ts';
-import { type Coat, MaxTextures, type Paint } from './building_materials.ts';
+import { type Coat, MaxTextures, type Paint, type PaintTexture, textureKey } from './building_materials.ts';
 import type { Riding } from './building_wholes.ts';
 import { cap, type Input, norm, replier, said, type T, title, unquote } from './building_text.ts';
 import { legAt, type Loose, type PlayLeg, ReachM } from './carrying.ts';
@@ -925,13 +925,13 @@ export class BuildingCarry {
 
     //  Whether one more texture may be painted on in |placeId|: one that's on
     //  something there already may always
-    private mayLay(placeId: string, laid: { name: string; n: number }): boolean {
-        const on = new Set<string>([`${laid.name} ${laid.n}`]);
+    private mayLay(placeId: string, laid: PaintTexture): boolean {
+        const on = new Set<string>([textureKey(laid)]);
         for (const i of this.b.thingsNowIn(placeId)) {
             const paint = this.b.loose.get(i.id)?.play?.attrs?.paint as Paint | undefined;
             for (const { texture } of Object.values(paint?.on ?? {})) {
                 if (texture) {
-                    on.add(`${texture.name} ${texture.n}`);
+                    on.add(textureKey(texture));
                 }
             }
         }
@@ -1068,7 +1068,12 @@ export class BuildingCarry {
             return r('tool.cleaned', { thing: cap(theT) });
         }
         if ('paint' === tool) {
-            const laid = op.texture ? (this.b.deps.library?.(op.texture.name, op.texture.n, 'picture', did) ?? null) : null;
+            const asked = op.texture;
+            const taken = asked?.of ? (this.b.deps.takenTexture?.(asked.of, asked.m!, did) ?? null) : null;
+            const laid = taken ? { colour: taken.colour, words: t('tool.texture.of', { name: taken.from }) } : asked?.name ? (this.b.deps.library?.(asked.name, asked.n, 'picture', did) ?? null) : null;
+            if (asked?.of && !laid) {
+                return r('tool.texture.gone');
+            }
             if (op.texture && !laid) {
                 const list = this.b.kits.pictures(did).map(l => l.name).join(', ');
                 return list ? r('tool.texture.unknown', { name: `${op.texture.name}${op.texture.n ? ` ${op.texture.n}` : ''}`, list }) : r('tool.texture.none');
@@ -1081,12 +1086,13 @@ export class BuildingCarry {
             if (!this.mayChange(did, target, 'colour')) {
                 return this.mayNotPaint(did, target, t);
             }
-            if (laid && !this.mayLay(place.id, laid)) {
+            const which: PaintTexture | null = taken ? { of: asked!.of!, m: asked!.m!, ...(asked!.size ? { size: asked!.size } : {}) } : laid && 'name' in laid ? { name: laid.name, n: laid.n } : null;
+            if (which && !this.mayLay(place.id, which)) {
                 return r('tool.texture.many', { max: MaxTextures });
             }
             //  what's drawn as a model: the material clicked, or all of it
             const model = this.b.parts.modelOf(target);
-            const texture = laid && { name: laid.name, n: laid.n, ...(op.texture!.scale ? { scale: op.texture!.scale } : {}) };
+            const texture = which && { ...which, ...(asked!.scale ? { scale: asked!.scale } : {}) };
             const coat: Coat = { colour: c, how: texture || 'plain' === op.how ? 'plain' : 'paint', ...op.finish, ...(texture ? { texture, ...(op.colour ? { tint: true as const } : {}) } : {}) };
             const part = model && model.materials.length > 1 ? model.materials.find(m => m.m === op.material) : undefined;
             if (part) {

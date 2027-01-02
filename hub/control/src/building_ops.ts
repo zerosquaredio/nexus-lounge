@@ -5,7 +5,7 @@
 import { MaxOpenings, type Opening, type SolidPart } from '../web/partition.js';
 import type { ArcadeView } from './arcade.ts';
 import type { FigureInfo, Fitting } from './building_figures.ts';
-import { type MaterialAsk, type Finish, finishAsked, type MaterialChanges, materialsAsked, type Paint, textureAsked } from './building_materials.ts';
+import { type MaterialAsk, type Finish, finishAsked, type MaterialChanges, materialsAsked, type Paint, type TextureAsk, textureAsked } from './building_materials.ts';
 import { type PartAsk, type PartChange, type Parting, partsAsked, type PartsData } from './building_parts.ts';
 import type { Undoing } from './building_undo.ts';
 import type { Part } from './model_files.ts';
@@ -345,7 +345,8 @@ export interface EditOp {
     finish?: Finish;
     //  and a picture of the library's laid on it: in its own colours, or tinted
     //  where |colour| is said too (building_materials.ts)
-    texture?: { name: string; n?: number; scale?: number };
+    //  or a model's own, taken with the eyedropper
+    texture?: TextureAsk;
     //  step 10e, for facts: its reactions (the whole list; empty, none),
     //  and how it flies: lift (0 to 0.95), drift (0 to 3 m/s)
     reacts?: Reaction[];

@@ -253,6 +253,12 @@ function openObject(id, settings) {
     if ('built' === o.type && o.serves) {
         panel.insertBefore(html('p', 'A game server. It holds the games and the room\u2019s saved games, and the terminals here are served from it: ' + (o.serves.games.join(', ') || 'no games yet') + '.'), shown.forms);
     }
+    //  the textures painted on it, credited as their licences ask
+    var coats = ('built' === o.type && o.play && o.play.paint && o.play.paint.on) || {}, credited = [];
+    Object.keys(coats).forEach(function (k) {
+        var x = coats[k].texture, line = x && creditLine('Painted with', x);
+        if (line && credited.indexOf(x.credit.text) < 0) { credited.push(x.credit.text); panel.insertBefore(line, shown.forms); }
+    });
     //  one not connected: what it needs
     if ('built' === o.type && o.globe && !o.orbits) {
         panel.insertBefore(html('p', o.node ? 'Its data input is connected, but no satellites have come yet.' : 'Its data input isn\u2019t connected, so it shows no satellites. Its builders connect it to a source of orbits: in build mode, Wiring, Data input (or /connect ' + o.title + ' to hub).', 'dim'), shown.forms);

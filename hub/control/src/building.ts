@@ -134,6 +134,9 @@ export interface BuildingDeps {
     //  number (its default without one), and the whole of it for the panel
     library?: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => LibraryPick | null;
     libraryList?: (did?: string) => LibraryEntry[];
+    //  a model's texture that's been taken (texture_cuts.ts), where |did| may
+    //  paint with it: which model's, and its colour
+    takenTexture?: (of: string, m: number, did: string) => { from: string; colour: string } | null;
     //  what |did| may upload (decision 5): null where they may not
     uploads?: (did: string) => UploadRoom | null;
     //  something changed: the live model shows it

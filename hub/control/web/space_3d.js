@@ -1253,7 +1253,7 @@ class View3D {
         //  the eyedropper: the colour there, of whatever it is
         if (here && this.map.useAim && this.map.useAim()?.pick) {
             const taken = this.painting.taken(hits);
-            this.map.pickedColour(taken && taken.colour, taken && taken.finish, taken && taken.texture);
+            this.map.pickedColour(taken && taken.colour, taken && taken.finish, taken && taken.texture, taken && taken.from);
             return;
         }
         for (const hit of hits) {

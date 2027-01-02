@@ -22,10 +22,13 @@ import { boxOfModel, modelSize } from './model_bounds.ts';
 import { type ModelParts, readParts } from './model_parts.ts';
 import { LevelNames, classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
+import type { KeptTexture, TextureCuts } from './texture_cuts.ts';
+import type { NoTexture, TextureOrder } from './texture_cut.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
 import type { RoomOwn } from './board_places.ts';
+import { mayPass } from './model_trips.ts';
 import { termsForbid, type VrmTerms } from './vrm.ts';
 
 export type SlotKind = 'model' | 'picture' | 'sound';
@@ -703,6 +706,12 @@ export class HubLooks {
         return v ? { name: l, variant: v } : null;
     }
 
+    //  The variants whose own file is |sha256|
+    withFile(sha256: string): { name: LibraryName; variant: LibraryVariant }[] {
+        this.load();
+        return Object.values(this.state.library).flatMap(name => name.variants.filter(v => v.sha256 === sha256).map(variant => ({ name, variant })));
+    }
+
     //  A variant added to |name| (the name made, the first time): its file
     //  checked as a slot's of its kind; reviewed when a curator adds it,
     //  proposed otherwise
@@ -1089,10 +1098,19 @@ export interface WorldLooksDeps {
     maxBytes: () => LookLimits;
     //  the hub's own lighter copies of models (hub_cuts.ts), if it makes them
     cuts?: HubCuts;
+    //  the models' textures people paint with (texture_cuts.ts), if it takes them
+    textures?: TextureCuts;
     //  why this hub's rules refuse a board's look for a slot (decision 7:
     //  board_manifests.ts ruledOut); null where they take it
     ruledOut?: (board: string, slot: string) => string | null;
     log?: (line: string) => void;
+}
+
+//  A model's texture as it's laid on: from which of the library's names, with
+//  where its pictures are, by what they're of and their sides
+export interface LaidTexture extends KeptTexture {
+    from: string;
+    credit: FileCredit;
 }
 
 type Checked = { sha256: string; mediaType: string; path: string } | { failed: string };
@@ -1276,6 +1294,37 @@ export class WorldLooks {
 
     private free<T extends { sha256: string }>(c: T | null): T | null {
         return c && !this.deps.blocked?.(c.sha256) ? c : null;
+    }
+
+    //  The library's model |of|, where |did| may copy its textures (everyone,
+    //  where its licence lets it be passed on; another's upload, only them)
+    private copied(of: string, did: string): LibraryName | null {
+        const all = this.deps.blocked?.(of) ? [] : (this.deps.hub?.withFile(of) ?? []);
+        return all.find(({ variant: v }) => 'model' === v.kind && (v.by === did || ('withdrawn' !== v.status && !v.by.startsWith('did:') && mayPass(v.credit.licence))))?.name ?? null;
+    }
+
+    //  What |order| points at in the served model |of|, for |did| to paint with
+    //  (build_textures.md, step B): its texture; or why not
+    async askTexture(did: string, of: string, order: TextureOrder): Promise<{ m: number; texture: LaidTexture } | { no: NoTexture['no'] | 'busy' | 'failed' | 'notYours' }> {
+        if (!this.deps.textures || !this.copied(of, did)) {
+            return { no: 'notYours' };
+        }
+        const got = await this.deps.textures.ask(of, order, () => this.read(of));
+        const texture = 'm' in got ? this.texture(of, got.m) : null;
+        return 'm' in got ? (texture ? { m: got.m, texture } : { no: 'failed' }) : got;
+    }
+
+    //  A model's texture that's been taken, as it's laid on: null where the hub
+    //  has it no more. |did|: only if they may copy it
+    texture(of: string, m: number, did?: string): LaidTexture | null {
+        const kept = this.deps.blocked?.(of) || (undefined !== did && !this.copied(of, did)) ? null : this.deps.textures?.get(of, m);
+        const from = kept && this.deps.hub?.withFile(of)[0];
+        if (!kept || !from) {
+            return null;
+        }
+        const { text, url, licence, licenceUrl } = from.variant.credit;
+        const urls = Object.fromEntries(Object.entries(kept.pictures).map(([what, sides]) => [what, Object.fromEntries(Object.entries(sides).map(([side, sha]) => [side, assetUrl(sha)]))])) as LaidTexture['pictures'];
+        return { from: from.name.name, metres: kept.metres, colour: kept.colour, finish: kept.finish, pictures: urls, credit: { text: `${text}; a texture of it, resized`, ...(url ? { url } : {}), licence, ...(licenceUrl ? { licenceUrl } : {}) } };
     }
 
     //  the served file |sha256|, whole
@@ -1532,7 +1581,13 @@ export class WorldLooks {
             }
         }
         //  or the hub's own lighter copy of one
-        return this.deps.blocked?.(sha256) ? null : (this.deps.cuts?.file(sha256) ?? null);
+        if (this.deps.blocked?.(sha256)) {
+            return null;
+        }
+        const cut = this.deps.cuts?.file(sha256);
+        //  or one of a model's pictures, to paint with
+        const taken = cut ? null : this.deps.textures?.file(sha256);
+        return cut ?? (taken && !this.deps.blocked?.(taken.of) ? { path: taken.path, type: taken.type } : null);
     }
 
     //  Cleaned models whose board files are gone, let go
@@ -1551,6 +1606,7 @@ export class WorldLooks {
         //  the hub's copies of models neither checked here nor the hub's
         //  own (hub_cuts.ts lets them go once a while unwanted too)
         this.deps.cuts?.prune(sha256 => live.has(sha256) || !!this.deps.hub?.file(sha256));
+        this.deps.textures?.prune(sha256 => !!this.deps.hub?.withFile(sha256).length);
         let kept: string[] = [];
         try {
             kept = readdirSync(this.dir);

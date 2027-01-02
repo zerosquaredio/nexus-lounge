@@ -15,9 +15,12 @@ var paintSolid = false, paintWhole = false;
 var paintFinish = null;
 //  what the eyedropper takes: colour, finish too, or texture too (all)
 var paintTakes = 'all';
-//  the library's texture in the gun ({name, n, scale, words, colour, url}), or
-//  null; and all there are, once asked for
-var paintTexture = null, paintPictures = null;
+//  the texture in the gun, or null: the library's ({name, n, scale, words,
+//  colour, url}), or a model's ({of, m, size, and the rest}); all the library
+//  has, once asked for; the last taken of models, the newest first; and which
+//  asking of the hub for one is the latest
+var paintTexture = null, paintPictures = null, paintCopied = [], paintAsking = 0;
+var CopiedKept = 6;
 
 //  The colours last painted with, the newest first: this browser's own
 function paintsUsed() {
@@ -80,6 +83,7 @@ function sayPaint(what, how) {
 //  there's one, tinting it
 function paintWith(c) {
     closePaint(true);
+    paintAsking++;
     useAim = { paint: true, colour: c };
     edit({ op: 'use', colour: c }, function (r) { if (!r.ok) { setStatus(String(r.said || '')); } }, true);
     sayPaint('Painting ' + paintName(c) + (paintTexture ? ' over ' + textureWords(paintTexture) : '') + (paintFinish ? ', ' + finishWords(paintFinish) : ''), pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
@@ -136,6 +140,7 @@ function askPictures(then) {
 //  Texture |x| put in the gun, in its own colours, and painting with it
 function layWith(x) {
     closePaint(true);
+    paintAsking++;
     paintTexture = Object.assign({ scale: 1 }, x);
     useAim = { paint: true };
     sayPaint('Painting ' + textureWords(x) + (paintFinish ? ', ' + finishWords(paintFinish) : ''), pointing('click or tap each thing. Escape, or the gun’s wheel, stops.', 'point at each thing and press the trigger. The wheel’s button stops.'));
@@ -150,15 +155,16 @@ function noTexture() {
 //  The textures to choose from: small pictures; in a headset, their colours
 //  and names
 function showTextures(gun, at) {
+    var all = paintCopied.concat(paintPictures);
     if (headset) {
-        var cells = paintPictures.map(function (x) { return { words: x.words, fill: x.colour, wide: 3, ink: paintInk(x.colour || '#888888'), does: function () { closePaintSlate(); layWith(x); } }; }), rows = [];
+        var cells = all.map(function (x) { return { words: x.words, fill: x.colour, wide: 3, ink: paintInk(x.colour || '#888888'), does: function () { closePaintSlate(); layWith(x); } }; }), rows = [];
         cells.push({ words: 'No texture', wide: 3, does: function () { closePaintSlate(); noTexture(); } });
         for (var i = 0; i < cells.length; i += 3) { rows.push({ name: '', cells: cells.slice(i, i + 3) }); }
         paintSlate(gun, 'Textures', rows);
         return;
     }
     var box = openPaint('Textures', 'textures', at);
-    paintPictures.forEach(function (x) {
+    all.forEach(function (x) {
         var b = paintButton('', function () { layWith(x); }, 'swatch');
         b.style.background = (x.colour || '#888888') + ' url("' + x.url + '") center / cover';
         b.title = x.words;
@@ -173,25 +179,67 @@ function finishWords(f) {
     return [f.metal >= 0.5 ? shine + ' metal' : shine].concat(f.clear > 0.05 ? ['see-through'] : [], f.bright > 0 ? ['glowing'] : []).join(', ');
 }
 //  What the eyedropper was pointed at: #rrggbb, or null where nothing's, and
-//  its finish and its texture where the view says
-function pickedColour(c, finish, texture) {
+//  its finish and its texture where the view says; or |from|, which model's it
+//  is, for the hub to take out of its file
+function pickedColour(c, finish, texture, from) {
     if (c && finish && 'colour' !== paintTakes) { paintFinish = finish; }
     if (c) { paintTexture = null; }
-    if (c && texture && 'all' === paintTakes) {
+    if (c && texture && texture.of && 'all' === paintTakes) {
+        layWith(Object.assign({ words: 'the ' + texture.from + '’s texture' }, texture));
+        if (texture.tint && texture.colour) { paintWith(texture.colour); }
+    }
+    else if (c && texture && 'all' === paintTakes) {
         askPictures(function () {
             var x = paintPictures.filter(function (p) { return p.name === texture.name && p.n === texture.n; })[0];
             layWith(Object.assign({}, x || texture, { scale: texture.scale || 1 }));
             if (texture.tint && texture.colour) { paintWith(texture.colour); }
         });
     }
-    else if (c) { paintWith(c); } else { setStatus('There’s no colour to take there: try something else, or Escape.'); }
+    else if (c) {
+        paintWith(c);
+        if (from && 'all' === paintTakes) { askTexture(from, c); }
+    } else { setStatus('There’s no colour to take there: try something else, or Escape.'); }
+}
+//  Why a model's texture wasn't taken, after its colour was
+var NoTextureWords = {
+    plain: 'It has no texture, only its colour.',
+    sheet: 'Its texture is cut to fit it and doesn’t repeat, so only its colour was taken.',
+    notYours: 'Its texture isn’t one that may be copied, so only its colour was taken.',
+    busy: 'The hub is busy with others’ textures, so only its colour was taken: try again in a minute.',
+    failed: 'Its texture couldn’t be read, so only its colour was taken.',
+};
+//  The texture of the model |from| says, at the point it says: painted with
+//  once it's here, unless one has chosen something else meanwhile; |c|, its
+//  colour there, is painted with till then
+function askTexture(from, c) {
+    var mine = ++paintAsking, q = new URLSearchParams({ of: from.of, at: from.at.join(',') });
+    if (from.way) { q.set('way', from.way.join(',')); }
+    if (undefined !== from.m) { q.set('m', from.m); }
+    sayPaint('Painting ' + paintName(c), 'looking at its texture…');
+    if (state) { draw(); }
+    fetch('/space/texture?' + q.toString(), { method: 'POST', credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .catch(function () { return { no: 'failed' }; })
+        .then(function (r) {
+            if (mine !== paintAsking || !(aimed() || {}).paint) { return; }
+            var t = r.texture;
+            if (!t) { setStatus('Painting ' + paintName(c) + '. ' + (r.error || NoTextureWords[r.no] || NoTextureWords.plain)); return; }
+            var sides = t.pictures.colour, x = { of: t.of, m: t.m, size: from.size, words: 'the ' + t.from + '’s texture', colour: t.colour, url: sides[Object.keys(sides)[0]] };
+            //  (as the whole of it takes the light, not that one dot)
+            if (paintFinish) { paintFinish = Object.assign({}, paintFinish, t.finish); }
+            paintCopied = [x].concat(paintCopied.filter(function (p) { return p.of !== x.of || p.m !== x.m; })).slice(0, CopiedKept);
+            layWith(x);
+        });
 }
 //  What of the thing |id| the gun paints, put in |m|: |material| of its model
 function paintAs(m, aim, material) {
     if (aim.off) { m.remove = true; return; }
     //  (none said: the texture's own colours)
     if (aim.colour) { m.colour = aim.colour; }
-    if (paintTexture) { m.texture = { name: paintTexture.name, n: paintTexture.n, scale: paintTexture.scale || 1 }; }
+    if (paintTexture) {
+        m.texture = paintTexture.of ? { of: paintTexture.of, m: paintTexture.m, size: paintTexture.size || 1 } : { name: paintTexture.name, n: paintTexture.n };
+        m.texture.scale = paintTexture.scale || 1;
+    }
     if (paintSolid) { m.how = 'plain'; }
     if (paintFinish) { m.finish = paintFinish; }
     if (!paintWhole && 'number' === typeof material) { m.material = material; }

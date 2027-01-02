@@ -303,6 +303,8 @@
         "tool.covered": "{thing} is covered in {texture} now.",
         "tool.covered.part": "That part of {thing} is covered in {texture} now.",
         "tool.texture.unknown": "There's no texture \"{name}\" here. There's {list}.",
+        "tool.texture.of": "the {name}'s texture",
+        "tool.texture.gone": "That texture isn't one to paint with any more: take it again with the eyedropper.",
         "tool.texture.none": "This hub has no textures to paint with.",
         "tool.texture.many": "There are {max} different textures painted on here already: use one of those, or take the paint off something.",
         "tool.cleaned": "{thing} is as it was, the paint gone.",

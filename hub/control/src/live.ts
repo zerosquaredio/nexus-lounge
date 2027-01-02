@@ -635,10 +635,19 @@ function filledWith(s: Pick<LiveSources, 'looks'>, fill: GateFill): GateFill & {
     return { ...fill, ...(image ? { image } : {}) };
 }
 
-//  A thing's paint with its textures' files: one the library has no more
-//  leaves its colour
+//  the least and the most a copied texture may cover, metres
+const TextureMetres = [0.01, 50] as const;
+const held = (v: number): number => Number(Math.min(TextureMetres[1], Math.max(TextureMetres[0], v)).toPrecision(4));
+
+//  A thing's paint with its textures' files: one the library has no more, or
+//  whose model it hasn't, leaves its colour
 function laidOut(s: Pick<LiveSources, 'looks'>, paint: Paint): Paint {
     const on = Object.entries(paint.on).map(([m, { texture, ...coat }]) => {
+        if (texture && 'of' in texture) {
+            const t = s.looks?.texture(texture.of, texture.m);
+            const [across, up] = (t?.metres ?? [1, 1]).map(v => held(v * (texture.size ?? 1))) as [number, number];
+            return [m, t ? { ...coat, texture: { ...texture, from: t.from, url: Object.values(t.pictures.colour ?? {})[0], pictures: t.pictures, metres: across, up, credit: t.credit } } : coat];
+        }
         const picture = texture && s.looks?.libraryLook(texture.name, texture.n, 'picture');
         return [m, picture ? { ...coat, texture: { ...texture, url: picture.url, metres: picture.metres ?? 1, ...(picture.credit ? { credit: picture.credit } : {}) } } : coat];
     });

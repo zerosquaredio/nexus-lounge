@@ -28,6 +28,7 @@ import { BoardFiles } from './board_files.ts';
 import { storeDoors, WorldStore } from './world_store.ts';
 import { HubLooks, lookLimits, WorldLooks } from './looks.ts';
 import { HubCuts } from './hub_cuts.ts';
+import { TextureCuts } from './texture_cuts.ts';
 import { ModelChecks } from './model_check.ts';
 import { LookPreviews } from './look_preview.ts';
 import { BoardManifests } from './board_manifests.ts';
@@ -307,6 +308,7 @@ const worldLooks = new WorldLooks(
         blocked,
         maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets),
         cuts: hubCuts,
+        textures: new TextureCuts({ log }, join(dirname(config.database), 'hub-textures')),
         ruledOut: (board, slot) => boardManifests.ruledOut(board, slot),
         log,
     },

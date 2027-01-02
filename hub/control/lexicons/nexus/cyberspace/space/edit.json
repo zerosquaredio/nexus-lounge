@@ -377,7 +377,7 @@
         },
         "texture": {
           "type": "unknown",
-          "description": "For use with a paint gun: a library picture laid on what's painted, {name, n (its number; its name's default, left out), scale (0.25 to 4 times its own size)}, in its own colours, or tinted where colour is given too (1.73)."
+          "description": "For use with a paint gun: a library picture laid on what's painted, {name, n (its number; its name's default, left out), scale (0.25 to 4 times its own size)}, in its own colours, or tinted where colour is given too (1.73). Or a model's own, taken with the eyedropper: {of (the model's sha256), m (its material's place in the file), size (how many metres one of the model's units was where it was copied), scale} (1.74)."
         },
         "reacts": {
           "type": "array",

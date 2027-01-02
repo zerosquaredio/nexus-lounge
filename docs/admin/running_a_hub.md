@@ -864,6 +864,12 @@ twice; a failure is in the log as `looks: no 3d-low copy of …` (or
 tried again only if you change the budget. `"enabled": false` makes
 none, and viewers draw each look's own file at every Detail.
 
+Textures people copy from the library's models with a paint gun's eyedropper
+are taken out of the model's file the same way, and kept in `hub-textures/`
+beside the database: 512 MB at most, the longest unwanted let go first. They
+go when their model does, and each is taken again when next wanted, so the
+folder needs no backup.
+
 **Your rules for boards' looks** (`rules`, build_asset_levels.md decision
 7): which levels each board's look must have (`required`: `text`, `ansi`,
 `map`, `3d`, `3d-low`; `text` counts as met for now, since every slot has

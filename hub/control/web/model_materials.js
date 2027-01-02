@@ -31,6 +31,8 @@ export function changedMaterial(m, change) {
         own.map = null;
         own.vertexColors = false;
     }
+    //  (for the eyedropper, where it's drawn too simply to show it)
+    own.userData.finish = { ...own.userData.finish, ...(undefined !== change.metal ? { metal: change.metal } : {}), ...(undefined !== change.rough ? { rough: change.rough } : {}) };
     if ('metalness' in own) {
         //  (a picture that says how much, where, would only lessen it)
         if (undefined !== change.metal) {

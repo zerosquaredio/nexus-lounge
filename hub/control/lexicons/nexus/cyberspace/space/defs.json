@@ -1258,7 +1258,7 @@
         },
         "play": {
           "type": "unknown",
-          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times), glow (lit or not; a light is lit unless it says not), paint (over its model's materials: {of, the model's sha256; on, {a material's place in its file, or all: {colour, how, and its finish as painted: metal, rough, clear, bright; and a texture laid on: texture {name, n, scale, url, metres, credit}, tint where its colour is over it; a plain shape's has an empty of}}})} (1.7; glow 1.8; paint 1.71; finish 1.72; texture 1.73)."
+          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times), glow (lit or not; a light is lit unless it says not), paint (over its model's materials: {of, the model's sha256; on, {a material's place in its file, or all: {colour, how, and its finish as painted: metal, rough, clear, bright; and a texture laid on: texture {name, n, scale, url, metres, credit}, or a model's {of, m, size, scale, from, url, pictures ({colour, bumps, rough}, each {pixels a side: its file}), metres (across), up, credit}, tint where its colour is over it; a plain shape's has an empty of}}})} (1.7; glow 1.8; paint 1.71; finish 1.72; texture 1.73; a model's 1.74)."
         },
         "grabbed": {
           "type": "boolean",

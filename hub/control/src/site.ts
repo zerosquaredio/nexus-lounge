@@ -137,7 +137,7 @@ import { Limiter } from './limiter.ts';
 import type { SiteContext } from './site_context.ts';
 import { NotMine, type Visit } from './site_visit.ts';
 import {
-    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, ModelBackPath, ModelOutPath, ModelSavePath, OwnModelsPath, MaxLeftLately, MaxSaidKept, readForm,
+    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, ModelBackPath, ModelOutPath, ModelSavePath, OwnModelsPath, TexturePath, MaxLeftLately, MaxSaidKept, readForm,
     readRaw, SaidKeptMs,
 } from './site_http.ts';
 import {
@@ -387,6 +387,7 @@ export function createSite(deps: SiteDeps): Site {
     //  signed in at the hub, signed in at its boards (build_hub_sign_on.md)
     const signOn = new SignOn(config, now, access, registry.db);
     const reportLimit = new Limiter(30, 60 * 1000, now);
+    const textureLimit = new Limiter(20, 60 * 1000, now);
     const chatLimit = new Limiter(30, 60 * 1000, now);
     //  passes into places' voice rooms: one each time someone moves on, so
     //  more than chat's, never a flood
@@ -613,7 +614,7 @@ export function createSite(deps: SiteDeps): Site {
     const {
         pictureOf, lookOf, figures, lookParts, lookOffers, lookPage, deckPage, profilePage, blockedFrom, spacePage,
     } = makeProfilePages(site);
-    const { mayPreview, previewPage, uploadRoom, uploadLook, bringBack, ownModels, libraryPage } = makeLibraryPages(site);
+    const { mayPreview, previewPage, uploadRoom, uploadLook, bringBack, ownModels, textureTaken, libraryPage } = makeLibraryPages(site);
     const {
         presenceReport, signOnRedeem, doorFor, doorError, NotThemselves, doorChatToken, doorChatPeople,
         doorMutes, doorAct, doorVoice, doorRoomSound, doorModerate,
@@ -987,6 +988,7 @@ export function createSite(deps: SiteDeps): Site {
             //  where it was chosen, nothing blocked offered
             //  (in the galleries' order where they list them, H47)
             ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined, () => galleryNameOrder(deps.galleries?.list() ?? [])) : {}),
+            takenTexture: (of, m, did) => deps.worldLooks?.texture(of, m, did) ?? null,
             uploads: did => uploadRoom(did),
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
             nodeInterface: place => nodeInterfaceText(place),
@@ -1653,6 +1655,19 @@ export function createSite(deps: SiteDeps): Site {
             }
             res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Length': glb.length, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="model.glb"', 'X-Content-Type-Options': 'nosniff' });
             return void res.end(glb);
+        }
+        //  a model's texture, for the paint gun's eyedropper (texture_cuts.ts)
+        if ('POST' === req.method && TexturePath === path && deps.worldLooks) {
+            if (req.headers.origin !== config.site.publicUrl) {
+                return json(res, 403, { error: 'That came from somewhere else.' });
+            }
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            if (!textureLimit.allow(who.did)) {
+                return json(res, 429, { error: 'That’s a lot of textures: try again in a minute.' });
+            }
+            return json(res, 200, await textureTaken(who.did, url.searchParams));
         }
         if ('GET' === req.method && OwnModelsPath === path) {
             if (!who) {

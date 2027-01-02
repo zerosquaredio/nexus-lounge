@@ -103,6 +103,25 @@ export function makeLibraryPages(site: SiteContext) {
         return (deps.nodeFiles?.models(did) ?? []).filter(m => m.owner === did && /\.glb$/i.test(m.path)).map(({ path, sha256, size }) => ({ path, sha256, size }));
     }
 
+    //  The texture at a point of a model, for |did| to paint with: |q| says
+    //  which model (of), and where (at and way, three numbers each, in its own
+    //  frame) or which of its materials (m)
+    async function textureTaken(did: string, q: URLSearchParams): Promise<object> {
+        const of = q.get('of') ?? '';
+        const three = (k: string): number[] | undefined => {
+            const v = (q.get(k) ?? '').split(',').map(Number);
+            return q.get(k) && 3 === v.length && v.every(n => Number.isFinite(n) && Math.abs(n) < 1e6) ? v : undefined;
+        };
+        const m = /^\d{1,4}$/.test(q.get('m') ?? '') ? Number(q.get('m')) : undefined;
+        const at = three('at');
+        const way = three('way');
+        if (!/^[0-9a-f]{64}$/.test(of) || (undefined === m && !at)) {
+            return { no: 'nothing' };
+        }
+        const got = await deps.worldLooks!.askTexture(did, of, { ...(undefined !== m ? { m } : {}), ...(at ? { at } : {}), ...(way ? { way } : {}) });
+        return 'no' in got ? got : { texture: { of, m: got.m, ...got.texture } };
+    }
+
     //  A thing's model brought back from where it was worked on (model_trips.ts):
     //  the file as the body, or one on their own node (node); an upload with the
     //  credit of what it was made from, and the thing drawn as it. |size|: as
@@ -303,5 +322,5 @@ ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? w
             who
         );
     }
-    return { mayPreview, previewPage, uploadRoom, uploadLook, bringBack, ownModels, libraryPage };
+    return { mayPreview, previewPage, uploadRoom, uploadLook, bringBack, ownModels, textureTaken, libraryPage };
 }

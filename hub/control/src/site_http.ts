@@ -143,6 +143,8 @@ export const ModelOutPath = '/space/model/out/';
 export const ModelBackPath = '/space/model/back';
 //  (and what it's to be saved by, as its link says)
 export const ModelSavePath = '/space/model/save/';
+//  a model's texture taken, for the paint gun
+export const TexturePath = '/space/texture';
 export const OwnModelsPath = '/space/model/mine';
 export const LibraryPath = '/space/library';
 export const LibraryActPath = '/space/library/act';

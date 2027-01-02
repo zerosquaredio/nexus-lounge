@@ -191,6 +191,18 @@ describe('a paint gun on a model (1.71)', () => {
             await use({ texture: bad });
             assert.deepEqual(play(), before, JSON.stringify(bad));
         }
+        //  (drawn too simply to show it, its finish is still known)
+        assert.deepEqual(changedMaterial(new MeshBasicMaterial(), { metal: 1, rough: 0.2 }).userData.finish, { metal: 1, rough: 0.2 });
+        //  a model's own (1.74), where it's been taken
+        const of = 'a'.repeat(64);
+        assert.equal(await use({ texture: { of, m: 3 } }), 'tool.texture.gone');
+        building.deps.takenTexture = (o, m) => (of === o && 3 === m ? { from: 'sofa', colour: '#332211' } : null);
+        assert.match((await edit({ op: 'use', thing: id, texture: { of, m: 3, size: 0.5, scale: 2 } })).said, /covered in the sofa's texture/);
+        assert.deepEqual(play()!.paint!.on, { all: { colour: '#332211', how: 'plain', texture: { of, m: 3, size: 0.5, scale: 2 } } });
+        for (const bad of [{ of }, { of: 'x', m: 1 }, { of, m: -1 }, { of, m: 3, name: 'wood' }, { of, m: 3, size: 0 }, { name: 'wood', m: 3 }]) {
+            await use({ texture: bad });
+            assert.equal((play()!.paint!.on.all!.texture as { m: number }).m, 3, JSON.stringify(bad));
+        }
         //  typed
         assert.match(await building.say(Ana, '/paint gate with wood 3'), /covered in oak 3/);
         assert.match(await building.say(Ana, '/paint gate red'), /is red now/);

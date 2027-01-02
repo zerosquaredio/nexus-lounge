@@ -32,8 +32,12 @@ export interface Paint {
 }
 export type Coat = { colour: string; how: 'paint' | 'plain'; texture?: PaintTexture; tint?: true } & Finish;
 //  A library picture painted on (build_textures.md): which, and how large (1:
-//  as the library says); in its own colours, or with |tint| the coat's too
-export type PaintTexture = { name: string; n: number; scale?: number };
+//  as the library says); in its own colours, or with |tint| the coat's too. Or a
+//  model's: |of| which (its sha256), its material's place in its file, and how
+//  many metres one of the model's units was where it was copied
+export type PaintTexture = ({ name: string; n: number } | { of: string; m: number; size?: number }) & { scale?: number };
+export type TextureAsk = { name?: string; n?: number; of?: string; m?: number; size?: number; scale?: number };
+export const textureKey = (x: PaintTexture): string => ('of' in x ? `${x.of} ${x.m}` : `${x.name} ${x.n}`);
 //  how many different ones may be painted on in one place: each is drawn from
 //  three sides
 export const MaxTextures = 8;
@@ -80,15 +84,21 @@ export function finishAsked(given: unknown): Finish | null {
 }
 
 //  |given| as a texture asked for (its number, the default without one), or null
-export function textureAsked(given: unknown): { name: string; n?: number; scale?: number } | null {
+export function textureAsked(given: unknown): TextureAsk | null {
     if (!given || 'object' !== typeof given || Array.isArray(given)) {
         return null;
     }
-    const { name, n, scale, ...rest } = given as Record<string, unknown>;
-    if ('string' !== typeof name || !name.trim() || name.length > 40 || Object.keys(rest).length || (undefined !== n && !(Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000))) {
+    const { name, n, scale, of, m, size, ...rest } = given as Record<string, unknown>;
+    if (Object.keys(rest).length || (undefined !== scale && !(within(scale, 4) && scale >= 0.25))) {
         return null;
     }
-    if (undefined !== scale && !(within(scale, 4) && scale >= 0.25)) {
+    if (undefined !== of) {
+        if ('string' !== typeof of || !/^[0-9a-f]{64}$/.test(of) || !Number.isInteger(m) || !within(m, 9999) || undefined !== name || undefined !== n || (undefined !== size && !(within(size, 10_000) && size > 0))) {
+            return null;
+        }
+        return { of, m, ...(undefined !== size && 1 !== size ? { size: Number(size.toPrecision(4)) } : {}), ...(undefined !== scale && 1 !== scale ? { scale: Math.round(scale * 100) / 100 } : {}) };
+    }
+    if (undefined !== m || undefined !== size || 'string' !== typeof name || !name.trim() || name.length > 40 || (undefined !== n && !(Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000))) {
         return null;
     }
     return { name: name.trim().toLowerCase(), ...(undefined !== n ? { n: n as number } : {}), ...(undefined !== scale && 1 !== scale ? { scale: Math.round(scale * 100) / 100 } : {}) };
