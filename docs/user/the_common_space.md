@@ -1052,16 +1052,17 @@ shine hardly show at Low detail.
 **Painting with textures** (in 3D and VR): on **How it paints**,
 **Textures** has wood, brick, tiles, marble, cobbles and more: choose one,
 then click things. It goes on in its own colours; choose a colour after it
-to tint it. **Texture size** makes its pattern larger or smaller, and **No
+and it goes on in that colour, its pattern kept. **Texture size** makes its pattern larger or smaller, and **No
 texture**, in the same list, goes back to plain paint. The eyedropper
 takes a texture too, from a room's floor or wall, from something painted
 with one, or from a model: a sofa's leather, a street's plaster. It comes
 at its full quality whatever your **Detail**, in a few seconds, and you
 paint with its plain colour till then; the last six you took of models
 come first under **Textures**. Many models' textures are cut to fit that
-model and don't repeat: those can't be taken yet, nor can those of other
-people's uploads, so you get the colour and finish alone, and are told
-why. A painted thing's panel says who made its texture. Typed: `/paint
+model and don't repeat: of those you get a patch, a square round where you
+clicked, made to repeat. Leather, wood and walls do well; lettering comes
+out jumbled. Where the piece is too small, or it's someone else's upload,
+you get the colour and finish alone, and are told why. A painted thing's panel says who made its texture. Typed: `/paint
 ball with wood 2`. A place holds up
 to eight different textures painted on at once. **Remove paint** takes one
 off like any paint.

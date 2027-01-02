@@ -5,7 +5,7 @@ owner's idea, 2026-12-31): point at a surface, and paint its texture on somethin
 else. Steps 1 and 2, its colour and its finish, are live.
 
 Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; step B live
-2027-01-01 (§9); step C on the test hub 2027-01-01 (§10); D not built.
+2027-01-01 (§9); step C live 2027-01-01 (§10); D not built.
 
 ## 1. What the paint keeps
 
@@ -122,7 +122,7 @@ difference could be measured, 2026-12-31; a phone and the Quest are still to be 
 - **Cost:** with a box filling the view at four times the dots, about 0.1 ms a frame more
   on the owner's PC. A phone and the Quest are still to be tried.
 
-## 10. Step C, patches, as built (on the test hub 2027-01-01)
+## 10. Step C, patches, as built (live 2027-01-01)
 
 - **Where:** a square of the picture, in the piece of the layout the point clicked is in,
   centred as near the point as fits. At most half a metre as it's seen, or 64 dots where
