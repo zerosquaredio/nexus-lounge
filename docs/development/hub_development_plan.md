@@ -1530,8 +1530,8 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   several things carried at once set down on a top too (now they keep the grid's heights),
   and what's inflated in play.
 - **What's in a hand turns with its holder** (the user's find, 2027-01-01): it was drawn facing
-  the way it did where it was picked up; now as the holder faces, its grip in the palm (built,
-  on the test hub). Still to do: a model for the tracer (the user's ask, the same day; chosen
+  the way it did where it was picked up; now as the holder faces, its grip in the palm (live
+  2027-01-01). Still to do: a model for the tracer (the user's ask, the same day; chosen
   from scanners with open licences); a grabber's catch, held out in front, keeps its own way.
 - **The paint gun's colours, and models for the hand-held tools** (2026-12-31, the user's idea;
   live the same day). Holding the paint gun, its wheel has the colour in it in
