@@ -1069,7 +1069,7 @@ export class BuildingCarry {
         }
         if ('paint' === tool) {
             const asked = op.texture;
-            const taken = asked?.of ? (this.b.deps.takenTexture?.(asked.of, asked.m!, did) ?? null) : null;
+            const taken = asked?.of ? (this.b.deps.takenTexture?.(asked.of, asked.m!, asked.patch, did) ?? null) : null;
             const laid = taken ? { colour: taken.colour, words: t('tool.texture.of', { name: taken.from }) } : asked?.name ? (this.b.deps.library?.(asked.name, asked.n, 'picture', did) ?? null) : null;
             if (asked?.of && !laid) {
                 return r('tool.texture.gone');
@@ -1086,7 +1086,7 @@ export class BuildingCarry {
             if (!this.mayChange(did, target, 'colour')) {
                 return this.mayNotPaint(did, target, t);
             }
-            const which: PaintTexture | null = taken ? { of: asked!.of!, m: asked!.m!, ...(asked!.size ? { size: asked!.size } : {}) } : laid && 'name' in laid ? { name: laid.name, n: laid.n } : null;
+            const which: PaintTexture | null = taken ? { of: asked!.of!, m: asked!.m!, ...(asked!.patch ? { patch: asked!.patch } : {}), ...(asked!.size ? { size: asked!.size } : {}) } : laid && 'name' in laid ? { name: laid.name, n: laid.n } : null;
             if (which && !this.mayLay(place.id, which)) {
                 return r('tool.texture.many', { max: MaxTextures });
             }

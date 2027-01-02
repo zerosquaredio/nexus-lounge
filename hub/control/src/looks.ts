@@ -23,7 +23,7 @@ import { type ModelParts, readParts } from './model_parts.ts';
 import { LevelNames, classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
 import type { KeptTexture, TextureCuts } from './texture_cuts.ts';
-import type { NoTexture, TextureOrder } from './texture_cut.ts';
+import type { NoTexture, Patch, TextureOrder } from './texture_cut.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
@@ -1305,26 +1305,26 @@ export class WorldLooks {
 
     //  What |order| points at in the served model |of|, for |did| to paint with
     //  (build_textures.md, step B): its texture; or why not
-    async askTexture(did: string, of: string, order: TextureOrder): Promise<{ m: number; texture: LaidTexture } | { no: NoTexture['no'] | 'busy' | 'failed' | 'notYours' }> {
+    async askTexture(did: string, of: string, order: TextureOrder): Promise<{ m: number; patch?: Patch; texture: LaidTexture } | { no: NoTexture['no'] | 'busy' | 'failed' | 'notYours' }> {
         if (!this.deps.textures || !this.copied(of, did)) {
             return { no: 'notYours' };
         }
         const got = await this.deps.textures.ask(of, order, () => this.read(of));
-        const texture = 'm' in got ? this.texture(of, got.m) : null;
-        return 'm' in got ? (texture ? { m: got.m, texture } : { no: 'failed' }) : got;
+        const texture = 'm' in got ? this.texture(of, got.m, got.patch) : null;
+        return 'm' in got ? (texture ? { ...got, texture } : { no: 'failed' }) : got;
     }
 
     //  A model's texture that's been taken, as it's laid on: null where the hub
-    //  has it no more. |did|: only if they may copy it
-    texture(of: string, m: number, did?: string): LaidTexture | null {
-        const kept = this.deps.blocked?.(of) || (undefined !== did && !this.copied(of, did)) ? null : this.deps.textures?.get(of, m);
+    //  has it no more; a |patch| of it, where it doesn't repeat. |did|: only if they may copy it
+    texture(of: string, m: number, patch?: Patch, did?: string): LaidTexture | null {
+        const kept = this.deps.blocked?.(of) || (undefined !== did && !this.copied(of, did)) ? null : this.deps.textures?.get(of, m, patch);
         const from = kept && this.deps.hub?.withFile(of)[0];
         if (!kept || !from) {
             return null;
         }
         const { text, url, licence, licenceUrl } = from.variant.credit;
         const urls = Object.fromEntries(Object.entries(kept.pictures).map(([what, sides]) => [what, Object.fromEntries(Object.entries(sides).map(([side, sha]) => [side, assetUrl(sha)]))])) as LaidTexture['pictures'];
-        return { from: from.name.name, metres: kept.metres, colour: kept.colour, finish: kept.finish, pictures: urls, credit: { text: `${text}; a texture of it, resized`, ...(url ? { url } : {}), licence, ...(licenceUrl ? { licenceUrl } : {}) } };
+        return { from: from.name.name, metres: kept.metres, colour: kept.colour, finish: kept.finish, pictures: urls, credit: { text: `${text}; a texture of it, ${patch ? 'a part cut out and made to repeat' : 'resized'}`, ...(url ? { url } : {}), licence, ...(licenceUrl ? { licenceUrl } : {}) } };
     }
 
     //  the served file |sha256|, whole

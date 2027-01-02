@@ -14,6 +14,7 @@
 //  Replies go through the hub's strings (strings.ts) and units, in the
 //  builder's language and units.
 
+import type { Patch } from './texture_cut.ts';
 import { Limiter } from './limiter.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
@@ -136,7 +137,7 @@ export interface BuildingDeps {
     libraryList?: (did?: string) => LibraryEntry[];
     //  a model's texture that's been taken (texture_cuts.ts), where |did| may
     //  paint with it: which model's, and its colour
-    takenTexture?: (of: string, m: number, did: string) => { from: string; colour: string } | null;
+    takenTexture?: (of: string, m: number, patch: Patch | undefined, did: string) => { from: string; colour: string } | null;
     //  what |did| may upload (decision 5): null where they may not
     uploads?: (did: string) => UploadRoom | null;
     //  something changed: the live model shows it

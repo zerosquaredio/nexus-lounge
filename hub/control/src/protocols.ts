@@ -205,7 +205,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.73: with a library picture laid on (use's texture; library's
         //  suits paint, answered with the pictures)
         //  1.74: or a model's own texture (of and m, taken by the eyedropper)
-        version: '1.74',
+        //  1.75: and a patch of one that doesn't repeat (its patch)
+        version: '1.75',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -1570,8 +1570,9 @@ inspector shows the tree, goes up a level (Root Up) or to the whole object
   copy's, which may differ a little; to be read from the full file too.
   Step 3's design: [build_textures.md](build_textures.md), agreed 2026-12-31. Its step A,
   the library's repeating textures, is live 2026-12-31; step B, a model's own repeating
-  textures taken with the eyedropper, is live 2027-01-01 (space 1.74); its speed on a real phone and a
-  Quest is still to be tried.
+  textures taken with the eyedropper, is live 2027-01-01 (space 1.74); step C, a patch of
+  those that don't repeat, is on the test hub 2027-01-01 (space 1.75); their speed on a real
+  phone and a Quest is still to be tried.
 
 **Later, from the owner's Resonite screenshots (2026-12-30, agreed as ideas):**
 

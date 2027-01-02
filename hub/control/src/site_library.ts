@@ -115,11 +115,12 @@ export function makeLibraryPages(site: SiteContext) {
         const m = /^\d{1,4}$/.test(q.get('m') ?? '') ? Number(q.get('m')) : undefined;
         const at = three('at');
         const way = three('way');
+        const size = Number(q.get('size'));
         if (!/^[0-9a-f]{64}$/.test(of) || (undefined === m && !at)) {
             return { no: 'nothing' };
         }
-        const got = await deps.worldLooks!.askTexture(did, of, { ...(undefined !== m ? { m } : {}), ...(at ? { at } : {}), ...(way ? { way } : {}) });
-        return 'no' in got ? got : { texture: { of, m: got.m, ...got.texture } };
+        const got = await deps.worldLooks!.askTexture(did, of, { ...(undefined !== m ? { m } : {}), ...(at ? { at } : {}), ...(way ? { way } : {}), ...(size > 0 && size < 1e5 ? { size } : {}) });
+        return 'no' in got ? got : { texture: { of, m: got.m, ...(got.patch ? { patch: got.patch } : {}), ...got.texture } };
     }
 
     //  A thing's model brought back from where it was worked on (model_trips.ts):

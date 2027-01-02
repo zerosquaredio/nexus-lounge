@@ -5,7 +5,7 @@ owner's idea, 2026-12-31): point at a surface, and paint its texture on somethin
 else. Steps 1 and 2, its colour and its finish, are live.
 
 Status: agreed 2026-12-31 (§8 as recommended). Step A live 2026-12-31; step B live
-2027-01-01 (§9); C and D not built.
+2027-01-01 (§9); step C on the test hub 2027-01-01 (§10); D not built.
 
 ## 1. What the paint keeps
 
@@ -16,7 +16,9 @@ at Low paints with the full one. It's one of:
 - **a model's material**, by the model's sha256 and the material's place in its file.
 
 It's kept as the coat is now, in the thing's `play.paint`, beside the colour and the
-finish: a texture goes on in its own colours, or tinted by the colour in the gun.
+finish: a texture goes on in its own colours, or tinted by the colour in the gun: its
+light and dark kept, in that colour, as a model's own pattern is when painted (only
+multiplied, as first built, a dark leather stayed black in any colour).
 
 ## 2. Where the pictures come from
 
@@ -47,7 +49,8 @@ How big it is comes from its model: how many metres of surface one copy covers t
 A wheel's choice makes it larger or smaller.
 
 For a sheet that doesn't repeat, a **patch**: a square round the point clicked, no
-larger than the piece it's in, mirrored at its edges so that it carries on.
+larger than the piece it's in, its far edges blended into its near ones so that it
+carries on (mirroring, as first planned, shows as butterfly shapes).
 Good for leather, rust or fur; poor for anything with a pattern or words.
 
 ## 4. On the wheel
@@ -118,3 +121,20 @@ difference could be measured, 2026-12-31; a phone and the Quest are still to be 
   the credit; exporting leaves painted textures out (D).
 - **Cost:** with a box filling the view at four times the dots, about 0.1 ms a frame more
   on the owner's PC. A phone and the Quest are still to be tried.
+
+## 10. Step C, patches, as built (on the test hub 2027-01-01)
+
+- **Where:** a square of the picture, in the piece of the layout the point clicked is in,
+  centred as near the point as fits. At most half a metre as it's seen, or 64 dots where
+  that's wider; at least 32 dots, or it's refused as too small. The point is taken to the
+  nearest 1/32 of the sheet, so clicks side by side mostly give the same patch.
+- **How it carries on:** the last quarter of it, across and up, is blended into the first,
+  and slow changes of light and dark are evened out. Bumps and roughness alike.
+- **Kept** as `patch: [x, y, side]`, in 256ths of the sheet's longer side, beside `of` and
+  `m` (space 1.75). Its credit says it's a part cut out and made to repeat.
+- **How often it works:** of 14 points spread over each of eleven models, from half
+  (paint gun, drinks cart) to all (rocket gate, gas station) gave a texture.
+  Plain leather, wood and walls look whole; words and logos come out jumbled.
+- **Time:** about half a second on the owner's PC.
+- **Not done:** a skinned or moving model is read as it was made, so a limb that has
+  moved may give another piece. Not tried on a phone or the Quest.

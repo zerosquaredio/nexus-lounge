@@ -127,6 +127,7 @@ function howWheel(gun, from, at) {
 }
 var TakesWords = { colour: 'colour only', finish: 'colour and finish', all: 'colour, finish and texture' };
 function textureWords(x) { return x.words || x.name; }
+function modelTextureWords(x) { return (x.patch ? 'a patch of ' : '') + 'the ' + x.from + '’s texture'; }
 //  The library's pictures, asked for once
 function askPictures(then) {
     if (paintPictures) { then(); return; }
@@ -185,7 +186,7 @@ function pickedColour(c, finish, texture, from) {
     if (c && finish && 'colour' !== paintTakes) { paintFinish = finish; }
     if (c) { paintTexture = null; }
     if (c && texture && texture.of && 'all' === paintTakes) {
-        layWith(Object.assign({ words: 'the ' + texture.from + '’s texture' }, texture));
+        layWith(Object.assign({ words: modelTextureWords(texture) }, texture));
         if (texture.tint && texture.colour) { paintWith(texture.colour); }
     }
     else if (c && texture && 'all' === paintTakes) {
@@ -204,6 +205,7 @@ function pickedColour(c, finish, texture, from) {
 var NoTextureWords = {
     plain: 'It has no texture, only its colour.',
     sheet: 'Its texture is cut to fit it and doesn’t repeat, so only its colour was taken.',
+    small: 'Its texture is in pieces too small to copy there, so only its colour was taken: try a larger part of it.',
     notYours: 'Its texture isn’t one that may be copied, so only its colour was taken.',
     busy: 'The hub is busy with others’ textures, so only its colour was taken: try again in a minute.',
     failed: 'Its texture couldn’t be read, so only its colour was taken.',
@@ -212,7 +214,7 @@ var NoTextureWords = {
 //  once it's here, unless one has chosen something else meanwhile; |c|, its
 //  colour there, is painted with till then
 function askTexture(from, c) {
-    var mine = ++paintAsking, q = new URLSearchParams({ of: from.of, at: from.at.join(',') });
+    var mine = ++paintAsking, q = new URLSearchParams({ of: from.of, at: from.at.join(','), size: from.size });
     if (from.way) { q.set('way', from.way.join(',')); }
     if (undefined !== from.m) { q.set('m', from.m); }
     sayPaint('Painting ' + paintName(c), 'looking at its texture…');
@@ -224,10 +226,10 @@ function askTexture(from, c) {
             if (mine !== paintAsking || !(aimed() || {}).paint) { return; }
             var t = r.texture;
             if (!t) { setStatus('Painting ' + paintName(c) + '. ' + (r.error || NoTextureWords[r.no] || NoTextureWords.plain)); return; }
-            var sides = t.pictures.colour, x = { of: t.of, m: t.m, size: from.size, words: 'the ' + t.from + '’s texture', colour: t.colour, url: sides[Object.keys(sides)[0]] };
+            var sides = t.pictures.colour, x = { of: t.of, m: t.m, patch: t.patch, size: from.size, words: modelTextureWords(t), colour: t.colour, url: sides[Object.keys(sides)[0]] };
             //  (as the whole of it takes the light, not that one dot)
             if (paintFinish) { paintFinish = Object.assign({}, paintFinish, t.finish); }
-            paintCopied = [x].concat(paintCopied.filter(function (p) { return p.of !== x.of || p.m !== x.m; })).slice(0, CopiedKept);
+            paintCopied = [x].concat(paintCopied.filter(function (p) { return p.of !== x.of || p.m !== x.m || String(p.patch) !== String(x.patch); })).slice(0, CopiedKept);
             layWith(x);
         });
 }
@@ -238,6 +240,7 @@ function paintAs(m, aim, material) {
     if (aim.colour) { m.colour = aim.colour; }
     if (paintTexture) {
         m.texture = paintTexture.of ? { of: paintTexture.of, m: paintTexture.m, size: paintTexture.size || 1 } : { name: paintTexture.name, n: paintTexture.n };
+        if (paintTexture.patch) { m.texture.patch = paintTexture.patch; }
         m.texture.scale = paintTexture.scale || 1;
     }
     if (paintSolid) { m.how = 'plain'; }

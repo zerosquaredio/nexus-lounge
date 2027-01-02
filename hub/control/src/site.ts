@@ -988,7 +988,7 @@ export function createSite(deps: SiteDeps): Site {
             //  where it was chosen, nothing blocked offered
             //  (in the galleries' order where they list them, H47)
             ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined, () => galleryNameOrder(deps.galleries?.list() ?? [])) : {}),
-            takenTexture: (of, m, did) => deps.worldLooks?.texture(of, m, did) ?? null,
+            takenTexture: (of, m, patch, did) => deps.worldLooks?.texture(of, m, patch, did) ?? null,
             uploads: did => uploadRoom(did),
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
             nodeInterface: place => nodeInterfaceText(place),

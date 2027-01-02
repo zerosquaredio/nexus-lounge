@@ -644,7 +644,7 @@ const held = (v: number): number => Number(Math.min(TextureMetres[1], Math.max(T
 function laidOut(s: Pick<LiveSources, 'looks'>, paint: Paint): Paint {
     const on = Object.entries(paint.on).map(([m, { texture, ...coat }]) => {
         if (texture && 'of' in texture) {
-            const t = s.looks?.texture(texture.of, texture.m);
+            const t = s.looks?.texture(texture.of, texture.m, texture.patch);
             const [across, up] = (t?.metres ?? [1, 1]).map(v => held(v * (texture.size ?? 1))) as [number, number];
             return [m, t ? { ...coat, texture: { ...texture, from: t.from, url: Object.values(t.pictures.colour ?? {})[0], pictures: t.pictures, metres: across, up, credit: t.credit } } : coat];
         }

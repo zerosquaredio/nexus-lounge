@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:f
 import { join } from 'node:path';
 import { keepWhole } from './kept_files.ts';
 import { inOneWorker } from './one_worker.ts';
-import type { NoTexture, PictureOf, TakenTexture, TextureOrder } from './texture_cut.ts';
+import { type NoTexture, type Patch, type PictureOf, type TakenTexture, textureId, type TextureOrder } from './texture_cut.ts';
 
 //  the longest one may take, and the most asked for at once
 const WorkMs = 60_000;
@@ -28,10 +28,10 @@ export interface KeptTexture {
     pictures: Partial<Record<PictureOf, Record<string, string>>>;
 }
 type Entry = { at: number; v: number; bytes: number } & (KeptTexture | { no: NoTexture['no'] });
-export type Asked = { m: number; texture: KeptTexture } | { no: NoTexture['no'] | 'busy' | 'failed' };
+export type Asked = { m: number; patch?: Patch; texture: KeptTexture } | { no: NoTexture['no'] | 'busy' | 'failed' };
 
-type Taker = (body: Buffer, order: TextureOrder, had: number[]) => Promise<TakenTexture | { had: number } | NoTexture | { error: string }>;
-const inWorker: Taker = (body, order, had) => inOneWorker(new URL('./texture_cut_worker.ts', import.meta.url), { body, order, had }, WorkMs, 1024);
+type Taker = (body: Buffer, order: TextureOrder, had: string[], sheets: number[]) => Promise<TakenTexture | { had: string } | NoTexture | { error: string }>;
+const inWorker: Taker = (body, order, had, sheets) => inOneWorker(new URL('./texture_cut_worker.ts', import.meta.url), { body, order, had, sheets }, WorkMs, 1024);
 
 export interface TextureCutsDeps {
     log?: (line: string) => void;
@@ -69,9 +69,10 @@ export class TextureCuts {
         keepWhole(join(this.dir, 'index.json'), JSON.stringify(Object.fromEntries(this.index)));
     }
 
-    //  The texture of the material |m| of the model |of|, if it's been taken
-    get(of: string, m: number): KeptTexture | null {
-        const e = this.index.get(`${of}:${m}`);
+    //  The texture of the material |m| of the model |of|, or a |patch| of it, if
+    //  it's been taken
+    get(of: string, m: number, patch?: Patch): KeptTexture | null {
+        const e = this.index.get(`${of}:${textureId(m, patch)}`);
         if (!e || 'no' in e) {
             return null;
         }
@@ -82,7 +83,8 @@ export class TextureCuts {
     //  What |order| points at in the model |of| (whose bytes |read| gives)
     async ask(of: string, order: TextureOrder, read: () => Buffer | null): Promise<Asked> {
         const known = undefined !== order.m ? this.index.get(`${of}:${order.m}`) : undefined;
-        if (known) {
+        //  (a sheet, pointed at: a patch of it, which depends on where)
+        if (known && !('no' in known && 'sheet' === known.no && order.at)) {
             return 'no' in known ? { no: known.no } : { m: order.m!, texture: this.get(of, order.m!)! };
         }
         if (this.waiting >= MostWaiting) {
@@ -107,18 +109,20 @@ export class TextureCuts {
             return { no: 'nothing' };
         }
         const started = this.now();
-        const mine = [...this.index.keys()].filter(k => k.startsWith(`${of}:`)).map(k => Number(k.slice(of.length + 1)));
-        const got = await (this.deps.take ?? inWorker)(body, order, mine);
+        const mine = [...this.index].filter(([k]) => k.startsWith(`${of}:`)).map(([k, e]) => ({ id: k.slice(of.length + 1), no: 'no' in e ? e.no : null }));
+        const got = await (this.deps.take ?? inWorker)(body, order, mine.filter(x => 'sheet' !== x.no).map(x => x.id), mine.filter(x => 'sheet' === x.no).map(x => Number(x.id)));
         if ('error' in got) {
             throw new Error(got.error);
         }
         const at = this.now();
         if ('had' in got) {
             const e = this.index.get(`${of}:${got.had}`)!;
-            return 'no' in e ? { no: e.no } : { m: got.had, texture: e };
+            const [m, at] = got.had.split(':') as [string, string?];
+            return 'no' in e ? { no: e.no } : { m: Number(m), ...(at ? { patch: at.split(',').map(Number) as Patch } : {}), texture: e };
         }
         if ('no' in got) {
-            if (undefined !== got.m) {
+            //  (too small a piece there: it may not be elsewhere)
+            if (undefined !== got.m && 'small' !== got.no) {
                 this.index.set(`${of}:${got.m}`, { at, v: TakerVersion, bytes: 0, no: got.no });
                 this.write();
             }
@@ -135,11 +139,14 @@ export class TextureCuts {
             bytes += body.length;
         }
         const e: Entry & KeptTexture = { at, v: TakerVersion, bytes, metres: got.metres, colour: got.colour, finish: got.finish, pictures };
-        this.index.set(`${of}:${got.m}`, e);
+        this.index.set(`${of}:${textureId(got.m, got.patch)}`, e);
+        if (got.patch) {
+            this.index.set(`${of}:${got.m}`, { at, v: TakerVersion, bytes: 0, no: 'sheet' });
+        }
         this.fit();
         this.write();
-        this.deps.log?.(`textures: took material ${got.m} of ${of.slice(0, 12)} in ${((at - started) / 1000).toFixed(1)} s (${got.pictures.length} pictures, ${Math.round(bytes / 1024)} KB)`);
-        return { m: got.m, texture: e };
+        this.deps.log?.(`textures: took ${got.patch ? `a patch (${got.patch.join(', ')}) of ` : ''}material ${got.m} of ${of.slice(0, 12)} in ${((at - started) / 1000).toFixed(1)} s (${got.pictures.length} pictures, ${Math.round(bytes / 1024)} KB)`);
+        return { m: got.m, ...(got.patch ? { patch: got.patch } : {}), texture: e };
     }
 
     //  Within the limit: the longest unwanted let go, but never the newest

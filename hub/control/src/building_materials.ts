@@ -5,6 +5,7 @@
 
 import { colourName, colourOf } from './building_ops.ts';
 import type { T } from './building_text.ts';
+import { type Patch, PatchGrid } from './texture_cut.ts';
 
 //  How a colour is put on: tint, its picture seen through the colour; paint,
 //  only how light and dark its picture is kept; plain, its pictures left off
@@ -34,10 +35,11 @@ export type Coat = { colour: string; how: 'paint' | 'plain'; texture?: PaintText
 //  A library picture painted on (build_textures.md): which, and how large (1:
 //  as the library says); in its own colours, or with |tint| the coat's too. Or a
 //  model's: |of| which (its sha256), its material's place in its file, and how
-//  many metres one of the model's units was where it was copied
-export type PaintTexture = ({ name: string; n: number } | { of: string; m: number; size?: number }) & { scale?: number };
-export type TextureAsk = { name?: string; n?: number; of?: string; m?: number; size?: number; scale?: number };
-export const textureKey = (x: PaintTexture): string => ('of' in x ? `${x.of} ${x.m}` : `${x.name} ${x.n}`);
+//  many metres one of the model's units was where it was copied; |patch|, which
+//  square of it, where it doesn't repeat
+export type PaintTexture = ({ name: string; n: number } | { of: string; m: number; patch?: Patch; size?: number }) & { scale?: number };
+export type TextureAsk = { name?: string; n?: number; of?: string; m?: number; patch?: Patch; size?: number; scale?: number };
+export const textureKey = (x: PaintTexture): string => ('of' in x ? `${x.of} ${x.m}${x.patch ? ` ${x.patch}` : ''}` : `${x.name} ${x.n}`);
 //  how many different ones may be painted on in one place: each is drawn from
 //  three sides
 export const MaxTextures = 8;
@@ -88,7 +90,7 @@ export function textureAsked(given: unknown): TextureAsk | null {
     if (!given || 'object' !== typeof given || Array.isArray(given)) {
         return null;
     }
-    const { name, n, scale, of, m, size, ...rest } = given as Record<string, unknown>;
+    const { name, n, scale, of, m, patch, size, ...rest } = given as Record<string, unknown>;
     if (Object.keys(rest).length || (undefined !== scale && !(within(scale, 4) && scale >= 0.25))) {
         return null;
     }
@@ -96,9 +98,12 @@ export function textureAsked(given: unknown): TextureAsk | null {
         if ('string' !== typeof of || !/^[0-9a-f]{64}$/.test(of) || !Number.isInteger(m) || !within(m, 9999) || undefined !== name || undefined !== n || (undefined !== size && !(within(size, 10_000) && size > 0))) {
             return null;
         }
-        return { of, m, ...(undefined !== size && 1 !== size ? { size: Number(size.toPrecision(4)) } : {}), ...(undefined !== scale && 1 !== scale ? { scale: Math.round(scale * 100) / 100 } : {}) };
+        if (undefined !== patch && !(Array.isArray(patch) && 3 === patch.length && patch.every(v => Number.isInteger(v) && within(v, PatchGrid)))) {
+            return null;
+        }
+        return { of, m, ...(undefined !== patch ? { patch: patch as Patch } : {}), ...(undefined !== size && 1 !== size ? { size: Number(size.toPrecision(4)) } : {}), ...(undefined !== scale && 1 !== scale ? { scale: Math.round(scale * 100) / 100 } : {}) };
     }
-    if (undefined !== m || undefined !== size || 'string' !== typeof name || !name.trim() || name.length > 40 || (undefined !== n && !(Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000))) {
+    if (undefined !== m || undefined !== size || undefined !== patch || 'string' !== typeof name || !name.trim() || name.length > 40 || (undefined !== n && !(Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000))) {
         return null;
     }
     return { name: name.trim().toLowerCase(), ...(undefined !== n ? { n: n as number } : {}), ...(undefined !== scale && 1 !== scale ? { scale: Math.round(scale * 100) / 100 } : {}) };

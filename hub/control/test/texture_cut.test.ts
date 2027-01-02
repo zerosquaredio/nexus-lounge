@@ -9,10 +9,10 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { PNG } from 'pngjs';
 import { decode } from '../src/cutdown.ts';
 import { HubLooks, type LookLimits, WorldLooks } from '../src/looks.ts';
-import { takeTexture } from '../src/texture_cut.ts';
+import { patched, takeTexture } from '../src/texture_cut.ts';
 import { TextureCuts } from '../src/texture_cuts.ts';
 // @ts-expect-error: plain JS
-import { sideFor } from '../web/space_textures.js';
+import { sideFor, Textures } from '../web/space_textures.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'textures-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -38,7 +38,7 @@ async function floors(): Promise<Buffer> {
     const brick = doc.createTexture('brick').setMimeType('image/png').setImage(picture(1024, (x, y) => [wave(x), wave(y), 90]));
     const bumps = doc.createTexture('bumps').setMimeType('image/png').setImage(picture(64, () => [128, 128, 255]));
     const rough = doc.createTexture('rough').setMimeType('image/png').setImage(picture(64, () => [0, 128, 255]));
-    const sheet = doc.createTexture('sheet').setMimeType('image/png').setImage(picture(64, x => (x < 32 ? [255, 0, 0] : [0, 0, 255])));
+    const sheet = doc.createTexture('sheet').setMimeType('image/png').setImage(picture(512, x => (x < 256 ? [255, 0, 0] : [0, 0, 255])));
     const materials = [
         doc.createMaterial('plain'),
         doc.createMaterial('brick').setBaseColorTexture(brick).setBaseColorFactor([1, 1, 0, 1]).setNormalTexture(bumps).setMetallicRoughnessTexture(rough).setMetallicFactor(0.5),
@@ -74,13 +74,43 @@ describe("a model's texture", () => {
         assert.ok(p.rgba[2]! < 8, 'its blue is off, as its factor says');
         assert.deepEqual(got.finish, { metal: 0.5, rough: 0.5 });
         assert.match(got.colour, /^#[0-9a-f]{4}00$/);
-        assert.deepEqual(await takeTexture(body, { m: 1 }, [1]), { had: 1 });
+        assert.deepEqual(await takeTexture(body, { m: 1 }, ['1']), { had: '1' });
     });
     it('is refused where there is none, or a sheet that does not repeat', async () => {
         const body = await floors();
         assert.deepEqual(await takeTexture(body, { at: [1, 0, 1] }), { no: 'plain', m: 0 });
-        assert.deepEqual(await takeTexture(body, { at: [10, 0, 1] }), { no: 'sheet', m: 2 });
+        assert.deepEqual(await takeTexture(body, { m: 2 }), { no: 'sheet', m: 2 }, 'with no point to take a patch at');
         assert.deepEqual(await takeTexture(body, { m: 9 }), { no: 'nothing' });
+    });
+});
+
+describe("a patch of a sheet that doesn't repeat", () => {
+    it('is the largest square there, no wider than half a metre as it is seen', async () => {
+        const body = await floors();
+        //  the sheet is 4 by 4 units, 256 steps a side: at a metre a unit, 32 steps
+        const got = await takeTexture(body, { at: [9, 0, 1] });
+        assert.ok('pictures' in got, JSON.stringify(got));
+        assert.deepEqual([got.m, got.patch], [2, [48, 48, 32]]);
+        assert.deepEqual(got.metres.map(v => Math.round(v * 1000) / 1000), [0.375, 0.375]);
+        assert.equal(got.colour, '#ff0000', 'its red half');
+        //  seen an eighth the size: all of it
+        const all = await takeTexture(body, { at: [9, 0, 1], size: 0.125 });
+        assert.deepEqual('patch' in all && all.patch, [0, 0, 256]);
+        assert.deepEqual(await takeTexture(body, { at: [9, 0, 1] }, ['2:48,48,32'], [2]), { had: '2:48,48,32' });
+        //  a giant's: as many dots as make a picture
+        const coarse = await takeTexture(body, { at: [9, 0, 1], size: 1000 });
+        assert.equal('patch' in coarse && coarse.patch![2], 32);
+    });
+    it('goes on from its far edge to its near one', () => {
+        const side = 64;
+        const rgba = new Uint8Array(side * side * 4);
+        for (let i = 0; i < side * side; i++) {
+            rgba.set([2 * (i % side), 100, 0, 255], i * 4);
+        }
+        const p = patched({ width: side, height: side, rgba }, [0, 0, side], side, side);
+        assert.deepEqual([p.width, p.height], [48, 48]);
+        assert.ok(Math.abs(p.rgba[0]! - p.rgba[47 * 4]!) < 8, `${p.rgba[0]} and ${p.rgba[47 * 4]}`);
+        assert.equal(p.rgba[1], 100);
     });
 });
 
@@ -105,6 +135,12 @@ describe('the textures kept', () => {
         const url = one.texture.pictures.colour!['512']!;
         assert.equal(world.file(url.slice('/assets/'.length))?.type, 'image/jpeg');
         assert.deepEqual(await world.askTexture('did:plc:a', v.sha256, { m: 2 }), { no: 'sheet' });
+        //  a patch of it, and the same again, not taken twice
+        const patch = await world.askTexture('did:plc:a', v.sha256, { m: 2, at: [9, 0, 1] });
+        assert.deepEqual(await world.askTexture('did:plc:a', v.sha256, { at: [9, 0, 1] }), patch);
+        assert.ok('texture' in patch && patch.patch);
+        assert.match(world.texture(v.sha256, 2, patch.patch)!.credit.text, /made to repeat/);
+        assert.equal(lines.filter(l => /a patch/.test(l)).length, 1);
         assert.deepEqual(await world.askTexture('did:plc:a', 'f'.repeat(64), { m: 1 }), { no: 'notYours' });
         //  kept over a restart
         assert.ok(new TextureCuts({}, join(dir, 'kept')).get(v.sha256, 1));
@@ -144,5 +180,22 @@ describe('the textures kept', () => {
         assert.equal(sideFor({ 512: 'a', 1024: 'b', 2048: 'c' }, 1024), 'b');
         assert.equal(sideFor({ 1024: 'b' }, 512), 'b');
         assert.equal(sideFor(undefined, 512), null);
+    });
+    it('are in their own colours, or as light and dark as they are in the one chosen', () => {
+        const map = { colorSpace: '' };
+        const textures = new Textures({ detail: 'low', draws: () => ({ lit: false }), textures: { load: () => map }, renderer: { capabilities: { getMaxAnisotropy: () => 1 } } });
+        const drawn = (coat: object): { fragment: string; key: string } => {
+            const m = { addEventListener: () => {}, userData: {} } as { onBeforeCompile?: (s: object) => void; customProgramCacheKey?: () => string };
+            textures.lay(m, { colour: '#3b7dd8', texture: { url: `/assets/${'a'.repeat(64)}` }, ...coat }, {});
+            const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <color_fragment>' };
+            m.onBeforeCompile!(shader);
+            return { fragment: shader.fragmentShader, key: m.customProgramCacheKey!() };
+        };
+        const own = drawn({});
+        const tinted = drawn({ tint: true });
+        assert.match(own.fragment, /diffuseColor\.rgb = laidOn\(laidMap\);/);
+        //  (not only multiplied: blue on dark leather would be black)
+        assert.match(tinted.fragment, /diffuseColor\.rgb = laidTint \* min\(1\.0, 0\.12 \+ /);
+        assert.notEqual(own.key, tinted.key);
     });
 });
